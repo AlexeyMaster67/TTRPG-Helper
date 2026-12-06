@@ -1,8 +1,5 @@
 import React, { useState } from 'react';
-import { useTranslation } from '../../i18n';
-import { useWBStore } from '../../store/wbStore';
-import { wbIndexEngine } from '../../services/wbIndexEngine';
-import { WBNote, WBEntityType } from '../../types/wbmd';
+import clsx from 'clsx';
 import {
   Folder,
   FolderOpen,
@@ -22,6 +19,11 @@ import {
   Edit2,
   HardDrive,
 } from 'lucide-react';
+import { useTranslation } from '../../i18n';
+import { useWBStore } from '../../store/wbStore';
+import { wbIndexEngine } from '../../services/wbIndexEngine';
+import { WBNote, WBEntityType } from '../../types/wbmd';
+import { Button, Chip, EmptyState, Input, Modal, Popover } from '../ui';
 
 export const WBFileTree: React.FC = () => {
   const { t } = useTranslation();
@@ -40,9 +42,8 @@ export const WBFileTree: React.FC = () => {
   const setActiveTagFilter = useWBStore((s) => s.setActiveTagFilter);
 
   const [collapsedFolders, setCollapsedFolders] = useState<Record<string, boolean>>({});
-  const [contextMenuNoteId, setContextMenuNoteId] = useState<string | null>(null);
+  const [openMenuNoteId, setOpenMenuNoteId] = useState<string | null>(null);
 
-  // In-app modal dialog state to replace native browser window.prompt / window.confirm (never show tauri.localhost)
   const [modalDialog, setModalDialog] = useState<
     | null
     | { type: 'newNote'; folder: string; inputValue: string }
@@ -58,7 +59,6 @@ export const WBFileTree: React.FC = () => {
     activeTagFilter ? [activeTagFilter] : undefined
   );
 
-  // Group notes by folder
   const folderGroups: Record<string, WBNote[]> = { '': [] };
   for (const note of filteredNotes) {
     const parts = note.id.split('/');
@@ -91,7 +91,7 @@ export const WBFileTree: React.FC = () => {
   };
 
   const handleOpenRenameModal = (note: WBNote) => {
-    setContextMenuNoteId(null);
+    setOpenMenuNoteId(null);
     setModalDialog({
       type: 'rename',
       note,
@@ -100,7 +100,7 @@ export const WBFileTree: React.FC = () => {
   };
 
   const handleOpenDeleteModal = (note: WBNote) => {
-    setContextMenuNoteId(null);
+    setOpenMenuNoteId(null);
     setModalDialog({
       type: 'delete',
       note,
@@ -135,92 +135,95 @@ export const WBFileTree: React.FC = () => {
   const getNodeIcon = (type?: WBEntityType) => {
     switch (type) {
       case 'npc':
-        return <User className="w-3.5 h-3.5 text-purple-400 shrink-0" />;
+        return <User className="w-3.5 h-3.5 text-semantic-magic shrink-0" />;
       case 'location':
-        return <MapPin className="w-3.5 h-3.5 text-emerald-400 shrink-0" />;
+        return <MapPin className="w-3.5 h-3.5 text-semantic-heal shrink-0" />;
       case 'faction':
-        return <Shield className="w-3.5 h-3.5 text-amber-400 shrink-0" />;
+        return <Shield className="w-3.5 h-3.5 text-accent shrink-0" />;
       case 'quest':
-        return <Scroll className="w-3.5 h-3.5 text-blue-400 shrink-0" />;
+        return <Scroll className="w-3.5 h-3.5 text-semantic-save shrink-0" />;
       case 'item':
-        return <Shield className="w-3.5 h-3.5 text-emerald-300 shrink-0" />;
+        return <Shield className="w-3.5 h-3.5 text-semantic-warning shrink-0" />;
       default:
-        return <FileText className="w-3.5 h-3.5 text-zinc-400 shrink-0" />;
+        return <FileText className="w-3.5 h-3.5 text-muted shrink-0" />;
     }
   };
 
+  const modalTitle = modalDialog
+    ? modalDialog.type === 'newNote'
+      ? t('wb.newNote')
+      : modalDialog.type === 'newFolder'
+      ? t('wb.newFolder')
+      : modalDialog.type === 'rename'
+      ? t('wb.rename')
+      : t('wb.delete')
+    : '';
+
   return (
-    <div className="flex flex-col h-full bg-zinc-900 border-r border-zinc-800 text-zinc-200 select-none w-64">
+    <div className="flex flex-col h-full bg-surface border-r border-hairline text-primary select-none w-64 shrink-0">
       {/* Vault Title and Switcher */}
-      <div className="p-3 border-b border-zinc-800 flex items-center justify-between bg-zinc-950/70">
-        <div className="flex items-center gap-2 overflow-hidden" title={vaultName}>
-          <HardDrive className="w-4 h-4 text-amber-400 shrink-0" />
-          <span className="font-bold text-xs truncate text-zinc-100">{vaultName}</span>
+      <div className="p-3 border-b border-hairline flex items-center justify-between gap-2 bg-canvas">
+        <div className="flex items-center gap-2 overflow-hidden min-w-0" title={vaultName}>
+          <HardDrive className="w-4 h-4 text-accent shrink-0" />
+          <span className="font-semibold text-xs truncate text-primary">{vaultName}</span>
         </div>
-        <button
-          type="button"
+        <Button
+          variant="secondary"
+          size="xs"
           onClick={openVaultDialog}
-          className="text-[10px] px-2 py-0.5 rounded bg-zinc-800 hover:bg-zinc-700 text-zinc-300 transition-colors"
           title={t('wb.changeVaultTitle')}
+          className="shrink-0"
         >
           {t('wb.changeVault')}
-        </button>
+        </Button>
       </div>
 
       {/* Action Bar & Search */}
-      <div className="p-2 border-b border-zinc-800/80 space-y-2 bg-zinc-900/90">
-        <div className="relative">
-          <Search className="w-3.5 h-3.5 text-zinc-500 absolute left-2.5 top-2" />
-          <input
-            type="text"
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-            placeholder={t('wb.searchPlaceholder')}
-            className="w-full bg-zinc-950/80 text-xs pl-8 pr-7 py-1.5 rounded-md border border-zinc-750 text-zinc-200 focus:outline-none focus:border-amber-500/50"
-          />
-          {searchQuery && (
-            <button
-              type="button"
-              onClick={() => setSearchQuery('')}
-              className="absolute right-2 top-2 text-zinc-400 hover:text-zinc-200"
-            >
-              <X className="w-3.5 h-3.5" />
-            </button>
-          )}
-        </div>
+      <div className="p-2 border-b border-hairline space-y-2 bg-surface">
+        <Input
+          type="text"
+          value={searchQuery}
+          onChange={(e) => setSearchQuery(e.target.value)}
+          onClear={() => setSearchQuery('')}
+          placeholder={t('wb.searchPlaceholder')}
+          icon={<Search className="w-3.5 h-3.5" />}
+        />
 
         {/* Active Tag Filter */}
         {activeTagFilter && (
-          <div className="flex items-center justify-between px-2 py-1 rounded bg-amber-500/10 border border-amber-500/30 text-[11px] text-amber-300">
+          <Chip variant="accent" size="sm" className="w-full justify-between">
             <span className="truncate">{t('wb.tagFilter', { tag: activeTagFilter })}</span>
-            <button
-              type="button"
+            <Button
+              variant="icon"
+              size="xs"
               onClick={() => setActiveTagFilter(null)}
-              className="text-amber-400 hover:text-amber-200 ml-1"
+              className="!w-5 !h-5 !min-w-[20px] !min-h-[20px] text-accent"
+              aria-label={t('common.clear')}
             >
               <X className="w-3 h-3" />
-            </button>
-          </div>
+            </Button>
+          </Chip>
         )}
 
         {/* Quick Add Buttons */}
         <div className="flex items-center gap-1.5 pt-0.5">
-          <button
-            type="button"
+          <Button
+            variant="primary"
+            size="xs"
             onClick={() => handleOpenNewNoteModal('')}
-            className="flex-1 flex items-center justify-center gap-1 py-1 px-2 rounded bg-amber-600/80 hover:bg-amber-500 text-white font-medium text-xs transition-colors shadow-sm cursor-pointer"
+            className="flex-1"
+            icon={<Plus className="w-3.5 h-3.5" />}
           >
-            <Plus className="w-3.5 h-3.5" />
             <span>{t('wb.newNote')}</span>
-          </button>
-          <button
-            type="button"
+          </Button>
+          <Button
+            variant="secondary"
+            size="xs"
             onClick={handleOpenNewFolderModal}
-            className="flex items-center justify-center p-1 rounded bg-zinc-800 hover:bg-zinc-700 text-zinc-300 transition-colors border border-zinc-700 cursor-pointer"
             title={t('wb.newFolder')}
-          >
-            <FolderPlus className="w-4 h-4" />
-          </button>
+            aria-label={t('wb.newFolder')}
+            icon={<FolderPlus className="w-3.5 h-3.5" />}
+          />
         </div>
       </div>
 
@@ -235,37 +238,39 @@ export const WBFileTree: React.FC = () => {
               {folder && (
                 <div
                   onClick={() => toggleFolder(folder)}
-                  className="flex items-center justify-between px-2 py-1 rounded hover:bg-zinc-800/60 cursor-pointer text-xs font-semibold text-zinc-400 hover:text-zinc-200 transition-colors group"
+                  className="flex items-center justify-between px-2 py-1 rounded-sm hover:bg-hover cursor-pointer text-xs font-semibold text-muted hover:text-primary transition-colors group"
                 >
                   <div className="flex items-center gap-1.5 truncate">
                     {isCollapsed ? (
-                      <ChevronRight className="w-3.5 h-3.5 text-zinc-500 shrink-0" />
+                      <ChevronRight className="w-3.5 h-3.5 text-dim shrink-0" />
                     ) : (
-                      <ChevronDown className="w-3.5 h-3.5 text-zinc-500 shrink-0" />
+                      <ChevronDown className="w-3.5 h-3.5 text-dim shrink-0" />
                     )}
                     {isCollapsed ? (
-                      <Folder className="w-3.5 h-3.5 text-amber-500/80 shrink-0" />
+                      <Folder className="w-3.5 h-3.5 text-accent/80 shrink-0" />
                     ) : (
-                      <FolderOpen className="w-3.5 h-3.5 text-amber-500 shrink-0" />
+                      <FolderOpen className="w-3.5 h-3.5 text-accent shrink-0" />
                     )}
                     <span className="truncate">{folder}</span>
                   </div>
-                  <button
-                    type="button"
+                  <Button
+                    variant="icon"
+                    size="xs"
                     onClick={(e) => {
                       e.stopPropagation();
                       handleOpenNewNoteModal(folder);
                     }}
-                    className="opacity-0 group-hover:opacity-100 hover:text-amber-400 p-0.5 transition-opacity"
+                    className="!w-5 !h-5 !min-w-[20px] !min-h-[20px] opacity-0 group-hover:opacity-100"
                     title={t('wb.createInFolder', { folder })}
+                    aria-label={t('wb.createInFolder', { folder })}
                   >
                     <Plus className="w-3 h-3" />
-                  </button>
+                  </Button>
                 </div>
               )}
 
               {(!folder || !isCollapsed) && (
-                <div className={folder ? 'pl-4 space-y-0.5 border-l border-zinc-800 ml-3' : 'space-y-0.5'}>
+                <div className={folder ? 'pl-3 space-y-0.5 border-l border-hairline ml-3' : 'space-y-0.5'}>
                   {notesInFolder.map((note) => {
                     const isActive = note.id === activeNoteId;
 
@@ -273,53 +278,56 @@ export const WBFileTree: React.FC = () => {
                       <div
                         key={note.id}
                         onClick={() => selectNote(note.id)}
-                        className={`flex items-center justify-between px-2 py-1 rounded text-xs cursor-pointer transition-colors group ${
+                        className={clsx(
+                          'flex items-center justify-between px-2 py-1 rounded-sm text-xs cursor-pointer transition-colors group border',
                           isActive
-                            ? 'bg-amber-500/20 text-amber-200 font-medium border border-amber-500/40 shadow-sm'
-                            : 'hover:bg-zinc-800/70 text-zinc-300'
-                        }`}
+                            ? 'bg-accent-subtle text-accent font-medium border-border-accent'
+                            : 'border-transparent hover:bg-hover text-secondary hover:text-primary'
+                        )}
                       >
-                        <div className="flex items-center gap-1.5 truncate">
+                        <div className="flex items-center gap-1.5 truncate min-w-0">
                           {getNodeIcon(note.meta.type)}
                           <span className="truncate">{note.title}</span>
                         </div>
 
-                        {/* Actions */}
-                        <div className="relative">
-                          <button
-                            type="button"
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              setContextMenuNoteId(contextMenuNoteId === note.id ? null : note.id);
-                            }}
-                            className="opacity-0 group-hover:opacity-100 p-0.5 hover:text-zinc-100 transition-opacity"
+                        <div onClick={(e) => e.stopPropagation()} className="shrink-0">
+                          <Popover
+                            open={openMenuNoteId === note.id}
+                            onOpenChange={(open) => setOpenMenuNoteId(open ? note.id : null)}
+                            align="right"
+                            panelClassName="w-36 p-1"
+                            trigger={
+                              <Button
+                                variant="icon"
+                                size="xs"
+                                className="!w-6 !h-6 !min-w-[24px] !min-h-[24px] opacity-0 group-hover:opacity-100"
+                                aria-label={t('wb.rename')}
+                              >
+                                <MoreVertical className="w-3.5 h-3.5" />
+                              </Button>
+                            }
                           >
-                            <MoreVertical className="w-3.5 h-3.5 text-zinc-400" />
-                          </button>
-
-                          {contextMenuNoteId === note.id && (
-                            <div
-                              className="absolute right-0 top-full mt-1 w-32 bg-zinc-950 border border-zinc-700 rounded-md shadow-xl z-50 py-1 text-xs text-zinc-300"
-                              onClick={(e) => e.stopPropagation()}
-                            >
-                              <button
-                                type="button"
+                            <div className="flex flex-col gap-0.5">
+                              <Button
+                                variant="ghost"
+                                size="xs"
                                 onClick={() => handleOpenRenameModal(note)}
-                                className="w-full flex items-center gap-2 px-2.5 py-1.5 hover:bg-zinc-800 hover:text-zinc-100 text-left cursor-pointer"
+                                className="w-full justify-start"
+                                icon={<Edit2 className="w-3 h-3 text-accent" />}
                               >
-                                <Edit2 className="w-3 h-3 text-amber-400" />
                                 {t('wb.rename')}
-                              </button>
-                              <button
-                                type="button"
+                              </Button>
+                              <Button
+                                variant="ghost"
+                                size="xs"
                                 onClick={() => handleOpenDeleteModal(note)}
-                                className="w-full flex items-center gap-2 px-2.5 py-1.5 hover:bg-zinc-800 text-red-400 hover:text-red-300 text-left cursor-pointer"
+                                className="w-full justify-start text-semantic-damage hover:text-semantic-damage"
+                                icon={<Trash2 className="w-3 h-3 text-semantic-damage" />}
                               >
-                                <Trash2 className="w-3 h-3 text-red-400" />
                                 {t('wb.delete')}
-                              </button>
+                              </Button>
                             </div>
-                          )}
+                          </Popover>
                         </div>
                       </div>
                     );
@@ -331,86 +339,61 @@ export const WBFileTree: React.FC = () => {
         })}
 
         {filteredNotes.length === 0 && (
-          <div className="p-4 text-center text-xs text-zinc-500">
-            {t('wb.noNotesFound')}
-          </div>
+          <EmptyState compact title={t('wb.noNotesFound')} />
         )}
       </div>
 
-      {/* In-app Modal Dialog (replaces native window.prompt and window.confirm, zero tauri.localhost) */}
-      {modalDialog && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 backdrop-blur-sm p-4 animate-in fade-in duration-150">
-          <div className="bg-zinc-900 border border-zinc-700/80 rounded-lg shadow-2xl max-w-sm w-full p-4 text-zinc-100 flex flex-col gap-3 select-none">
-            <div className="flex items-center justify-between pb-2 border-b border-zinc-800">
-              <h4 className="font-bold text-sm text-gold-light">
-                {modalDialog.type === 'newNote' && t('wb.newNote')}
-                {modalDialog.type === 'newFolder' && t('wb.newFolder')}
-                {modalDialog.type === 'rename' && t('wb.rename')}
-                {modalDialog.type === 'delete' && t('wb.delete')}
-              </h4>
-              <button
-                type="button"
-                onClick={() => setModalDialog(null)}
-                className="text-zinc-400 hover:text-white p-1 rounded hover:bg-zinc-800 transition-colors cursor-pointer"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-
-            {modalDialog.type === 'delete' ? (
-              <div className="text-xs text-zinc-300 leading-relaxed py-1">
-                {t('wb.deleteConfirm', { title: modalDialog.note.title })}
-              </div>
-            ) : (
-              <div className="flex flex-col gap-1.5 py-1">
-                <label className="text-[11px] text-zinc-400 font-medium">
-                  {modalDialog.type === 'newNote' && t('wb.newNotePrompt')}
-                  {modalDialog.type === 'newFolder' && t('wb.newFolderPrompt')}
-                  {modalDialog.type === 'rename' && t('wb.renamePrompt')}
-                </label>
-                <input
-                  type="text"
-                  autoFocus
-                  value={modalDialog.inputValue}
-                  onChange={(e) =>
-                    setModalDialog({ ...modalDialog, inputValue: e.target.value })
-                  }
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter') handleModalConfirm();
-                    if (e.key === 'Escape') setModalDialog(null);
-                  }}
-                  className="w-full bg-zinc-950 border border-zinc-700 rounded px-2.5 py-1.5 text-xs text-zinc-100 focus:outline-none focus:border-gold"
-                />
-              </div>
-            )}
-
-            <div className="flex items-center justify-end gap-2 pt-2 border-t border-zinc-800">
-              <button
-                type="button"
-                onClick={() => setModalDialog(null)}
-                className="px-3 py-1.5 rounded text-xs text-zinc-400 hover:text-white hover:bg-zinc-800 transition-colors cursor-pointer"
-              >
+      {/* In-app Modal Dialog */}
+      <Modal
+        isOpen={modalDialog !== null}
+        onClose={() => setModalDialog(null)}
+        title={modalTitle}
+        size="sm"
+        footer={
+          modalDialog && (
+            <>
+              <Button variant="ghost" size="sm" onClick={() => setModalDialog(null)}>
                 {t('common.cancel')}
-              </button>
-              <button
-                type="button"
+              </Button>
+              <Button
+                variant={modalDialog.type === 'delete' ? 'danger' : 'primary'}
+                size="sm"
                 onClick={handleModalConfirm}
-                className={`px-3.5 py-1.5 rounded text-xs font-bold transition-all shadow-sm cursor-pointer ${
-                  modalDialog.type === 'delete'
-                    ? 'bg-red-600 hover:bg-red-500 text-white'
-                    : 'bg-gold hover:bg-amber-400 text-black'
-                }`}
               >
                 {modalDialog.type === 'delete'
                   ? t('common.delete')
                   : modalDialog.type === 'rename'
                   ? t('wb.rename')
                   : t('common.save')}
-              </button>
+              </Button>
+            </>
+          )
+        }
+      >
+        {modalDialog &&
+          (modalDialog.type === 'delete' ? (
+            <p className="text-xs text-secondary leading-relaxed">
+              {t('wb.deleteConfirm', { title: modalDialog.note.title })}
+            </p>
+          ) : (
+            <div className="flex flex-col gap-2">
+              <label className="text-xs text-muted font-medium">
+                {modalDialog.type === 'newNote' && t('wb.newNotePrompt')}
+                {modalDialog.type === 'newFolder' && t('wb.newFolderPrompt')}
+                {modalDialog.type === 'rename' && t('wb.renamePrompt')}
+              </label>
+              <Input
+                type="text"
+                autoFocus
+                value={modalDialog.inputValue}
+                onChange={(e) => setModalDialog({ ...modalDialog, inputValue: e.target.value })}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') handleModalConfirm();
+                }}
+              />
             </div>
-          </div>
-        </div>
-      )}
+          ))}
+      </Modal>
     </div>
   );
 };

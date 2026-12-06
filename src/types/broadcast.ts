@@ -11,6 +11,7 @@ import {
   StandaloneToken,
   LightSource,
   AmbientLightMode,
+  MapProp,
 } from './map';
 
 export interface PublicRollNotification {
@@ -96,6 +97,7 @@ export interface MapSyncData {
   ambientLightMode?: AmbientLightMode;
   ambientDarkness?: number;
   backgroundTexture?: string;
+  props?: MapProp[];
 }
 
 export type BroadcastMessage =

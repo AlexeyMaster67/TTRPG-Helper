@@ -20,6 +20,15 @@ export interface MigrationReport {
 const STORAGE_KEY_MIGRATION_DONE = 'ttrpg_helper_data_migrated_v1';
 const STORAGE_KEY_MIGRATION_REPORT = 'ttrpg_helper_migration_report';
 
+const LEGACY_WEB_KEY_MAPPINGS: Array<{ target: string; legacyKeys: string[] }> = [
+  { target: 'ttrpg_helper_combat_active', legacyKeys: ['dnd_ait_combat_active', 'dnd_ait_active_session'] },
+  { target: 'ttrpg_helper_party', legacyKeys: ['dnd_ait_party'] },
+  { target: 'ttrpg_helper_encounters', legacyKeys: ['dnd_ait_encounters'] },
+  { target: 'ttrpg_helper_settings_v1', legacyKeys: ['dnd_ait_settings_v1'] },
+  { target: 'ttrpg_helper_last_backup_date', legacyKeys: ['dnd_ait_last_backup_date'] },
+  { target: 'ttrpg_helper_last_backup_time', legacyKeys: ['dnd_ait_last_backup_time'] },
+];
+
 class AppMigrationService {
   private static instance: AppMigrationService;
   private hasRun = false;
@@ -61,35 +70,28 @@ class AppMigrationService {
         ('__TAURI_INTERNALS__' in window || '__TAURI__' in window);
 
       if (isTauri) {
-        // Run native Rust migration command
         const { invoke } = await import('@tauri-apps/api/core');
         try {
           const nativeReport = await invoke<MigrationReport>('run_app_migration');
           if (nativeReport) {
             report = nativeReport;
           }
-        } catch (invokeErr: any) {
+        } catch (invokeErr: unknown) {
           console.warn('[Migration] Native run_app_migration invoke returned:', invokeErr);
-          report.error = String(invokeErr?.message || invokeErr);
+          report.error = invokeErr instanceof Error ? invokeErr.message : String(invokeErr);
         }
-      } else {
-        // Browser / Web fallback: ensure legacy localStorage keys are recognized
-        const legacySession = localStorage.getItem('dnd_ait_combat_active') || localStorage.getItem('dnd_ait_active_session');
-        const legacyParty = localStorage.getItem('dnd_ait_party');
-        const legacyEncounters = localStorage.getItem('dnd_ait_encounters');
-
+      } else if (typeof localStorage !== 'undefined') {
         let migratedCount = 0;
-        if (legacySession && !localStorage.getItem('ttrpg_helper_combat_active')) {
-          localStorage.setItem('ttrpg_helper_combat_active', legacySession);
-          migratedCount++;
-        }
-        if (legacyParty && !localStorage.getItem('ttrpg_helper_party')) {
-          localStorage.setItem('ttrpg_helper_party', legacyParty);
-          migratedCount++;
-        }
-        if (legacyEncounters && !localStorage.getItem('ttrpg_helper_encounters')) {
-          localStorage.setItem('ttrpg_helper_encounters', legacyEncounters);
-          migratedCount++;
+
+        for (const mapping of LEGACY_WEB_KEY_MAPPINGS) {
+          if (localStorage.getItem(mapping.target)) continue;
+          const legacyVal = mapping.legacyKeys
+            .map((key) => localStorage.getItem(key))
+            .find((val): val is string => Boolean(val));
+          if (legacyVal) {
+            localStorage.setItem(mapping.target, legacyVal);
+            migratedCount++;
+          }
         }
 
         report = {
@@ -104,20 +106,21 @@ class AppMigrationService {
         };
       }
 
-      // Store completion status
-      localStorage.setItem(STORAGE_KEY_MIGRATION_DONE, 'true');
-      localStorage.setItem(STORAGE_KEY_MIGRATION_REPORT, JSON.stringify(report));
+      if (typeof localStorage !== 'undefined') {
+        localStorage.setItem(STORAGE_KEY_MIGRATION_DONE, 'true');
+        localStorage.setItem(STORAGE_KEY_MIGRATION_REPORT, JSON.stringify(report));
+      }
 
       if (report.migrated) {
         console.info(
-          `[Migration] Successfully migrated ${report.copiedFiles.length} files from "${report.sourceDir}" to "${report.targetDirs.join(', ')}"`
+          `[Migration] Successfully migrated ${report.copiedFiles.length} items from "${report.sourceDir}" to "${report.targetDirs.join(', ')}"`
         );
       } else if (report.skippedReason) {
         console.log(`[Migration] Check completed: ${report.skippedReason}`);
       }
-    } catch (err: any) {
+    } catch (err: unknown) {
       console.error('[Migration] Failed to execute data migration:', err);
-      report.error = String(err?.message || err);
+      report.error = err instanceof Error ? err.message : String(err);
     }
 
     this.hasRun = true;
@@ -127,6 +130,7 @@ class AppMigrationService {
 
   public getLastReport(): MigrationReport | null {
     if (this.lastReport) return this.lastReport;
+    if (typeof localStorage === 'undefined') return null;
     const stored = localStorage.getItem(STORAGE_KEY_MIGRATION_REPORT);
     if (stored) {
       try {

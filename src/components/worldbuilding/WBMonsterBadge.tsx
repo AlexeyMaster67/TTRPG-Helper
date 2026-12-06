@@ -1,96 +1,206 @@
-import React, { useState } from 'react';
-import { useTranslation } from '../../i18n';
+import React, { useEffect, useState } from 'react';
 import { Skull, Swords, Check } from 'lucide-react';
+import { useTranslation } from '../../i18n';
 import { useCombatStore } from '../../store/combatStore';
 import { usePartyStore } from '../../store/partyStore';
+import { dbService } from '../../services/dbService';
+import { resolveTokenUrl } from '../../services/tokenResolver';
+import { ParsedMonster } from '../../types/database';
+import { CreatureSize } from '../../types/dnd5e';
+import { Badge, Button, Popover } from '../ui';
 
 interface WBMonsterBadgeProps {
   id: string; // Monster name or ID
   label?: string;
 }
 
+const monsterLookupCache = new Map<string, ParsedMonster | null>();
+const monsterInflightLookups = new Map<string, Promise<ParsedMonster | null>>();
+
+async function resolveBestiaryMonster(idOrName: string): Promise<ParsedMonster | null> {
+  const raw = idOrName.trim();
+  if (!raw) return null;
+  const key = raw.toLowerCase();
+
+  if (monsterLookupCache.has(key)) {
+    return monsterLookupCache.get(key) ?? null;
+  }
+
+  const pending = monsterInflightLookups.get(key);
+  if (pending) {
+    return pending;
+  }
+
+  const lookupPromise = (async () => {
+    try {
+      const slugCandidate = key.replace(/\s+/g, '-');
+      const byId =
+        (await dbService.getMonsterById(raw)) ||
+        (slugCandidate !== raw ? await dbService.getMonsterById(slugCandidate) : null);
+      if (byId) {
+        monsterLookupCache.set(key, byId);
+        return byId;
+      }
+
+      const results = await dbService.searchMonsters(raw, 15);
+      if (results.length > 0) {
+        const exact =
+          results.find(
+            (m) =>
+              m.id.toLowerCase() === key ||
+              m.name_en.toLowerCase() === key ||
+              m.name_ru.toLowerCase() === key
+          ) || results[0];
+        monsterLookupCache.set(key, exact);
+        return exact;
+      }
+
+      monsterLookupCache.set(key, null);
+      return null;
+    } catch {
+      return null;
+    } finally {
+      monsterInflightLookups.delete(key);
+    }
+  })();
+
+  monsterInflightLookups.set(key, lookupPromise);
+  return lookupPromise;
+}
+
 export const WBMonsterBadge: React.FC<WBMonsterBadgeProps> = ({ id, label }) => {
-  const { t } = useTranslation();
+  const { t, language } = useTranslation();
+  const isRu = language === 'ru';
   const [showPopover, setShowPopover] = useState(false);
   const [added, setAdded] = useState(false);
+  const [monster, setMonster] = useState<ParsedMonster | null>(() => {
+    return monsterLookupCache.get(id.trim().toLowerCase()) ?? null;
+  });
   const addCombatant = useCombatStore((s) => s.addCombatant);
 
-  const handleAddToCombat = (e: React.MouseEvent) => {
+  useEffect(() => {
+    let active = true;
+    resolveBestiaryMonster(id).then((resolved) => {
+      if (active) setMonster(resolved);
+    });
+    return () => {
+      active = false;
+    };
+  }, [id]);
+
+  const handleAddToCombat = async (e: React.MouseEvent) => {
     e.stopPropagation();
-    addCombatant({
-      name: id,
-      nameRu: id,
-      cr: '—',
-      hp: 30,
-      maxHp: 30,
-      currentHp: 30,
-      ac: 13,
-      initiative: Math.floor(Math.random() * 20) + 1,
-      type: 'monster',
-    } as any);
+    const resolved = monster ?? (await resolveBestiaryMonster(id));
+    if (resolved && !monster) {
+      setMonster(resolved);
+    }
+
+    if (resolved) {
+      const tokenUrl = resolveTokenUrl(resolved.name_en, resolved.name_ru) || undefined;
+      const initBonus = Number(resolved.init_bonus) || 0;
+      addCombatant({
+        monsterDbId: resolved.id,
+        name: resolved.name_en,
+        nameRu: resolved.name_ru,
+        cr: resolved.cr,
+        hp: resolved.hp_average,
+        maxHp: resolved.hp_average,
+        ac: resolved.ac,
+        initBonus,
+        initiative: Math.floor(Math.random() * 20) + 1 + initBonus,
+        speed: resolved.speed,
+        size: (resolved.size as CreatureSize) || 'Medium',
+        creatureType: resolved.creature_type,
+        creatureTypeRu: resolved.creature_type_ru,
+        tokenUrl,
+        statblock: resolved,
+        isPlayer: false,
+      });
+    } else {
+      addCombatant({
+        name: id,
+        nameRu: id,
+        cr: '—',
+        hp: 10,
+        maxHp: 10,
+        ac: 10,
+        initiative: Math.floor(Math.random() * 20) + 1,
+        isPlayer: false,
+      });
+    }
 
     setAdded(true);
-    usePartyStore.getState().showToast(t('wb.monsterAddedToast', { id }));
+    const toastName = resolved ? (isRu ? resolved.name_ru : resolved.name_en) : id;
+    usePartyStore.getState().showToast(t('wb.monsterAddedToast', { id: toastName }));
     setTimeout(() => setAdded(false), 1500);
   };
 
+  const displayTitle = label || (monster ? (isRu ? monster.name_ru : monster.name_en) : id);
+  const creatureTypeDisplay = monster
+    ? isRu
+      ? monster.creature_type_ru || monster.creature_type
+      : monster.creature_type
+    : null;
+
   return (
     <span
-      className="relative inline-block my-0.5 mx-1 select-none"
+      className="inline-block my-0.5 mx-1 select-none"
       onMouseEnter={() => setShowPopover(true)}
       onMouseLeave={() => setShowPopover(false)}
     >
-      <button
-        type="button"
-        onClick={() => setShowPopover((prev) => !prev)}
-        className="inline-flex items-center gap-1.5 px-2 py-0.5 text-xs font-semibold rounded-md border border-red-500/30 bg-red-950/40 text-red-300 hover:bg-red-900/50 hover:border-red-500/50 transition-colors shadow-sm cursor-pointer"
+      <Popover
+        open={showPopover}
+        onOpenChange={setShowPopover}
+        placement="top"
+        align="left"
+        panelClassName="w-64 p-3 text-left"
+        trigger={
+          <Button
+            variant="danger"
+            size="xs"
+            className="!h-6 !min-h-[24px] !px-2 font-semibold"
+            icon={<Skull className="w-3.5 h-3.5 text-semantic-damage" />}
+          >
+            <span>{label || id}</span>
+          </Button>
+        }
       >
-        <Skull className="w-3.5 h-3.5 text-red-400" />
-        <span>{label || id}</span>
-      </button>
-
-      {showPopover && (
-        <div
-          className="absolute z-50 left-0 bottom-full mb-1.5 w-64 p-3 bg-zinc-900 border border-zinc-700/80 rounded-lg shadow-2xl backdrop-blur-md text-left text-xs text-zinc-200 animate-in fade-in zoom-in-95 duration-150"
-          onClick={(e) => e.stopPropagation()}
-        >
-          <div className="flex items-center justify-between gap-2 border-b border-zinc-800 pb-2 mb-2">
-            <div className="flex items-center gap-1.5 font-bold text-zinc-100">
-              <Skull className="w-4 h-4 text-red-400" />
-              <span className="truncate">{label || id}</span>
+        <div onClick={(e) => e.stopPropagation()} className="space-y-2.5 text-xs text-secondary">
+          <div className="flex items-center justify-between gap-2 border-b border-hairline pb-2">
+            <div className="flex items-center gap-1.5 font-semibold text-primary min-w-0">
+              <Skull className="w-4 h-4 text-semantic-damage shrink-0" />
+              <span className="truncate">{displayTitle}</span>
             </div>
-            <span className="text-[10px] uppercase font-mono px-1.5 py-0.5 bg-red-950/60 text-red-400 border border-red-800/40 rounded">
-              {t('wb.creatureLabel')}
-            </span>
+            <Badge variant="damage" size="sm">
+              {monster ? `${t('common.crShort')} ${monster.cr}` : t('wb.creatureLabel')}
+            </Badge>
           </div>
 
-          <p className="text-[11px] text-zinc-400 mb-2.5">
-            {t('wb.creatureDesc')}
-          </p>
+          {monster ? (
+            <div className="space-y-1.5">
+              {creatureTypeDisplay && (
+                <p className="text-[11px] text-muted truncate">{creatureTypeDisplay}</p>
+              )}
+              <div className="flex items-center gap-1.5 flex-wrap">
+                <Badge variant="neutral" size="sm" value={`${t('common.acShort')} ${monster.ac}`} />
+                <Badge variant="heal" size="sm" value={`${t('common.hpShort')} ${monster.hp_average}`} />
+              </div>
+            </div>
+          ) : (
+            <p className="text-[11px] text-muted">{t('wb.unknownCreatureDesc')}</p>
+          )}
 
-          <button
-            type="button"
+          <Button
+            variant={added ? 'success' : 'danger'}
+            size="xs"
             onClick={handleAddToCombat}
-            className={`w-full flex items-center justify-center gap-1.5 py-1 px-2 rounded font-medium text-xs transition-colors ${
-              added
-                ? 'bg-emerald-600/30 text-emerald-300 border border-emerald-500/50'
-                : 'bg-red-600 hover:bg-red-500 text-white shadow-md'
-            }`}
+            className="w-full"
+            icon={added ? <Check className="w-3.5 h-3.5" /> : <Swords className="w-3.5 h-3.5" />}
           >
-            {added ? (
-              <>
-                <Check className="w-3.5 h-3.5" />
-                {t('wb.toCombat')}
-              </>
-            ) : (
-              <>
-                <Swords className="w-3.5 h-3.5" />
-                {t('wb.toCombat')}
-              </>
-            )}
-          </button>
+            <span>{t('wb.toCombat')}</span>
+          </Button>
         </div>
-      )}
+      </Popover>
     </span>
   );
 };

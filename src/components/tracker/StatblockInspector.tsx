@@ -1,23 +1,25 @@
 import React from 'react';
 import clsx from 'clsx';
-import {
-  Shield,
-  Swords,
-  X,
-  Sparkles,
-} from 'lucide-react';
+import { Shield, X, Sparkles } from 'lucide-react';
 import { useCombatStore } from '../../store/combatStore';
 import { usePartyStore } from '../../store/partyStore';
 import { broadcastService } from '../../services/broadcastService';
 import { audioService } from '../../services/audioService';
 import { useDice3dStore } from '../../store/dice3dStore';
 import { useDiceAnimationStore } from '../../store/diceAnimationStore';
-import { cleanRussianText, cleanEnglishText, localizeStat, localizeTraitName, extractEnglishParenthetical } from '../../utils/textUtils';
+import {
+  cleanRussianText,
+  cleanEnglishText,
+  localizeStat,
+  localizeTraitName,
+  extractEnglishParenthetical,
+} from '../../utils/textUtils';
 import { useTranslation } from '../../i18n';
 import { PlayerActionResultPanel } from './PlayerActionResultPanel';
 import { dbService } from '../../services/dbService';
 import { ParsedSpell } from '../../types/database';
 import { CreatureSize, CREATURE_SIZE_SCALE } from '../../types/dnd5e';
+import { Badge, Button, Card, EmptyState, SectionHeader } from '../ui';
 import {
   StatblockHeader,
   StatblockSurvival,
@@ -35,12 +37,7 @@ import {
 
 export function TaperedRule({ className }: { className?: string }) {
   return (
-    <div className={clsx("relative flex items-center justify-center my-2", className)}>
-      <div className="ddb-tapered-rule w-full opacity-90" />
-      <span className="absolute px-1 bg-surface text-gold flex items-center justify-center select-none">
-        <Sparkles className="h-2.5 w-2.5 text-gold inline" />
-      </span>
-    </div>
+    <div className={clsx('my-2 border-t border-hairline', className)} />
   );
 }
 
@@ -64,17 +61,16 @@ export function StatblockInspector() {
     updateCombatant,
     addDiceLog,
   } = useCombatStore();
-  const { language } = useTranslation();
-  const isEn = language === 'en';
+  const { t, language } = useTranslation();
 
   const combatant = combatants.find((c) => c.id === inspectedCombatantId) || null;
   const currentTarget = combatants.find((c) => c.id === currentTargetId) || null;
   const sb = combatant?.statblock;
 
-  // Active inline target picker state
-  const [activeTargetingActionKey, setActiveTargetingActionKey] = React.useState<string | null>(null);
+  const [activeTargetingActionKey, setActiveTargetingActionKey] = React.useState<string | null>(
+    null
+  );
 
-  // Active roll toast notification state
   interface RollToast {
     id: string;
     title: string;
@@ -93,7 +89,6 @@ export function StatblockInspector() {
     return () => clearTimeout(timer);
   }, [activeRollToast]);
 
-  // Spell popup viewer state
   const [inspectedSpell, setInspectedSpell] = React.useState<ParsedSpell | null>(null);
   const [, setIsLoadingSpell] = React.useState(false);
 
@@ -116,12 +111,12 @@ export function StatblockInspector() {
           name_en: spellName,
           level: 1,
           school: 'Evocation',
-          school_ru: 'Воплощение',
-          casting_time: '1 действие',
-          range: '60 фт.',
-          duration: 'Мгновенная',
-          description_ru: 'Информация о заклинании доступна в книге правил D&D 2024.',
-          description_en: 'Spell information is available in the D&D 2024 / SRD rulebooks.',
+          school_ru: 'Evocation',
+          casting_time: t('statblock.fallbackSpellTime'),
+          range: t('statblock.fallbackSpellRange'),
+          duration: t('statblock.fallbackSpellDuration'),
+          description_ru: t('statblock.fallbackSpellDesc'),
+          description_en: t('statblock.fallbackSpellDesc'),
         } as any);
       }
     } catch (err) {
@@ -131,18 +126,15 @@ export function StatblockInspector() {
     }
   };
 
-  // Living targets from combatants
   const livingTargets = React.useMemo(() => {
     if (!combatant) return [];
     return combatants
       .filter((c) => c.id !== combatant.id && !c.isDead && c.hp > 0)
       .sort((a, b) => {
-        // Priority: opposing faction first
         const aEnemy = combatant.isPlayer ? !a.isPlayer : a.isPlayer;
         const bEnemy = combatant.isPlayer ? !b.isPlayer : b.isPlayer;
         if (aEnemy && !bEnemy) return -1;
         if (!aEnemy && bEnemy) return 1;
-        // Current locked target first
         if (a.id === currentTargetId) return -1;
         if (b.id === currentTargetId) return 1;
         return 0;
@@ -158,8 +150,15 @@ export function StatblockInspector() {
       cancelTargetingMode();
     } else {
       setActiveTargetingActionKey(actionKey);
-      const actionTitle = isEn ? (action?.name || 'Attack') : cleanRussianText(action?.name || 'Атака');
-      startTargetingMode(combatant.id, action, isEn ? `Select target for "${actionTitle}"` : `Выберите цель для «${actionTitle}»`);
+      const actionTitle =
+        language === 'en'
+          ? action?.name_en || action?.name || t('combatServices.sliceDefaultAction')
+          : cleanRussianText(action?.name || t('combatServices.sliceDefaultAction'));
+      startTargetingMode(
+        combatant.id,
+        action,
+        t('combat.selectTargetForAction', { action: actionTitle })
+      );
     }
   };
 
@@ -177,8 +176,11 @@ export function StatblockInspector() {
     cancelTargetingMode();
   };
 
-  // Attack execution: strikes locked target or toggles inline target picker
-  const handlePerformAttack = (action: any, actionKey: string = 'action-default', e?: React.MouseEvent) => {
+  const handlePerformAttack = (
+    action: any,
+    actionKey: string = 'action-default',
+    e?: React.MouseEvent
+  ) => {
     if (e) e.stopPropagation();
     if (!combatant) return;
 
@@ -189,23 +191,57 @@ export function StatblockInspector() {
     }
   };
 
-  // Roll / strike execution from attack buttons
-  const executeActionRoll = (action: any, actionKey: string = 'action-default', e?: React.MouseEvent) => {
+  const executeActionRoll = (
+    action: any,
+    actionKey: string = 'action-default',
+    e?: React.MouseEvent
+  ) => {
     if (e) e.stopPropagation();
     if (!combatant) return;
-
     handlePerformAttack(action, actionKey, e);
   };
 
-  // Characteristics scores (STR, DEX, CON, INT, WIS, CHA)
-  const stats: AbilityStat[] = React.useMemo(() => [
-    { label: localizeStat('str', false, language), key: 'str', fullRu: localizeStat('str', true, language), score: sb?.str ?? 10 },
-    { label: localizeStat('dex', false, language), key: 'dex', fullRu: localizeStat('dex', true, language), score: sb?.dex ?? 10 },
-    { label: localizeStat('con', false, language), key: 'con', fullRu: localizeStat('con', true, language), score: sb?.con ?? 10 },
-    { label: localizeStat('intellect', false, language), key: 'intellect', fullRu: localizeStat('intellect', true, language), score: sb?.intellect ?? 10 },
-    { label: localizeStat('wis', false, language), key: 'wis', fullRu: localizeStat('wis', true, language), score: sb?.wis ?? 10 },
-    { label: localizeStat('cha', false, language), key: 'cha', fullRu: localizeStat('cha', true, language), score: sb?.cha ?? 10 },
-  ], [sb, language]);
+  const stats: AbilityStat[] = React.useMemo(
+    () => [
+      {
+        label: localizeStat('str', false, language),
+        key: 'str',
+        fullRu: localizeStat('str', true, language),
+        score: sb?.str ?? 10,
+      },
+      {
+        label: localizeStat('dex', false, language),
+        key: 'dex',
+        fullRu: localizeStat('dex', true, language),
+        score: sb?.dex ?? 10,
+      },
+      {
+        label: localizeStat('con', false, language),
+        key: 'con',
+        fullRu: localizeStat('con', true, language),
+        score: sb?.con ?? 10,
+      },
+      {
+        label: localizeStat('intellect', false, language),
+        key: 'intellect',
+        fullRu: localizeStat('intellect', true, language),
+        score: sb?.intellect ?? 10,
+      },
+      {
+        label: localizeStat('wis', false, language),
+        key: 'wis',
+        fullRu: localizeStat('wis', true, language),
+        score: sb?.wis ?? 10,
+      },
+      {
+        label: localizeStat('cha', false, language),
+        key: 'cha',
+        fullRu: localizeStat('cha', true, language),
+        score: sb?.cha ?? 10,
+      },
+    ],
+    [sb, language]
+  );
 
   const allSaves: SaveStat[] = React.useMemo(() => {
     return stats.map((st) => {
@@ -215,17 +251,26 @@ export function StatblockInspector() {
         sb?.saves?.[st.label] ??
         sb?.saves?.[st.label.toUpperCase()] ??
         (st.key === 'str'
-          ? (sb?.saves?.['STR'] ?? sb?.saves?.['str'] ?? sb?.saves?.['СИЛ'] ?? sb?.saves?.['сил'])
+          ? sb?.saves?.['STR'] ?? sb?.saves?.['str'] ?? sb?.saves?.['СИЛ'] ?? sb?.saves?.['сил']
           : st.key === 'dex'
-          ? (sb?.saves?.['DEX'] ?? sb?.saves?.['dex'] ?? sb?.saves?.['ЛОВ'] ?? sb?.saves?.['лов'])
+          ? sb?.saves?.['DEX'] ?? sb?.saves?.['dex'] ?? sb?.saves?.['ЛОВ'] ?? sb?.saves?.['лов']
           : st.key === 'con'
-          ? (sb?.saves?.['CON'] ?? sb?.saves?.['con'] ?? sb?.saves?.['ТЕЛ'] ?? sb?.saves?.['тел'])
+          ? sb?.saves?.['CON'] ?? sb?.saves?.['con'] ?? sb?.saves?.['ТЕЛ'] ?? sb?.saves?.['тел']
           : st.key === 'intellect' || st.key === 'int'
-          ? (sb?.saves?.['INT'] ?? sb?.saves?.['int'] ?? sb?.saves?.['ИНТ'] ?? sb?.saves?.['инт'] ?? sb?.saves?.['intellect'])
+          ? sb?.saves?.['INT'] ??
+            sb?.saves?.['int'] ??
+            sb?.saves?.['ИНТ'] ??
+            sb?.saves?.['инт'] ??
+            sb?.saves?.['intellect']
           : st.key === 'wis'
-          ? (sb?.saves?.['WIS'] ?? sb?.saves?.['wis'] ?? sb?.saves?.['МДР'] ?? sb?.saves?.['мдр'] ?? sb?.saves?.['МУД'] ?? sb?.saves?.['муд'])
+          ? sb?.saves?.['WIS'] ??
+            sb?.saves?.['wis'] ??
+            sb?.saves?.['МДР'] ??
+            sb?.saves?.['мдр'] ??
+            sb?.saves?.['МУД'] ??
+            sb?.saves?.['муд']
           : st.key === 'cha'
-          ? (sb?.saves?.['CHA'] ?? sb?.saves?.['cha'] ?? sb?.saves?.['ХАР'] ?? sb?.saves?.['хар'])
+          ? sb?.saves?.['CHA'] ?? sb?.saves?.['cha'] ?? sb?.saves?.['ХАР'] ?? sb?.saves?.['хар']
           : undefined);
       const mod = Math.floor((st.score - 10) / 2);
       const bonus = explicitSave !== undefined ? Number(explicitSave) : mod;
@@ -247,24 +292,39 @@ export function StatblockInspector() {
     const total = d20 + mod;
     const isNat20 = d20 === 20;
     const isNat1 = d20 === 1;
-    const timeStr = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+    const timeStr = new Date().toLocaleTimeString([], {
+      hour: '2-digit',
+      minute: '2-digit',
+      second: '2-digit',
+    });
     const isSecret = useDice3dStore.getState().isSecretRoll;
     const is3d = useDice3dStore.getState().is3dEnabled;
 
     audioService.playDiceRoll();
 
-    const rollerName = isEn
-      ? (combatant.name || combatant.nameRu)
-      : cleanRussianText(combatant.nameRu || combatant.name);
+    const rollerName =
+      (language === 'en'
+        ? combatant.name || combatant.nameRu
+        : cleanRussianText(combatant.nameRu || combatant.name)) || '';
 
-    const secretPrefix = isSecret ? (isEn ? '[Secret] ' : '[Скрытно] ') : '';
-    const checkActionName = `${secretPrefix}${isEn ? 'Check' : 'Проверка'}: ${st.fullRu} (${st.label})`;
-    const critTag = isNat20 ? (isEn ? ' (CRIT 20!)' : ' (КРИТ 20!)') : isNat1 ? (isEn ? ' (FUMBLE 1!)' : ' (ПРОВАЛ 1!)') : '';
+    const modText = mod >= 0 ? `+${mod}` : `${mod}`;
+    const baseCheck = `${t('statblock.checkLabel')}: ${st.fullRu} (${st.label})`;
+    const checkActionName = isSecret
+      ? t('combatServices.sliceSecretPrefix', { name: baseCheck })
+      : baseCheck;
+    const critTag = isNat20
+      ? t('statblock.crit20Tag')
+      : isNat1
+      ? t('statblock.fumble1Tag')
+      : '';
+    const rollTitle = t('statblock.checkToastTitle', { roller: rollerName, ability: st.fullRu });
 
     addDiceLog({
       id: crypto.randomUUID(),
       timestamp: timeStr,
-      combatantName: `${secretPrefix}${rollerName}`,
+      combatantName: isSecret
+        ? t('combatServices.sliceSecretPrefix', { name: rollerName })
+        : rollerName,
       actionName: checkActionName,
       attackRoll: {
         d20,
@@ -273,12 +333,18 @@ export function StatblockInspector() {
         isNat20,
         isNat1,
       },
-      note: `${isEn ? 'Check' : 'Проверка'}: ${st.fullRu} — d20(${d20}) ${mod >= 0 ? `+${mod}` : mod} = ${total}${critTag}`,
+      note: t('statblock.checkLogNote', {
+        ability: st.fullRu,
+        d20,
+        mod: modText,
+        total,
+        crit: critTag,
+      }),
     });
 
     useDiceAnimationStore.getState().triggerRoll({
-      title: isEn ? `${rollerName}: Check ${st.fullRu}` : `${rollerName}: Проверка ${st.fullRu}`,
-      subtitle: isEn ? `Ability ${st.label}` : `Характеристика ${st.label}`,
+      title: rollTitle,
+      subtitle: t('statblock.abilitySubtitle', { short: st.label }),
       sides: 20,
       r1: d20,
       kept: d20,
@@ -293,7 +359,7 @@ export function StatblockInspector() {
     if (is3d) {
       useDice3dStore.getState().rollDice3d({
         dice: [{ sides: 20, result: d20 }],
-        title: isEn ? `${rollerName}: Check ${st.fullRu}` : `${rollerName}: Проверка ${st.fullRu}`,
+        title: rollTitle,
         total,
         isSecret,
       });
@@ -304,7 +370,7 @@ export function StatblockInspector() {
         type: 'BROADCAST_ROLL',
         payload: {
           id: crypto.randomUUID(),
-          title: isEn ? `${rollerName}: Check ${st.fullRu}` : `${rollerName}: Проверка ${st.fullRu}`,
+          title: rollTitle,
           formula: `1d20 ${mod >= 0 ? `+ ${mod}` : `- ${Math.abs(mod)}`}`,
           resultDisplay: `${total} [d20: ${d20}]`,
           total,
@@ -318,7 +384,7 @@ export function StatblockInspector() {
 
     setActiveRollToast({
       id: crypto.randomUUID(),
-      title: isEn ? `Check: ${st.fullRu}` : `Проверка: ${st.fullRu}`,
+      title: t('statblock.checkSummaryTitle', { ability: st.fullRu }),
       details: `1d20 (${d20}) ${mod >= 0 ? `+ ${mod}` : `- ${Math.abs(mod)}`} = ${total}`,
       total,
       isNat20,
@@ -326,30 +392,50 @@ export function StatblockInspector() {
     });
   };
 
-  const handleRollSavingThrow = (_saveStat: string, saveNameRu: string, saveBonus: number, fullName: string) => {
+  const handleRollSavingThrow = (
+    _saveStat: string,
+    saveNameRu: string,
+    saveBonus: number,
+    fullName: string
+  ) => {
     if (!combatant) return;
     const d20 = Math.floor(Math.random() * 20) + 1;
     const total = d20 + saveBonus;
     const isNat20 = d20 === 20;
     const isNat1 = d20 === 1;
-    const timeStr = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+    const timeStr = new Date().toLocaleTimeString([], {
+      hour: '2-digit',
+      minute: '2-digit',
+      second: '2-digit',
+    });
     const isSecret = useDice3dStore.getState().isSecretRoll;
     const is3d = useDice3dStore.getState().is3dEnabled;
 
     audioService.playDiceRoll();
 
-    const rollerName = isEn
-      ? (combatant.name || combatant.nameRu)
-      : cleanRussianText(combatant.nameRu || combatant.name);
+    const rollerName =
+      (language === 'en'
+        ? combatant.name || combatant.nameRu
+        : cleanRussianText(combatant.nameRu || combatant.name)) || '';
 
-    const secretPrefix = isSecret ? (isEn ? '[Secret] ' : '[Скрытно] ') : '';
-    const saveActionName = `${secretPrefix}${isEn ? 'Saving Throw' : 'Спасбросок'}: ${fullName} (${saveNameRu})`;
-    const critTag = isNat20 ? (isEn ? ' (CRIT 20!)' : ' (КРИТ 20!)') : isNat1 ? (isEn ? ' (FUMBLE 1!)' : ' (ПРОВАЛ 1!)') : '';
+    const modText = saveBonus >= 0 ? `+${saveBonus}` : `${saveBonus}`;
+    const baseSave = `${t('statblock.saveThrow')}: ${fullName} (${saveNameRu})`;
+    const saveActionName = isSecret
+      ? t('combatServices.sliceSecretPrefix', { name: baseSave })
+      : baseSave;
+    const critTag = isNat20
+      ? t('statblock.crit20Tag')
+      : isNat1
+      ? t('statblock.fumble1Tag')
+      : '';
+    const saveToastTitle = t('statblock.saveToastTitle', { roller: rollerName, ability: fullName });
 
     addDiceLog({
       id: crypto.randomUUID(),
       timestamp: timeStr,
-      combatantName: `${secretPrefix}${rollerName}`,
+      combatantName: isSecret
+        ? t('combatServices.sliceSecretPrefix', { name: rollerName })
+        : rollerName,
       actionName: saveActionName,
       attackRoll: {
         d20,
@@ -358,12 +444,18 @@ export function StatblockInspector() {
         isNat20,
         isNat1,
       },
-      note: `${isEn ? 'Saving Throw' : 'Спасбросок'}: ${fullName} — d20(${d20}) ${saveBonus >= 0 ? `+${saveBonus}` : saveBonus} = ${total}${critTag}`,
+      note: t('statblock.saveLogNote', {
+        ability: fullName,
+        d20,
+        mod: modText,
+        total,
+        crit: critTag,
+      }),
     });
 
     useDiceAnimationStore.getState().triggerRoll({
-      title: isEn ? `${rollerName}: Save ${fullName}` : `${rollerName}: Спасбросок ${fullName}`,
-      subtitle: isEn ? `Saving Throw (${saveNameRu})` : `Спасбросок (${saveNameRu})`,
+      title: saveToastTitle,
+      subtitle: t('statblock.saveSubtitle', { short: saveNameRu }),
       sides: 20,
       r1: d20,
       kept: d20,
@@ -378,7 +470,7 @@ export function StatblockInspector() {
     if (is3d) {
       useDice3dStore.getState().rollDice3d({
         dice: [{ sides: 20, result: d20 }],
-        title: isEn ? `${rollerName}: Save ${fullName}` : `${rollerName}: Спасбросок ${fullName}`,
+        title: saveToastTitle,
         total,
         isSecret,
       });
@@ -389,7 +481,7 @@ export function StatblockInspector() {
         type: 'BROADCAST_ROLL',
         payload: {
           id: crypto.randomUUID(),
-          title: isEn ? `${rollerName}: Save ${fullName}` : `${rollerName}: Спасбросок ${fullName}`,
+          title: saveToastTitle,
           formula: `1d20 ${saveBonus >= 0 ? `+ ${saveBonus}` : `- ${Math.abs(saveBonus)}`}`,
           resultDisplay: `${total} [d20: ${d20}]`,
           total,
@@ -403,7 +495,7 @@ export function StatblockInspector() {
 
     setActiveRollToast({
       id: crypto.randomUUID(),
-      title: isEn ? `Save: ${fullName}` : `Спасбросок: ${fullName}`,
+      title: t('statblock.saveSummaryTitle', { ability: fullName }),
       details: `1d20 (${d20}) ${saveBonus >= 0 ? `+ ${saveBonus}` : `- ${Math.abs(saveBonus)}`} = ${total}`,
       total,
       isNat20,
@@ -411,32 +503,36 @@ export function StatblockInspector() {
     });
   };
 
-  // Spell slots calculation and interaction
   const spellSlotsData: Record<number, { max: number; used: number }> | null = React.useMemo(() => {
     if (!combatant) return null;
     if (combatant.spellSlots && Object.keys(combatant.spellSlots).length > 0) {
       return combatant.spellSlots;
     }
     if (combatant.isPlayer) {
-      const pMember = usePartyStore.getState().members.find(
-        (m) => m.name.toLowerCase() === (combatant.nameRu || combatant.name).toLowerCase()
-      );
+      const pMember = usePartyStore
+        .getState()
+        .members.find(
+          (m) => m.name.toLowerCase() === (combatant.nameRu || combatant.name).toLowerCase()
+        );
       if (pMember?.spellSlots) {
         return pMember.spellSlots;
       }
     }
     if (sb?.spells && sb.spells.length > 0) {
       const slots: Record<number, { max: number; used: number }> = {};
-      const traitText = sb.traits?.map((t) => `${t.name} ${t.desc}`).join(' ') || '';
+      const traitText = sb.traits?.map((tr) => `${tr.name} ${tr.desc}`).join(' ') || '';
       for (let lvl = 1; lvl <= 9; lvl++) {
-        const regex = new RegExp(`${lvl}\\s*(?:круг|уровень)[^:]*:\\s*(\\d+)\\s*яче`, 'i');
+        const regex = new RegExp(`${lvl}\\s*(?:круг|уровень|level)[^:]*:\\s*(\\d+)\\s*(?:яче|slot)`, 'i');
         const match = traitText.match(regex);
         if (match) {
           slots[lvl] = { max: parseInt(match[1], 10), used: 0 };
         }
       }
       if (Object.keys(slots).length > 0) return slots;
-      const maxSpellLvl = Math.max(...sb.spells.map((s: any) => typeof s === 'object' ? (s.level || 0) : 0), 0);
+      const maxSpellLvl = Math.max(
+        ...sb.spells.map((s: any) => (typeof s === 'object' ? s.level || 0 : 0)),
+        0
+      );
       if (maxSpellLvl > 0) {
         for (let l = 1; l <= Math.min(maxSpellLvl, 9); l++) {
           slots[l] = { max: l === 1 ? 4 : l <= 3 ? 3 : l <= 5 ? 2 : 1, used: 0 };
@@ -485,7 +581,7 @@ export function StatblockInspector() {
       const multiattackActionRef = {
         ...multiattackAction,
         _isMultiattack: true,
-        name: isEn ? 'Multiattack Series' : 'Серия мультиатаки',
+        name: t('statblock.multiattackSeriesName', { count: 1 }),
       };
       handleToggleTargetPicker('multiattack', multiattackActionRef, e);
     }
@@ -493,75 +589,68 @@ export function StatblockInspector() {
 
   if (!combatant) {
     return (
-      <aside className="w-full h-full flex flex-col bg-surface/80 backdrop-blur-md p-6 select-none overflow-y-auto items-center justify-center text-center flex-shrink-0">
-        <div className="relative mb-3 flex items-center justify-center w-16 h-16 rounded-glass-xl bg-card border border-gold/40 shadow-gold-glow">
-          <Shield className="h-8 w-8 text-crimson fill-crimson/20" />
-          <Swords className="h-5 w-5 text-gold absolute" />
-        </div>
-        <h3 className="tracking-wider uppercase text-sm font-bold text-gray-200 mb-1.5 flex items-center gap-1.5">
-          <Sparkles className="h-2.5 w-2.5 text-gold inline" />
-          <span>{isEn ? 'Statblock Inspector' : 'Инспектор характеристик'}</span>
-          <Sparkles className="h-2.5 w-2.5 text-gold inline" />
-        </h3>
-        <p className="text-xs text-gray-400 max-w-xs leading-relaxed font-sans">
-          {isEn
-            ? 'Select a creature or character in the turn order to view their stats, parameters, and execute instant attacks in one click.'
-            : 'Выберите существо или персонажа в очереди боя, чтобы просмотреть его характеристики, параметры и проводить мгновенные атаки в один клик.'}
-        </p>
+      <aside className="flex h-full w-full shrink-0 flex-col items-center justify-center overflow-y-auto bg-surface p-6 text-center select-none">
+        <EmptyState
+          icon={<Shield className="h-8 w-8 text-accent" />}
+          title={t('statblock.emptyTitle')}
+          description={t('statblock.emptyDesc')}
+        />
       </aside>
     );
   }
 
   return (
-    <aside className="w-full h-full flex flex-col bg-surface/80 backdrop-blur-md select-none overflow-hidden flex-shrink-0 relative">
-      {/* Active Roll Result Popover / Toast */}
+    <aside className="relative flex h-full w-full shrink-0 flex-col overflow-hidden bg-surface select-none">
       {activeRollToast && (
-        <div className="absolute top-3 left-3 right-3 z-50 animate-in slide-in-from-top-2 duration-200 bg-[rgba(18,22,30,0.92)] backdrop-blur-xl border border-gold/70 rounded-glass-lg p-3 shadow-glass flex items-center justify-between gap-3">
-          <div className="flex items-center gap-3 min-w-0">
+        <Card
+          variant="elevated"
+          className="absolute top-3 right-3 left-3 z-50 flex items-center justify-between gap-3 border-border-accent p-3 shadow-panel"
+        >
+          <div className="flex min-w-0 items-center gap-3">
             <div
               className={clsx(
-                'w-10 h-10 rounded-full flex items-center justify-center font-mono tabular-nums font-black text-sm flex-shrink-0 shadow-inner border',
+                'flex h-10 w-10 shrink-0 items-center justify-center rounded-full border font-mono text-sm font-bold tabular-nums',
                 activeRollToast.isNat20
-                  ? 'bg-emerald-950 border-emerald-500 text-emerald-300 shadow-[0_0_12px_rgba(168,85,247,0.5)]'
+                  ? 'border-semantic-heal bg-semantic-heal/15 text-semantic-heal'
                   : activeRollToast.isNat1
-                  ? 'bg-red-950 border-red-500 text-rose-300 shadow-[0_0_12px_rgba(244,63,94,0.5)]'
-                  : 'bg-card border-gold/70 text-gold-light'
+                  ? 'border-semantic-damage bg-semantic-damage/15 text-semantic-damage'
+                  : 'border-border-accent bg-elevated text-accent'
               )}
             >
               {activeRollToast.total}
             </div>
             <div className="min-w-0">
-              <div className="text-xs font-bold text-white flex items-center gap-1.5">
+              <div className="flex items-center gap-1.5 text-xs font-bold text-primary">
                 <span className="truncate">{activeRollToast.title}</span>
                 {activeRollToast.isNat20 && (
-                  <span className="text-xs px-1.5 py-0.2 rounded-glass-sm bg-emerald-900/80 text-emerald-200 border border-emerald-500 font-bold uppercase">
-                    {isEn ? 'CRIT!' : 'КРИТ!'}
-                  </span>
+                  <Badge variant="heal" size="sm" className="font-bold uppercase">
+                    {t('statblock.critExclaim')}
+                  </Badge>
                 )}
                 {activeRollToast.isNat1 && (
-                  <span className="text-xs px-1.5 py-0.2 rounded-glass-sm bg-red-900/80 text-rose-200 border border-red-500 font-bold uppercase">
-                    {isEn ? 'FUMBLE!' : 'ПРОВАЛ!'}
-                  </span>
+                  <Badge variant="damage" size="sm" className="font-bold uppercase">
+                    {t('statblock.fumbleExclaim')}
+                  </Badge>
                 )}
               </div>
-              <div className="text-xs font-mono tabular-nums text-gray-300 mt-0.5 truncate">
+              <div className="mt-0.5 truncate font-mono text-xs tabular-nums text-muted">
                 {activeRollToast.details}
               </div>
             </div>
           </div>
-          <button
-            type="button"
+          <Button
+            variant="icon"
+            size="xs"
             onClick={() => setActiveRollToast(null)}
-            className="min-h-[32px] min-w-[32px] flex items-center justify-center text-gray-400 hover:text-white rounded-glass-sm hover:bg-white/10 flex-shrink-0 cursor-pointer transition-colors"
-            title={isEn ? 'Close notification' : 'Закрыть уведомление'}
+            title={t('statblock.closeNotification')}
           >
             <X className="h-4 w-4" />
-          </button>
-        </div>
+          </Button>
+        </Card>
       )}
 
-      {/* Top Statblock Header (Dark-Ruby Header with Gold Border & rounded-glass-lg) */}
-      <div className="bg-gradient-to-r from-[#3b0b0b]/95 via-[#5e1313]/95 to-[#3b0b0b]/95 backdrop-blur-md p-3.5 m-2.5 rounded-glass-lg border border-gold/40 shadow-glass flex-shrink-0">
+      {/* Calm Typographic Header */}
+      <div className="shrink-0 border-b border-hairline bg-surface p-3.5 pr-11">
         <StatblockHeader
           combatant={combatant}
           currentTarget={currentTarget}
@@ -599,46 +688,51 @@ export function StatblockInspector() {
         />
       </div>
 
-      {/* Scrollable Middle: Saves, Skills, Traits, Actions */}
-      <div className="flex-1 overflow-y-auto overflow-x-hidden p-2.5 space-y-3 text-xs select-none">
-        {/* Attributes Island Card (Saves, Skills, Resistances, Immunities, Senses, Languages, CR) */}
-        <div className="rounded-glass-lg bg-card/70 backdrop-blur-md border border-[rgba(255,255,255,0.08)] p-3 space-y-2.5 shadow-sm text-xs">
+      {/* Scrollable Body */}
+      <div className="flex-1 space-y-3 overflow-y-auto overflow-x-hidden p-3 pb-16 text-xs select-none">
+        <Card variant="surface" className="space-y-2.5 p-3 text-xs">
           <StatblockSavingThrows
             saves={allSaves}
             onRollSavingThrow={handleRollSavingThrow}
           />
           <StatblockDefenses combatant={combatant} />
-        </div>
+        </Card>
 
         {combatant.isPlayer ? (
           <PlayerActionResultPanel player={combatant} />
         ) : (
           <>
-            {/* Traits (Особенности) */}
             {sb?.traits && sb.traits.length > 0 && (
-              <div className="rounded-glass-lg bg-card/70 backdrop-blur-md border border-[rgba(255,255,255,0.08)] p-3.5 shadow-sm">
-                <div className="flex items-center gap-2 pb-2 mb-2.5 border-b border-white/10 text-xs font-bold uppercase tracking-wider text-gold-light">
-                  <Sparkles className="h-2.5 w-2.5 text-gold inline" />
-                  <span>{isEn ? 'TRAITS' : 'ОСОБЕННОСТИ'}</span>
-                  <Sparkles className="h-2.5 w-2.5 text-gold inline" />
-                </div>
+              <Card variant="surface" className="space-y-2.5 p-3.5">
+                <SectionHeader
+                  title={t('statblock.traitsUpper')}
+                  icon={<Sparkles className="h-3.5 w-3.5 text-accent" />}
+                />
                 <div className="space-y-2.5">
                   {sb.traits.map((trait: any, i: number) => {
-                    const traitTitle = isEn
-                      ? (trait.name_en || extractEnglishParenthetical(trait.name) || localizeTraitName(trait.name, 'en') || trait.name)
-                      : cleanRussianText(trait.name);
-                    const traitDesc = isEn
-                      ? (trait.desc_en || cleanEnglishText(trait.desc))
-                      : cleanRussianText(trait.desc);
+                    const traitTitle =
+                      language === 'en'
+                        ? trait.name_en ||
+                          extractEnglishParenthetical(trait.name) ||
+                          localizeTraitName(trait.name, 'en') ||
+                          trait.name
+                        : cleanRussianText(trait.name);
+                    const traitDesc =
+                      language === 'en'
+                        ? trait.desc_en || cleanEnglishText(trait.desc)
+                        : cleanRussianText(trait.desc);
                     return (
-                      <div key={i} className="text-xs text-gray-300 leading-relaxed break-words [overflow-wrap:anywhere]">
-                        <span className="font-bold text-white tracking-wide">{traitTitle}: </span>
+                      <div
+                        key={i}
+                        className="text-xs leading-relaxed text-secondary break-words [overflow-wrap:anywhere]"
+                      >
+                        <span className="font-bold tracking-wide text-primary">{traitTitle}: </span>
                         <span>{renderTextWithSpellBadges(traitDesc, handleInspectSpell)}</span>
                       </div>
                     );
                   })}
                 </div>
-              </div>
+              </Card>
             )}
 
             <StatblockSpells
@@ -670,7 +764,6 @@ export function StatblockInspector() {
         )}
       </div>
 
-      {/* Bottom: Combat Dice Log Section */}
       <CombatDiceLog
         diceLog={diceLog}
         onClearLog={clearDiceLog}
@@ -678,11 +771,7 @@ export function StatblockInspector() {
         onAddCondition={(targetId, cond) => addCondition(targetId, cond as any)}
       />
 
-      {/* Popup: Spell Details Modal from SQLite dbService.searchSpells */}
-      <SpellDetailsModal
-        spell={inspectedSpell}
-        onClose={() => setInspectedSpell(null)}
-      />
+      <SpellDetailsModal spell={inspectedSpell} onClose={() => setInspectedSpell(null)} />
     </aside>
   );
 }

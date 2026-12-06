@@ -7,6 +7,7 @@ import {
   lookupMagicTableItem,
 } from '../data/dmgMagicTables';
 import { localizeItemType, localizeRarity } from '../utils/textUtils';
+import { getCurrentLanguage, t } from '../i18n';
 
 interface LootTableSchema {
   currency_tables: {
@@ -60,6 +61,33 @@ function evaluateBaseFormula(expr: string): number {
   return parseInt(expr, 10) || 0;
 }
 
+function formatCoinParts(coins: Partial<LootCoins>, lang: 'en' | 'ru'): string[] {
+  const parts: string[] = [];
+  if ((coins.pp || 0) > 0) parts.push(`${coins.pp} ${t('loot.coinPpShort', undefined, lang)}`);
+  if ((coins.gp || 0) > 0) parts.push(`${coins.gp} ${t('loot.coinGpShort', undefined, lang)}`);
+  if ((coins.ep || 0) > 0) parts.push(`${coins.ep} ${t('loot.coinEpShort', undefined, lang)}`);
+  if ((coins.sp || 0) > 0) parts.push(`${coins.sp} ${t('loot.coinSpShort', undefined, lang)}`);
+  if ((coins.cp || 0) > 0) parts.push(`${coins.cp} ${t('loot.coinCpShort', undefined, lang)}`);
+  return parts;
+}
+
+function buildSplitSummary(
+  count: number,
+  each: Partial<LootCoins>,
+  remainder: Partial<LootCoins>,
+  lang: 'en' | 'ru'
+): string {
+  const eachParts = formatCoinParts(each, lang);
+  const remParts = formatCoinParts(remainder, lang);
+  const eachText =
+    eachParts.length > 0 ? eachParts.join(', ') : `0 ${t('loot.coinGpShort', undefined, lang)}`;
+  const remText =
+    remParts.length > 0
+      ? t('loot.toTreasurySuffix', { coins: remParts.join(', ') }, lang)
+      : '';
+  return t('loot.splitSummary', { count, each: eachText, rem: remText }, lang);
+}
+
 export function calculatePartySplit(coins: LootCoins, playerCount: number): PartyCoinSplit {
   const count = Math.max(1, playerCount);
   const each = {
@@ -78,29 +106,13 @@ export function calculatePartySplit(coins: LootCoins, playerCount: number): Part
     pp: coins.pp % count,
   };
 
-  const eachParts: string[] = [];
-  if (each.pp > 0) eachParts.push(`${each.pp} пм`);
-  if (each.gp > 0) eachParts.push(`${each.gp} зм`);
-  if (each.ep > 0) eachParts.push(`${each.ep} эм`);
-  if (each.sp > 0) eachParts.push(`${each.sp} см`);
-  if (each.cp > 0) eachParts.push(`${each.cp} мм`);
-
-  const remParts: string[] = [];
-  if (remainder.pp > 0) remParts.push(`${remainder.pp} пм`);
-  if (remainder.gp > 0) remParts.push(`${remainder.gp} зм`);
-  if (remainder.ep > 0) remParts.push(`${remainder.ep} эм`);
-  if (remainder.sp > 0) remParts.push(`${remainder.sp} см`);
-  if (remainder.cp > 0) remParts.push(`${remainder.cp} мм`);
-
-  const eachText = eachParts.length > 0 ? eachParts.join(', ') : '0 зм';
-  const remText = remParts.length > 0 ? ` (в казну отряда: ${remParts.join(', ')})` : '';
-
   return {
     playerCount: count,
     each,
     remainder,
-    summaryRu: `Каждому (${count} игр.): ${eachText}${remText}`,
-  };
+    summaryRu: buildSplitSummary(count, each, remainder, 'ru'),
+    summaryEn: buildSplitSummary(count, each, remainder, 'en'),
+  } as PartyCoinSplit & { summaryEn: string };
 }
 
 export function calculateTotalGpEquivalent(coins: LootCoins, valuables: LootValuable[]): number {
@@ -152,7 +164,13 @@ export class LootService {
 
     for (const row of tableRows) {
       if (roll >= row.roll_min && roll <= row.roll_max) {
-        bracketInfo = `Диапазон [${row.roll_min < 10 ? '0' + row.roll_min : row.roll_min}–${row.roll_max}]: ${row.formula} ${row.coin}${
+        const rangeMain = t('loot.rangeLabel', {
+          min: row.roll_min < 10 ? `0${row.roll_min}` : row.roll_min,
+          max: row.roll_max,
+          formula: row.formula,
+          coin: row.coin,
+        });
+        bracketInfo = `${rangeMain}${
           row.bonus_formula ? ` + ${row.bonus_formula} ${row.bonus_coin}` : ''
         }`;
         const coinType = row.coin as keyof LootCoins;
@@ -210,7 +228,7 @@ export class LootService {
       id: `loot_${Date.now()}_${Math.random().toString(36).substr(2, 6)}`,
       timestamp: Date.now(),
       mode: 'individual',
-      tierOrCr: `КО ${cr}`,
+      tierOrCr: t('loot.crLabel', { cr }),
       d100Roll: roll,
       bracketInfo,
       coins,
@@ -260,157 +278,160 @@ export class LootService {
       }
     }
 
-    let bracketInfo = `Тир ${clampedTier} (d100 = ${roll})`;
+    let bracketInfo = t('loot.tierD100Label', { tier: clampedTier, roll });
+    const gemsLabel = (dice: string, gp: number) => t('loot.hoardGemsPrefix', { dice, gp });
+    const artLabel = (dice: string, gp: number) => t('loot.hoardArtPrefix', { dice, gp });
+    const tblSuffix = (rolls: string, table: string) => t('loot.hoardTableSuffix', { rolls, table });
 
     // 2. Resolve DMG Hoard Brackets based on d100
     if (clampedTier === 1) {
       if (roll <= 6) {
-        bracketInfo = `[01–06]: Только монеты сокровищницы`;
+        bracketInfo = `[01–06]: ${t('loot.hoardCoinsOnly')}`;
       } else if (roll <= 16) {
-        bracketInfo = `[07–16]: Монеты + 2d6 самоцветов по 10 зм`;
+        bracketInfo = `[07–16]: ${gemsLabel('2d6', 10)}`;
         this.addGems(valuables, 'gems_10gp', 10, rollSimpleDice(2, 6));
       } else if (roll <= 26) {
-        bracketInfo = `[17–26]: Монеты + 2d4 предметов искусства по 25 зм`;
+        bracketInfo = `[17–26]: ${artLabel('2d4', 25)}`;
         this.addArt(valuables, 'art_25gp', 25, rollSimpleDice(2, 4));
       } else if (roll <= 36) {
-        bracketInfo = `[27–36]: Монеты + 2d6 самоцветов по 50 зм`;
+        bracketInfo = `[27–36]: ${gemsLabel('2d6', 50)}`;
         this.addGems(valuables, 'gems_50gp', 50, rollSimpleDice(2, 6));
       } else if (roll <= 44) {
-        bracketInfo = `[37–44]: Монеты + 2d6 самоцветов (10 зм) + 1d6 бросков по Таблице A`;
+        bracketInfo = `[37–44]: ${gemsLabel('2d6', 10)}${tblSuffix('1d6', 'A')}`;
         this.addGems(valuables, 'gems_10gp', 10, rollSimpleDice(2, 6));
         await addMagic('A', rollSimpleDice(1, 6));
       } else if (roll <= 52) {
-        bracketInfo = `[45–52]: Монеты + 2d4 искусства (25 зм) + 1d6 бросков по Таблице A`;
+        bracketInfo = `[45–52]: ${artLabel('2d4', 25)}${tblSuffix('1d6', 'A')}`;
         this.addArt(valuables, 'art_25gp', 25, rollSimpleDice(2, 4));
         await addMagic('A', rollSimpleDice(1, 6));
       } else if (roll <= 60) {
-        bracketInfo = `[53–60]: Монеты + 2d6 самоцветов (50 зм) + 1d6 бросков по Таблице A`;
+        bracketInfo = `[53–60]: ${gemsLabel('2d6', 50)}${tblSuffix('1d6', 'A')}`;
         this.addGems(valuables, 'gems_50gp', 50, rollSimpleDice(2, 6));
         await addMagic('A', rollSimpleDice(1, 6));
       } else if (roll <= 65) {
-        bracketInfo = `[61–65]: Монеты + 2d6 самоцветов (10 зм) + 1d4 бросков по Таблице B`;
+        bracketInfo = `[61–65]: ${gemsLabel('2d6', 10)}${tblSuffix('1d4', 'B')}`;
         this.addGems(valuables, 'gems_10gp', 10, rollSimpleDice(2, 6));
         await addMagic('B', rollSimpleDice(1, 4));
       } else if (roll <= 70) {
-        bracketInfo = `[66–70]: Монеты + 2d4 искусства (25 зм) + 1d4 бросков по Таблице B`;
+        bracketInfo = `[66–70]: ${artLabel('2d4', 25)}${tblSuffix('1d4', 'B')}`;
         this.addArt(valuables, 'art_25gp', 25, rollSimpleDice(2, 4));
         await addMagic('B', rollSimpleDice(1, 4));
       } else if (roll <= 75) {
-        bracketInfo = `[71–75]: Монеты + 2d6 самоцветов (50 зм) + 1d4 бросков по Таблице B`;
+        bracketInfo = `[71–75]: ${gemsLabel('2d6', 50)}${tblSuffix('1d4', 'B')}`;
         this.addGems(valuables, 'gems_50gp', 50, rollSimpleDice(2, 6));
         await addMagic('B', rollSimpleDice(1, 4));
       } else if (roll <= 78) {
-        bracketInfo = `[76–78]: Монеты + 2d6 самоцветов (10 зм) + 1d4 бросков по Таблице C`;
+        bracketInfo = `[76–78]: ${gemsLabel('2d6', 10)}${tblSuffix('1d4', 'C')}`;
         this.addGems(valuables, 'gems_10gp', 10, rollSimpleDice(2, 6));
         await addMagic('C', rollSimpleDice(1, 4));
       } else if (roll <= 80) {
-        bracketInfo = `[79–80]: Монеты + 2d4 искусства (25 зм) + 1d4 бросков по Таблице C`;
+        bracketInfo = `[79–80]: ${artLabel('2d4', 25)}${tblSuffix('1d4', 'C')}`;
         this.addArt(valuables, 'art_25gp', 25, rollSimpleDice(2, 4));
         await addMagic('C', rollSimpleDice(1, 4));
       } else if (roll <= 85) {
-        bracketInfo = `[81–85]: Монеты + 2d6 самоцветов (50 зм) + 1d4 бросков по Таблице C`;
+        bracketInfo = `[81–85]: ${gemsLabel('2d6', 50)}${tblSuffix('1d4', 'C')}`;
         this.addGems(valuables, 'gems_50gp', 50, rollSimpleDice(2, 6));
         await addMagic('C', rollSimpleDice(1, 4));
       } else if (roll <= 92) {
-        bracketInfo = `[86–92]: Монеты + 2d4 искусства (25 зм) + 1d4 постоянных предметов из Таблицы F!`;
+        bracketInfo = `[86–92]: ${t('loot.hoardPermanentPrefix', { label: artLabel('2d4', 25), rolls: '1d4', table: 'F' })}`;
         this.addArt(valuables, 'art_25gp', 25, rollSimpleDice(2, 4));
         await addMagic('F', rollSimpleDice(1, 4));
       } else if (roll <= 97) {
-        bracketInfo = `[93–97]: Монеты + 2d6 самоцветов (50 зм) + 1d4 постоянных предметов из Таблицы F!`;
+        bracketInfo = `[93–97]: ${t('loot.hoardPermanentPrefix', { label: gemsLabel('2d6', 50), rolls: '1d4', table: 'F' })}`;
         this.addGems(valuables, 'gems_50gp', 50, rollSimpleDice(2, 6));
         await addMagic('F', rollSimpleDice(1, 4));
       } else {
-        bracketInfo = `[98–100]: КУШ! Монеты + 2d6 самоцветов (50 зм) + 1d4 редких предметов из Таблицы G!`;
+        bracketInfo = `[98–100]: ${t('loot.jackpotTag')}${t('loot.hoardRarePrefix', { label: gemsLabel('2d6', 50), rolls: '1d4', table: 'G' })}`;
         this.addGems(valuables, 'gems_50gp', 50, rollSimpleDice(2, 6));
         await addMagic('G', rollSimpleDice(1, 4));
       }
     } else if (clampedTier === 2) {
       if (roll <= 4) {
-        bracketInfo = `[01–04]: Только монеты сокровищницы`;
+        bracketInfo = `[01–04]: ${t('loot.hoardCoinsOnly')}`;
       } else if (roll <= 10) {
-        bracketInfo = `[05–10]: Монеты + 2d4 искусства по 25 зм`;
+        bracketInfo = `[05–10]: ${artLabel('2d4', 25)}`;
         this.addArt(valuables, 'art_25gp', 25, rollSimpleDice(2, 4));
       } else if (roll <= 16) {
-        bracketInfo = `[11–16]: Монеты + 3d6 самоцветов по 50 зм`;
+        bracketInfo = `[11–16]: ${gemsLabel('3d6', 50)}`;
         this.addGems(valuables, 'gems_50gp', 50, rollSimpleDice(3, 6));
       } else if (roll <= 22) {
-        bracketInfo = `[17–22]: Монеты + 3d6 самоцветов по 100 зм`;
+        bracketInfo = `[17–22]: ${gemsLabel('3d6', 100)}`;
         this.addGems(valuables, 'gems_100gp', 100, rollSimpleDice(3, 6));
       } else if (roll <= 28) {
-        bracketInfo = `[23–28]: Монеты + 2d4 искусства по 250 зм`;
+        bracketInfo = `[23–28]: ${artLabel('2d4', 250)}`;
         this.addArt(valuables, 'art_250gp', 250, rollSimpleDice(2, 4));
       } else if (roll <= 44) {
-        bracketInfo = `[29–44]: Монеты + самоцветы/искусство + 1d6 бросков по Таблице A`;
+        bracketInfo = `[29–44]: ${t('loot.hoardMixedPrefix')}${tblSuffix('1d6', 'A')}`;
         this.addGems(valuables, 'gems_50gp', 50, rollSimpleDice(3, 6));
         await addMagic('A', rollSimpleDice(1, 6));
       } else if (roll <= 63) {
-        bracketInfo = `[45–63]: Монеты + искусство (250 зм) + 1d4 бросков по Таблице B`;
+        bracketInfo = `[45–63]: ${artLabel('2d4', 250)}${tblSuffix('1d4', 'B')}`;
         this.addArt(valuables, 'art_250gp', 250, rollSimpleDice(2, 4));
         await addMagic('B', rollSimpleDice(1, 4));
       } else if (roll <= 74) {
-        bracketInfo = `[64–74]: Монеты + самоцветы (100 зм) + 1d4 бросков по Таблице C`;
+        bracketInfo = `[64–74]: ${gemsLabel('3d6', 100)}${tblSuffix('1d4', 'C')}`;
         this.addGems(valuables, 'gems_100gp', 100, rollSimpleDice(3, 6));
         await addMagic('C', rollSimpleDice(1, 4));
       } else if (roll <= 80) {
-        bracketInfo = `[75–80]: Монеты + искусство (250 зм) + 1d4 бросков по Таблице D`;
+        bracketInfo = `[75–80]: ${artLabel('2d4', 250)}${tblSuffix('1d4', 'D')}`;
         this.addArt(valuables, 'art_250gp', 250, rollSimpleDice(2, 4));
         await addMagic('D', rollSimpleDice(1, 4));
       } else if (roll <= 94) {
-        bracketInfo = `[81–94]: Монеты + самоцветы (100 зм) + 1d4 постоянных предметов из Таблицы F!`;
+        bracketInfo = `[81–94]: ${t('loot.hoardPermanentPrefix', { label: gemsLabel('3d6', 100), rolls: '1d4', table: 'F' })}`;
         this.addGems(valuables, 'gems_100gp', 100, rollSimpleDice(3, 6));
         await addMagic('F', rollSimpleDice(1, 4));
       } else if (roll <= 98) {
-        bracketInfo = `[95–98]: Монеты + искусство (250 зм) + 1d4 редких предметов из Таблицы G!`;
+        bracketInfo = `[95–98]: ${t('loot.hoardRarePrefix', { label: artLabel('2d4', 250), rolls: '1d4', table: 'G' })}`;
         this.addArt(valuables, 'art_250gp', 250, rollSimpleDice(2, 4));
         await addMagic('G', rollSimpleDice(1, 4));
       } else {
-        bracketInfo = `[99–100]: КУШ! Монеты + искусство (250 зм) + 1d4 очень редких предметов из Таблицы H!`;
+        bracketInfo = `[99–100]: ${t('loot.jackpotTag')}${t('loot.hoardVeryRarePrefix', { label: artLabel('2d4', 250), rolls: '1d4', table: 'H' })}`;
         this.addArt(valuables, 'art_250gp', 250, rollSimpleDice(2, 4));
         await addMagic('H', rollSimpleDice(1, 4));
       }
     } else if (clampedTier === 3) {
       if (roll <= 15) {
-        bracketInfo = `[01–15]: Монеты + 3d6 самоцветов по 500 зм`;
+        bracketInfo = `[01–15]: ${gemsLabel('3d6', 500)}`;
         this.addGems(valuables, 'gems_500gp', 500, rollSimpleDice(3, 6));
       } else if (roll <= 35) {
-        bracketInfo = `[16–35]: Монеты + 1d10 искусства по 750 зм`;
+        bracketInfo = `[16–35]: ${artLabel('1d10', 750)}`;
         this.addArt(valuables, 'art_750gp', 750, rollSimpleDice(1, 10));
       } else if (roll <= 60) {
-        bracketInfo = `[36–60]: Монеты + самоцветы (500 зм) + 1d4 предметов из Таблицы C`;
+        bracketInfo = `[36–60]: ${gemsLabel('3d6', 500)}${tblSuffix('1d4', 'C')}`;
         this.addGems(valuables, 'gems_500gp', 500, rollSimpleDice(3, 6));
         await addMagic('C', rollSimpleDice(1, 4));
       } else if (roll <= 80) {
-        bracketInfo = `[61–80]: Монеты + искусство (750 зм) + 1d4 предметов из Таблицы D`;
+        bracketInfo = `[61–80]: ${artLabel('1d10', 750)}${tblSuffix('1d4', 'D')}`;
         this.addArt(valuables, 'art_750gp', 750, rollSimpleDice(1, 10));
         await addMagic('D', rollSimpleDice(1, 4));
       } else if (roll <= 92) {
-        bracketInfo = `[81–92]: Монеты + самоцветы (500 зм) + 1d4 редких предметов из Таблицы G`;
+        bracketInfo = `[81–92]: ${t('loot.hoardRarePrefix', { label: gemsLabel('3d6', 500), rolls: '1d4', table: 'G' })}`;
         this.addGems(valuables, 'gems_500gp', 500, rollSimpleDice(3, 6));
         await addMagic('G', rollSimpleDice(1, 4));
       } else {
-        bracketInfo = `[93–100]: КУШ! Монеты + искусство (750 зм) + 1d4 очень редких предметов из Таблицы H!`;
+        bracketInfo = `[93–100]: ${t('loot.jackpotTag')}${t('loot.hoardVeryRarePrefix', { label: artLabel('1d10', 750), rolls: '1d4', table: 'H' })}`;
         this.addArt(valuables, 'art_750gp', 750, rollSimpleDice(1, 10));
         await addMagic('H', rollSimpleDice(1, 4));
       }
     } else {
       // Tier 4
       if (roll <= 20) {
-        bracketInfo = `[01–20]: Монеты + 3d6 самоцветов по 1000 зм`;
+        bracketInfo = `[01–20]: ${gemsLabel('3d6', 1000)}`;
         this.addGems(valuables, 'gems_1000gp', 1000, rollSimpleDice(3, 6));
       } else if (roll <= 50) {
-        bracketInfo = `[21–50]: Монеты + искусство (750 зм) + 1d8 предметов из Таблицы C`;
+        bracketInfo = `[21–50]: ${artLabel('3d6', 750)}${tblSuffix('1d8', 'C')}`;
         this.addArt(valuables, 'art_750gp', 750, rollSimpleDice(3, 6));
         await addMagic('C', rollSimpleDice(1, 8));
       } else if (roll <= 75) {
-        bracketInfo = `[51–75]: Монеты + самоцветы (1000 зм) + 1d6 предметов из Таблицы D`;
+        bracketInfo = `[51–75]: ${gemsLabel('3d6', 1000)}${tblSuffix('1d6', 'D')}`;
         this.addGems(valuables, 'gems_1000gp', 1000, rollSimpleDice(3, 6));
         await addMagic('D', rollSimpleDice(1, 6));
       } else if (roll <= 90) {
-        bracketInfo = `[76–90]: Монеты + искусство (750 зм) + 1d6 предметов из Таблицы H!`;
+        bracketInfo = `[76–90]: ${t('loot.hoardVeryRarePrefix', { label: artLabel('3d6', 750), rolls: '1d6', table: 'H' })}`;
         this.addArt(valuables, 'art_750gp', 750, rollSimpleDice(3, 6));
         await addMagic('H', rollSimpleDice(1, 6));
       } else {
-        bracketInfo = `[91–100]: ЛЕГЕНДАРНЫЙ КУШ! Монеты + 3d6 самоцветов (1000 зм) + 1d4 легендарных артефактов из Таблицы I!`;
+        bracketInfo = `[91–100]: ${t('loot.legendaryJackpotTag')}${t('loot.hoardLegendaryPrefix', { label: gemsLabel('3d6', 1000), rolls: '1d4', table: 'I' })}`;
         this.addGems(valuables, 'gems_1000gp', 1000, rollSimpleDice(3, 6));
         await addMagic('I', rollSimpleDice(1, 4));
       }
@@ -429,15 +450,17 @@ export class LootService {
       id: `hoard_${Date.now()}_${Math.random().toString(36).substr(2, 6)}`,
       timestamp: Date.now(),
       mode: 'hoard',
-      tierOrCr: `Тир ${clampedTier} (КО ${
-        clampedTier === 1
-          ? '0–4'
-          : clampedTier === 2
-          ? '5–10'
-          : clampedTier === 3
-          ? '11–16'
-          : '17+'
-      })`,
+      tierOrCr: t('loot.tierCrLabel', {
+        tier: clampedTier,
+        cr:
+          clampedTier === 1
+            ? '0–4'
+            : clampedTier === 2
+            ? '5–10'
+            : clampedTier === 3
+            ? '11–16'
+            : '17+',
+      }),
       d100Roll: roll,
       bracketInfo,
       coins,
@@ -457,17 +480,19 @@ export class LootService {
     d100: number,
     playerCount: number = 4
   ): Promise<GeneratedLoot> {
+    const isEn = getCurrentLanguage() === 'en';
     const roll = Math.max(1, Math.min(100, Math.floor(d100)));
     const { entry, bracketDesc } = lookupMagicTableItem(tableId, roll);
     const meta = DMG_MAGIC_TABLES_META[tableId];
+    const displayName = isEn ? entry.nameEn : entry.nameRu;
 
     const magicItems: LootMagicItem[] = [
       {
-        name: entry.nameRu,
+        name: displayName,
         name_en: entry.nameEn,
         rarity: entry.rarity,
         type: entry.category,
-        desc: entry.descRu,
+        desc: isEn ? undefined : entry.descRu,
         cost_gp: entry.costGp,
         attunement: entry.attunement,
         tableSource: bracketDesc,
@@ -482,9 +507,9 @@ export class LootService {
       id: `magictable_${Date.now()}_${Math.random().toString(36).substr(2, 6)}`,
       timestamp: Date.now(),
       mode: 'magic_table',
-      tierOrCr: meta.nameRu,
+      tierOrCr: t(`loot.magicTableTitle${tableId}`) || meta.nameRu,
       d100Roll: roll,
-      bracketInfo: `Результат: ${bracketDesc} -> ${entry.nameRu}`,
+      bracketInfo: t('loot.resultArrow', { bracket: bracketDesc, item: displayName }),
       coins,
       totalGpEquivalent: entry.costGp || 0,
       trinkets: [],
@@ -514,6 +539,7 @@ export class LootService {
       attunement,
     };
 
+    const isEn = getCurrentLanguage() === 'en';
     const dbItems = await dbService.getItemsByFilter(filter, 120);
     const magicItems: LootMagicItem[] = [];
     let bracketInfo = `d100: ${roll}`;
@@ -524,17 +550,19 @@ export class LootService {
       const chosen = dbItems[idx];
       magicItems.push({
         id: chosen.id,
-        name: chosen.name_ru || chosen.name_en,
+        name: isEn ? (chosen.name_en || chosen.name_ru) : (chosen.name_ru || chosen.name_en),
         name_en: chosen.name_en,
         rarity: chosen.rarity,
         type: chosen.category || chosen.item_type,
-        desc: chosen.description_ru || chosen.description_en || undefined,
+        desc: isEn
+          ? (chosen.description_en || chosen.description_ru || undefined)
+          : (chosen.description_ru || chosen.description_en || undefined),
         cost_gp: chosen.cost_gp || undefined,
         attunement: chosen.attunement,
-        tableSource: `Позиция ${idx + 1} из ${dbItems.length} по рангу броска d100`,
+        tableSource: t('loot.itemRankPosition', { idx: idx + 1, total: dbItems.length }),
         rollResult: roll,
       });
-      bracketInfo = `d100 = ${roll} (Выбран предмет #${idx + 1} из ${dbItems.length} подходящих)`;
+      bracketInfo = t('loot.itemRankPicked', { roll, idx: idx + 1, total: dbItems.length });
     } else {
       // Fallback to table lookup
       const targetTable: DmgMagicTableId = rarity.toLowerCase().includes('legendary')
@@ -546,11 +574,11 @@ export class LootService {
         : 'F';
       const { entry, bracketDesc } = lookupMagicTableItem(targetTable, roll);
       magicItems.push({
-        name: entry.nameRu,
+        name: isEn ? entry.nameEn : entry.nameRu,
         name_en: entry.nameEn,
         rarity: entry.rarity,
         type: entry.category,
-        desc: entry.descRu,
+        desc: isEn ? undefined : entry.descRu,
         cost_gp: entry.costGp,
         attunement: entry.attunement,
         tableSource: bracketDesc,
@@ -567,7 +595,7 @@ export class LootService {
       id: `custom_${Date.now()}_${Math.random().toString(36).substr(2, 6)}`,
       timestamp: Date.now(),
       mode: 'custom_filter',
-      tierOrCr: `${category !== 'Any' ? localizeItemType(category) || category : 'Все категории'} • ${rarity !== 'Any' ? localizeRarity(rarity) || rarity : 'Все редкости'}`,
+      tierOrCr: `${category !== 'Any' ? localizeItemType(category) || category : t('loot.allCategories')} • ${rarity !== 'Any' ? localizeRarity(rarity) || rarity : t('loot.allRarities')}`,
       d100Roll: roll,
       bracketInfo,
       coins,
@@ -636,20 +664,20 @@ export class LootService {
       const item = await this.pickMagicItem(rarity);
       if (item) {
         item.rollResult = roll;
-        item.tableSource = `Лут боя (d100 = ${roll})`;
+        item.tableSource = t('loot.combatLootSource', { roll });
         magicItems.push(item);
       }
     }
 
-    let bracketInfo = `Бросок обыска d100 = ${roll}: `;
+    let bracketInfo = t('loot.combatRollPrefix', { roll });
     if (roll < 25) {
-      bracketInfo += `Скудная добыча (разбитые кошели, мелочь)`;
+      bracketInfo += t('loot.combatScanty');
     } else if (roll <= 70) {
-      bracketInfo += `Стандартная полевая добыча`;
+      bracketInfo += t('loot.combatStandard');
     } else if (roll <= 90) {
-      bracketInfo += `Богатая добыча офицеров (+самоцветы)`;
+      bracketInfo += t('loot.combatRich');
     } else {
-      bracketInfo += `ДЖЕКПОТ! Потайной тайник командира с сокровищами!`;
+      bracketInfo += t('loot.combatJackpot');
     }
 
     const partySplit = calculatePartySplit(coins, playerCount);
@@ -659,7 +687,7 @@ export class LootService {
       id: `combat_${Date.now()}_${Math.random().toString(36).substr(2, 6)}`,
       timestamp: Date.now(),
       mode: 'combat',
-      tierOrCr: `${count} противников`,
+      tierOrCr: t('loot.opponentsCount', { count }),
       d100Roll: roll,
       bracketInfo,
       coins,
@@ -706,6 +734,7 @@ export class LootService {
     count: number,
     preferredCategory?: string
   ) {
+    const isEn = getCurrentLanguage() === 'en';
     for (let i = 0; i < count; i++) {
       const subRoll = Math.floor(Math.random() * 100) + 1;
       const { entry, bracketDesc } = lookupMagicTableItem(tableId, subRoll);
@@ -713,7 +742,7 @@ export class LootService {
       if (preferredCategory && preferredCategory !== 'Any') {
         const catItem = await this.pickMagicItem(entry.rarity, preferredCategory);
         if (catItem) {
-          catItem.tableSource = `${bracketDesc} [фильтр: ${preferredCategory}]`;
+          catItem.tableSource = `${bracketDesc}${t('loot.filterSuffix', { category: preferredCategory })}`;
           catItem.rollResult = subRoll;
           magicItems.push(catItem);
           continue;
@@ -721,11 +750,11 @@ export class LootService {
       }
 
       magicItems.push({
-        name: entry.nameRu,
+        name: isEn ? entry.nameEn : entry.nameRu,
         name_en: entry.nameEn,
         rarity: entry.rarity,
         type: entry.category,
-        desc: entry.descRu,
+        desc: isEn ? undefined : entry.descRu,
         cost_gp: entry.costGp,
         attunement: entry.attunement,
         tableSource: bracketDesc,
@@ -735,17 +764,20 @@ export class LootService {
   }
 
   public async pickMagicItem(rarity: string, category?: string): Promise<LootMagicItem | null> {
+    const isEn = getCurrentLanguage() === 'en';
     try {
       const dbItems = await dbService.getRandomItems(rarity, category, 1);
       if (dbItems && dbItems.length > 0) {
         const it = dbItems[0];
         return {
           id: it.id,
-          name: it.name_ru || it.name_en,
+          name: isEn ? (it.name_en || it.name_ru) : (it.name_ru || it.name_en),
           name_en: it.name_en,
           rarity: localizeRarity(it.rarity),
           type: localizeItemType(it.category || it.item_type),
-          desc: it.description_ru || it.description_en || undefined,
+          desc: isEn
+            ? (it.description_en || it.description_ru || undefined)
+            : (it.description_ru || it.description_en || undefined),
           cost_gp: it.cost_gp || undefined,
           attunement: it.attunement,
         };
@@ -769,70 +801,70 @@ export class LootService {
     }
 
     return {
-      name: 'Зелье лечения (2d4+2)',
+      name: t('loot.healingPotionName'),
       rarity: 'Common',
       type: 'Potion',
-      desc: 'Восстанавливает 2d4+2 хитов при употреблении.',
+      desc: t('loot.healingPotionDesc'),
     };
   }
 
   /**
    * Formats a clean, beautiful Markdown for export to Discord, Telegram or Obsidian
    */
-  public formatToMarkdown(loot: GeneratedLoot): string {
+  public formatLootAsMarkdown(loot: GeneratedLoot, lang: 'en' | 'ru' = 'ru'): string { return this.formatToMarkdown(loot, lang); }
+
+  public formatToMarkdown(loot: GeneratedLoot, lang: 'en' | 'ru' = 'ru'): string {
+    const isEn = lang === 'en';
+    const gpShort = t('loot.coinGpShort', undefined, lang);
     const lines: string[] = [];
     const modeLabel =
       loot.mode === 'hoard'
-        ? '[СОКРОВИЩНИЦА]'
+        ? (isEn ? '[TREASURE HOARD]' : '[СОКРОВИЩНИЦА]')
         : loot.mode === 'combat'
-        ? '[ДОБЫЧА ПОСЛЕ БОЯ]'
+        ? (isEn ? '[COMBAT LOOT]' : '[ДОБЫЧА ПОСЛЕ БОЯ]')
         : loot.mode === 'magic_table'
-        ? '[ТАБЛИЦА МАГИИ DMG]'
+        ? (isEn ? '[DMG MAGIC TABLE]' : '[ТАБЛИЦА МАГИИ DMG]')
         : loot.mode === 'custom_filter'
-        ? '[МАГИЧЕСКИЙ ПРЕДМЕТ]'
-        : '[ИНДИВИДУАЛЬНАЯ ДОБЫЧА]';
+        ? (isEn ? '[MAGIC ITEM]' : '[МАГИЧЕСКИЙ ПРЕДМЕТ]')
+        : (isEn ? '[INDIVIDUAL LOOT]' : '[ИНДИВИДУАЛЬНАЯ ДОБЫЧА]');
 
     lines.push(`### ${modeLabel} (${loot.tierOrCr})`);
     if (loot.d100Roll !== undefined) {
-      lines.push(`**Бросок кубика d100**: \`${loot.d100Roll}\`${loot.bracketInfo ? ` (${loot.bracketInfo})` : ''}`);
+      lines.push(`**${isEn ? 'd100 Roll' : 'Бросок кубика d100'}**: \`${loot.d100Roll}\`${loot.bracketInfo ? ` (${loot.bracketInfo})` : ''}`);
     }
-    lines.push(`*Сгенерировано в TTRPG Helper* • Общая ценность: **~${loot.totalGpEquivalent} зм**\n`);
+    lines.push(`*${isEn ? 'Generated in TTRPG Helper' : 'Сгенерировано в TTRPG Helper'}* • ${isEn ? 'Total Value' : 'Общая ценность'}: **~${loot.totalGpEquivalent} ${gpShort}**\n`);
 
-    const coinParts: string[] = [];
-    if (loot.coins.pp > 0) coinParts.push(`${loot.coins.pp} пм`);
-    if (loot.coins.gp > 0) coinParts.push(`${loot.coins.gp} зм`);
-    if (loot.coins.ep > 0) coinParts.push(`${loot.coins.ep} эм`);
-    if (loot.coins.sp > 0) coinParts.push(`${loot.coins.sp} см`);
-    if (loot.coins.cp > 0) coinParts.push(`${loot.coins.cp} мм`);
+    const coinParts = formatCoinParts(loot.coins, lang);
 
     if (coinParts.length > 0) {
-      lines.push(`**Монеты**: ${coinParts.join(', ')}`);
-      lines.push(`**${loot.partySplit.summaryRu}**\n`);
+      lines.push(`**${isEn ? 'Coins' : 'Монеты'}**: ${coinParts.join(', ')}`);
+      lines.push(`**${isEn ? ((loot.partySplit as any).summaryEn || loot.partySplit.summaryRu) : loot.partySplit.summaryRu}**\n`);
     }
 
     if (loot.valuables.length > 0) {
-      lines.push(`**Драгоценности и искусство**:`);
+      lines.push(`**${isEn ? 'Valuables & Art Objects' : 'Драгоценности и искусство'}**:`);
       for (const val of loot.valuables) {
-        lines.push(`  • ${val.name} (*${val.valueGp} зм*)`);
+        lines.push(`  • ${val.name} (*${val.valueGp} ${gpShort}*)`);
       }
       lines.push('');
     }
 
     if (loot.magicItems.length > 0) {
-      lines.push(`**Магические предметы**:`);
+      lines.push(`**${isEn ? 'Magic Items' : 'Магические предметы'}**:`);
       for (const item of loot.magicItems) {
         const details = [
-          localizeRarity(item.rarity),
-          localizeItemType(item.type),
+          localizeRarity(item.rarity, lang),
+          localizeItemType(item.type, lang),
           item.tableSource,
         ].filter(Boolean).join(' • ');
-        lines.push(`  • **${item.name}** [${details}]${item.desc ? ` — ${item.desc}` : ''}`);
+        const displayItemName = isEn && item.name_en ? item.name_en : item.name;
+        lines.push(`  • **${displayItemName}** [${details}]${item.desc ? ` — ${item.desc}` : ''}`);
       }
       lines.push('');
     }
 
     if (loot.trinkets.length > 0) {
-      lines.push(`**Безделушки и карманные вещи**:`);
+      lines.push(`**${isEn ? 'Pocket Trinkets' : 'Безделушки и карманные вещи'}**:`);
       for (const t of loot.trinkets) {
         lines.push(`  • ${t}`);
       }

@@ -106,6 +106,80 @@ export function t(
 }
 
 /**
+ * Returns the singular, few, or many form according to active language grammar rules.
+ * Note: 'one' & 'other' for English; 'one', 'few', 'many' for Russian.
+ */
+export interface PluralForms {
+  one: string;
+  few?: string;
+  many?: string;
+  other?: string;
+}
+
+export function plural(
+  count: number,
+  forms: PluralForms,
+  langOverride?: SupportedLanguage
+): string {
+  const lang = langOverride || getCurrentLanguage();
+  const abs = Math.abs(Math.floor(count));
+  let template: string;
+
+  if (lang === 'en') {
+    template = abs === 1 ? forms.one : (forms.other ?? forms.many ?? forms.one);
+  } else {
+    const mod10 = abs % 10;
+    const mod100 = abs % 100;
+    if (mod10 === 1 && mod100 !== 11) {
+      template = forms.one;
+    } else if (mod10 >= 2 && mod10 <= 4 && (mod100 < 12 || mod100 > 14)) {
+      template = forms.few ?? forms.many ?? forms.other ?? forms.one;
+    } else {
+      template = forms.many ?? forms.other ?? forms.few ?? forms.one;
+    }
+  }
+
+  return interpolate(template, { count });
+}
+
+export interface LocalizedNamedEntity {
+  name?: string;
+  name_en?: string | null;
+  name_ru?: string | null;
+  nameEn?: string | null;
+  nameRu?: string | null;
+}
+
+/**
+ * Selects localized entity name strictly for DB / Bestiary data fields (`_en` / `_ru`).
+ */
+export function getLocalizedName(
+  entity: LocalizedNamedEntity | null | undefined,
+  langOverride?: SupportedLanguage
+): string {
+  if (!entity) return '';
+  const lang = langOverride || getCurrentLanguage();
+  if (lang === 'ru') {
+    return (
+      entity.name_ru ||
+      entity.nameRu ||
+      entity.name ||
+      entity.name_en ||
+      entity.nameEn ||
+      ''
+    );
+  }
+  return (
+    entity.name_en ||
+    entity.nameEn ||
+    entity.name ||
+    entity.name_ru ||
+    entity.nameRu ||
+    ''
+  );
+}
+
+/**
  * React hook for internationalization in components.
  * Subscribes to `useSettingsStore` for reactive language changes.
  */

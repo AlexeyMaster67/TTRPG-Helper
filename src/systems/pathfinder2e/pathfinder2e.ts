@@ -24,6 +24,7 @@ import {
 } from '../../types/system';
 import { SYSTEM_REGISTRY } from '../registry';
 import { rollDie } from '../../engine/rolls';
+import { t } from '../../i18n';
 import {
   Pf2eDegreeOfSuccess,
   Pf2eActionCost,
@@ -43,7 +44,7 @@ export class Pathfinder2eEngine implements SystemRuleEngine {
       version: '1.0.0',
       status: 'beta',
       themeId: 'pathfinder2e',
-      description: 'Тактическая система с 3 действиями за ход, четырьмя степенями успеха (±10) и инициативой по Восприятию.',
+      description: 'Tactical system with 3-action turns, 4 degrees of success (±10), and Perception initiative.',
       supportedFeatures: {
         spellSlots: true,
         weaponMastery: false,
@@ -163,7 +164,7 @@ export class Pathfinder2eEngine implements SystemRuleEngine {
         id: idLower,
         name: conditionId.charAt(0).toUpperCase() + conditionId.slice(1),
         level,
-        notes: `PF2e Уровень состояния: ${level}`,
+        notes: t('combatServices.sysPf2ConditionLevel', { level }),
       });
     }
 
@@ -343,16 +344,16 @@ export class Pathfinder2eEngine implements SystemRuleEngine {
     let details = '';
     switch (degree) {
       case 'critical_success':
-        details = `Критическое попадание! (${attackRoll} против КД ${effectiveAc})`;
+        details = t('combatServices.sysPf2CritHit', { roll: attackRoll, ac: effectiveAc });
         break;
       case 'success':
-        details = `Попадание (${attackRoll} против КД ${effectiveAc})`;
+        details = t('combatServices.sysPf2Hit', { roll: attackRoll, ac: effectiveAc });
         break;
       case 'failure':
-        details = `Промах (${attackRoll} против КД ${effectiveAc})`;
+        details = t('combatServices.sysPf2Miss', { roll: attackRoll, ac: effectiveAc });
         break;
       case 'critical_failure':
-        details = `Критический промах! (${attackRoll} против КД ${effectiveAc})`;
+        details = t('combatServices.sysPf2CritMiss', { roll: attackRoll, ac: effectiveAc });
         break;
     }
 
@@ -456,7 +457,10 @@ export class Pathfinder2eEngine implements SystemRuleEngine {
           id: 'dying',
           name: 'Dying',
           level: finalDyingLevel,
-          notes: `Умирает (Dying ${finalDyingLevel}/${maxDyingAllowed}). Спасброски восстановления.`,
+          notes: t('combatServices.sysPf2DyingNotes', {
+            level: finalDyingLevel,
+            max: maxDyingAllowed,
+          }),
         });
       }
     }

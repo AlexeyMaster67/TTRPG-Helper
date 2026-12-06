@@ -1,27 +1,27 @@
-import { useState, useRef, useEffect } from 'react';
+import { useState } from 'react';
 import {
-  Heart,
-  Zap,
+  Check,
   Eye,
   EyeOff,
-  Trash2,
-  Plus,
+  Heart,
   Minus,
-  Shield,
-  X,
-  Check,
-  Swords,
-  Sparkles,
+  Plus,
   Radio,
+  Shield,
+  Sparkles,
+  Swords,
+  Trash2,
+  X,
+  Zap,
 } from 'lucide-react';
 import { Combatant } from '../../types/combat';
 import { ConditionType } from '../../types/dnd5e';
-import { StandaloneToken } from '../../types/map';
+import { StandaloneToken, getTokenScale } from '../../types/map';
 import { useCombatStore } from '../../store/combatStore';
 import { useMapStore } from '../../store/mapStore';
 import { useTokenForgeStore } from '../../store/tokenForgeStore';
-import { getTokenScale } from '../../types/map';
-import { useSettingsStore } from '../../store/settingsStore';
+import { getLocalizedName, useTranslation } from '../../i18n';
+import { Badge, Button, Card, Input, Popover, Switch, Tooltip } from '../ui';
 
 interface TokenQuickActionsProps {
   combatant?: Combatant | null;
@@ -36,21 +36,50 @@ interface TokenQuickActionsProps {
   onSendToCombat?: (tokenId: string) => void;
 }
 
-const COMMON_CONDITIONS: { type: ConditionType; nameRu: string; nameEn: string; color: string }[] = [
-  { type: 'Prone', nameRu: 'Сбит с ног', nameEn: 'Prone', color: '#B45309' },
-  { type: 'Blinded', nameRu: 'Ослеплён', nameEn: 'Blinded', color: '#6B7280' },
-  { type: 'Unconscious', nameRu: 'Без сознания', nameEn: 'Unconscious', color: '#DC2626' },
-  { type: 'Restrained', nameRu: 'Опутан', nameEn: 'Restrained', color: '#9333EA' },
-  { type: 'Paralyzed', nameRu: 'Парализован', nameEn: 'Paralyzed', color: '#E11D48' },
-  { type: 'Poisoned', nameRu: 'Отравлен', nameEn: 'Poisoned', color: '#16A34A' },
-  { type: 'Dazed', nameRu: 'Ошеломлён', nameEn: 'Dazed', color: '#8B5CF6' },
-  { type: 'Frightened', nameRu: 'Испуган', nameEn: 'Frightened', color: '#D97706' },
-  { type: 'Charmed', nameRu: 'Очарован', nameEn: 'Charmed', color: '#F43F5E' },
-  { type: 'Invisible', nameRu: 'Невидимый', nameEn: 'Invisible', color: '#0EA5E9' },
-  { type: 'Grappled', nameRu: 'Захвачен', nameEn: 'Grappled', color: '#EA580C' },
-  { type: 'Incapacitated', nameRu: 'Недееспособен', nameEn: 'Incapacitated', color: '#991B1B' },
-  { type: 'Deafened', nameRu: 'Оглохший', nameEn: 'Deafened', color: '#4B5563' },
-  { type: 'Petrified', nameRu: 'Окаменевший', nameEn: 'Petrified', color: '#78716C' },
+const COMMON_CONDITIONS: {
+  type: ConditionType;
+  key:
+    | 'map.condProne'
+    | 'map.condBlinded'
+    | 'map.condUnconscious'
+    | 'map.condRestrained'
+    | 'map.condParalyzed'
+    | 'map.condPoisoned'
+    | 'map.condDazed'
+    | 'map.condFrightened'
+    | 'map.condCharmed'
+    | 'map.condInvisible'
+    | 'map.condGrappled'
+    | 'map.condIncapacitated'
+    | 'map.condDeafened'
+    | 'map.condPetrified';
+  nameRu: string;
+  nameEn: string;
+  color: string;
+}[] = [
+  { type: 'Prone', key: 'map.condProne', nameRu: 'Сбит с ног', nameEn: 'Prone', color: '#B45309' },
+  { type: 'Blinded', key: 'map.condBlinded', nameRu: 'Ослеплён', nameEn: 'Blinded', color: '#6B7280' },
+  { type: 'Unconscious', key: 'map.condUnconscious', nameRu: 'Без сознания', nameEn: 'Unconscious', color: '#DC2626' },
+  { type: 'Restrained', key: 'map.condRestrained', nameRu: 'Опутан', nameEn: 'Restrained', color: '#9333EA' },
+  { type: 'Paralyzed', key: 'map.condParalyzed', nameRu: 'Парализован', nameEn: 'Paralyzed', color: '#E11D48' },
+  { type: 'Poisoned', key: 'map.condPoisoned', nameRu: 'Отравлен', nameEn: 'Poisoned', color: '#16A34A' },
+  { type: 'Dazed', key: 'map.condDazed', nameRu: 'Ошеломлён', nameEn: 'Dazed', color: '#8B5CF6' },
+  { type: 'Frightened', key: 'map.condFrightened', nameRu: 'Испуган', nameEn: 'Frightened', color: '#D97706' },
+  { type: 'Charmed', key: 'map.condCharmed', nameRu: 'Очарован', nameEn: 'Charmed', color: '#F43F5E' },
+  { type: 'Invisible', key: 'map.condInvisible', nameRu: 'Невидимый', nameEn: 'Invisible', color: '#0EA5E9' },
+  { type: 'Grappled', key: 'map.condGrappled', nameRu: 'Захвачен', nameEn: 'Grappled', color: '#EA580C' },
+  { type: 'Incapacitated', key: 'map.condIncapacitated', nameRu: 'Недееспособен', nameEn: 'Incapacitated', color: '#991B1B' },
+  { type: 'Deafened', key: 'map.condDeafened', nameRu: 'Оглохший', nameEn: 'Deafened', color: '#4B5563' },
+  { type: 'Petrified', key: 'map.condPetrified', nameRu: 'Окаменевший', nameEn: 'Petrified', color: '#78716C' },
+];
+
+const AURA_COLORS = [
+  { hex: '#3B82F6', key: 'map.colorBlue' as const },
+  { hex: '#F59E0B', key: 'map.colorGold' as const },
+  { hex: '#10B981', key: 'map.colorGreen' as const },
+  { hex: '#8B5CF6', key: 'map.colorPurple' as const },
+  { hex: '#EF4444', key: 'map.colorRed' as const },
+  { hex: '#06B6D4', key: 'map.colorCyan' as const },
 ];
 
 export function TokenQuickActions({
@@ -65,81 +94,68 @@ export function TokenQuickActions({
   onClose,
   onSendToCombat,
 }: TokenQuickActionsProps) {
-  const language = useSettingsStore((s) => s.language);
-  const isEn = language === 'en';
-  const {
-    applyDamage,
-    applyHealing,
-    applyTempHp,
-    addCondition,
-    removeCondition,
-    updateCombatant,
-    removeCombatant,
-    activeEffects,
-    addEffectToCombatant,
-    removeEffectFromCombatant,
-  } = useCombatStore();
+  const { t, language } = useTranslation();
 
-  const { updateMapToken, removeMapToken, sendTokenToCombat } = useMapStore();
+  const applyDamage = useCombatStore((s) => s.applyDamage);
+  const applyHealing = useCombatStore((s) => s.applyHealing);
+  const applyTempHp = useCombatStore((s) => s.applyTempHp);
+  const addCondition = useCombatStore((s) => s.addCondition);
+  const removeCondition = useCombatStore((s) => s.removeCondition);
+  const updateCombatant = useCombatStore((s) => s.updateCombatant);
+  const removeCombatant = useCombatStore((s) => s.removeCombatant);
+  const activeEffects = useCombatStore((s) => s.activeEffects);
+  const addEffectToCombatant = useCombatStore((s) => s.addEffectToCombatant);
+  const removeEffectFromCombatant = useCombatStore((s) => s.removeEffectFromCombatant);
+
+  const updateMapToken = useMapStore((s) => s.updateMapToken);
+  const removeMapToken = useMapStore((s) => s.removeMapToken);
+  const sendTokenToCombat = useMapStore((s) => s.sendTokenToCombat);
 
   const [activePopover, setActivePopover] = useState<'hp' | 'condition' | 'aura' | null>(null);
   const [hpAmount, setHpAmount] = useState<number>(5);
-  const containerRef = useRef<HTMLDivElement>(null);
-
-  // Close popover when clicking outside
-  useEffect(() => {
-    const handleOutsideClick = (e: MouseEvent) => {
-      if (containerRef.current && !containerRef.current.contains(e.target as Node)) {
-        setActivePopover(null);
-      }
-    };
-    document.addEventListener('mousedown', handleOutsideClick);
-    return () => document.removeEventListener('mousedown', handleOutsideClick);
-  }, []);
 
   const isStandalone = !!standaloneToken;
   const target = standaloneToken || combatant;
   if (!target) return null;
 
-  // Calculate screen position following token center and top edge
   const scaleMod = getTokenScale(target);
-  const tokenRadiusScreen = ((gridCellSize / 2) * scaleMod) * scale;
-  const tokenX = isStandalone ? standaloneToken!.x : (combatant!.tokenX ?? 100);
-  const tokenY = isStandalone ? standaloneToken!.y : (combatant!.tokenY ?? 100);
+  const tokenRadiusScreen = (gridCellSize / 2) * scaleMod * scale;
+  const tokenX = isStandalone ? standaloneToken!.x : combatant!.tokenX ?? 100;
+  const tokenY = isStandalone ? standaloneToken!.y : combatant!.tokenY ?? 100;
   const screenX = tokenX * scale + panX;
   const screenY = tokenY * scale + panY;
 
-  // Floating pill positioned above or below the token
   const pillY = screenY - tokenRadiusScreen - 12;
   const isNearTop = pillY < 180;
 
-  // Horizontal boundary clamping: pill width ~440-460px (half-width ~230px + 12px margin)
-  const halfPillWidth = 230;
+  const halfPillWidth = Math.min(230, Math.max(120, containerWidth / 2 - 16));
   const minX = halfPillWidth + 12;
   const maxX = Math.max(minX, containerWidth - halfPillWidth - 12);
   const clampedX = Math.max(minX, Math.min(maxX, screenX));
 
-  // Vertical boundary clamping: if near top edge (< 180), place pill below token
   const rawY = isNearTop ? screenY + tokenRadiusScreen + 24 : pillY;
   const clampedY = Math.max(40, Math.min(containerHeight - 60, rawY));
 
   const isHidden = isStandalone
     ? !standaloneToken!.isVisibleToPlayers
     : combatant!.tokenVisibleToPlayers === false;
-  const activeConditionCount = !isStandalone && combatant?.conditions ? combatant.conditions.length : 0;
+  const activeConditionCount =
+    !isStandalone && combatant?.conditions ? combatant.conditions.length : 0;
 
-  const combatantEffects = (!isStandalone && combatant) ? (activeEffects[combatant.id] || []) : [];
+  const combatantEffects =
+    !isStandalone && combatant ? activeEffects[combatant.id] || [] : [];
   const auraEffect = combatantEffects.find((e) => e.aura && e.aura.enabled);
   const currentAura = isStandalone
     ? standaloneToken?.aura || { enabled: false, radiusFeet: 10, color: '#3B82F6' }
     : auraEffect?.aura || { enabled: false, radiusFeet: 10, color: '#3B82F6' };
   const isAuraActive = isStandalone ? !!standaloneToken?.aura?.enabled : !!auraEffect;
 
-  const handleToggleAura = () => {
+  const handleToggleAura = (nextEnabled?: boolean) => {
+    const targetEnabled = nextEnabled !== undefined ? nextEnabled : !isAuraActive;
     if (isStandalone && standaloneToken) {
       updateMapToken(standaloneToken.id, {
         aura: {
-          enabled: !standaloneToken.aura?.enabled,
+          enabled: targetEnabled,
           radiusFeet: standaloneToken.aura?.radiusFeet || 10,
           color: standaloneToken.aura?.color || '#3B82F6',
           opacity: 0.22,
@@ -147,12 +163,12 @@ export function TokenQuickActions({
         },
       });
     } else if (combatant) {
-      if (auraEffect) {
+      if (!targetEnabled && auraEffect) {
         removeEffectFromCombatant(combatant.id, auraEffect.id);
-      } else {
+      } else if (targetEnabled && !auraEffect) {
         addEffectToCombatant(combatant.id, {
           id: `aura_${Date.now()}_${Math.random().toString(36).substring(2, 6)}`,
-          name: isEn ? `Aura (${currentAura.radiusFeet || 10} ft.)` : `Аура (${currentAura.radiusFeet || 10} фт.)`,
+          name: t('map.tokenAuraNamePattern', { radius: currentAura.radiusFeet || 10 }),
           iconTag: 'Radio',
           durationRounds: 'permanent',
           aura: {
@@ -185,7 +201,7 @@ export function TokenQuickActions({
       }
       addEffectToCombatant(combatant.id, {
         id: `aura_${Date.now()}_${Math.random().toString(36).substring(2, 6)}`,
-        name: isEn ? `Aura (${radiusFeet} ft.)` : `Аура (${radiusFeet} фт.)`,
+        name: t('map.tokenAuraNamePattern', { radius: radiusFeet }),
         iconTag: 'Radio',
         durationRounds: 'permanent',
         aura: {
@@ -217,7 +233,7 @@ export function TokenQuickActions({
       }
       addEffectToCombatant(combatant.id, {
         id: `aura_${Date.now()}_${Math.random().toString(36).substring(2, 6)}`,
-        name: isEn ? `Aura (${radiusFeet} ft.)` : `Аура (${radiusFeet} фт.)`,
+        name: t('map.tokenAuraNamePattern', { radius: radiusFeet }),
         iconTag: 'Radio',
         durationRounds: 'permanent',
         aura: {
@@ -306,11 +322,12 @@ export function TokenQuickActions({
     onClose();
   };
 
+  const displayName = getLocalizedName(target, language) || t('map.tokenDefaultName');
+  const popoverPlacement = isNearTop ? 'bottom' : 'top';
 
   return (
     <div
-      ref={containerRef}
-      className="absolute z-40 select-none animate-in fade-in zoom-in-95 duration-100"
+      className="absolute z-[var(--z-popover,40)] select-none"
       style={{
         left: clampedX,
         top: clampedY,
@@ -318,383 +335,378 @@ export function TokenQuickActions({
       }}
       onClick={(e) => e.stopPropagation()}
     >
-      {/* Mini Popover: Damage / Healing / Temp HP */}
-      {activePopover === 'hp' && (
-        <div className={`absolute ${isNearTop ? 'top-[calc(100%+8px)]' : 'bottom-[calc(100%+8px)]'} left-1/2 -translate-x-1/2 bg-[#121620]/95 border border-gold/50 rounded-lg p-2.5 shadow-2xl backdrop-blur-md w-60 text-xs space-y-2 ring-1 ring-gold/20 animate-in fade-in duration-100`}>
-          <div className="flex items-center justify-between border-b border-slate-700/60 pb-1.5">
-            <span className="font-semibold text-gray-200 flex items-center gap-1.5">
-              <Heart className="h-3.5 w-3.5 text-red-400" />
-              <span>{isEn ? "HP: " : "Здоровье: "}{isStandalone ? (standaloneToken?.hp ?? 10) : combatant?.hp}/{isStandalone ? (standaloneToken?.maxHp ?? standaloneToken?.hp ?? 10) : combatant?.maxHp}</span>
+      <Card
+        variant="elevated"
+        className="flex items-center gap-1 rounded-pill px-2 py-1"
+      >
+        {isStandalone && <Badge variant="info">{t('map.tokenOutOfCombat')}</Badge>}
+
+        <span
+          className="text-xs font-semibold text-accent px-1.5 truncate max-w-[150px]"
+          title={displayName}
+        >
+          {displayName}
+        </span>
+
+        <div className="h-3.5 w-px bg-hairline" />
+
+        {isStandalone && (
+          <Tooltip content={t('map.tokenToCombatTip')}>
+            <Button
+              variant="primary"
+              size="xs"
+              className="rounded-pill"
+              icon={<Swords className="h-3.5 w-3.5" />}
+              onClick={handleSendToCombatAction}
+            >
+              {t('map.tokenToCombat')}
+            </Button>
+          </Tooltip>
+        )}
+
+        {/* 1. Quick Damage / Heal Popover */}
+        {(!isStandalone || standaloneToken?.hp !== undefined) && (
+          <Popover
+            open={activePopover === 'hp'}
+            onOpenChange={(open) => setActivePopover(open ? 'hp' : null)}
+            placement={popoverPlacement}
+            align="center"
+            panelClassName="w-60 p-2.5 space-y-2 text-xs"
+            trigger={
+              <Tooltip content={t('map.tokenHpBtnTip')}>
+                <Button
+                  variant="secondary"
+                  size="xs"
+                  active={activePopover === 'hp'}
+                  className="rounded-pill"
+                  icon={<Heart className="h-3 w-3 text-semantic-damage" />}
+                >
+                  {t('map.tokenHpBtn')}
+                </Button>
+              </Tooltip>
+            }
+          >
+            <div className="flex items-center justify-between border-b border-hairline pb-1.5">
+              <span className="font-semibold text-primary flex items-center gap-1.5">
+                <Heart className="h-3.5 w-3.5 text-semantic-damage" />
+                <span className="font-mono">
+                  {t('map.tokenHpStatus')}{' '}
+                  {isStandalone ? standaloneToken?.hp ?? 10 : combatant?.hp}/
+                  {isStandalone
+                    ? standaloneToken?.maxHp ?? standaloneToken?.hp ?? 10
+                    : combatant?.maxHp}
+                </span>
+              </span>
+              {!isStandalone && combatant?.tempHp ? (
+                <Badge variant="info" value={`+${combatant.tempHp}`} />
+              ) : null}
+              <Button
+                variant="icon"
+                size="xs"
+                aria-label={t('common.close')}
+                onClick={() => setActivePopover(null)}
+              >
+                <X className="h-3 w-3" />
+              </Button>
+            </div>
+
+            <div className="flex items-center gap-1 justify-between">
+              {[1, 5, 10, 15, 20, 30].map((val) => (
+                <Button
+                  key={val}
+                  variant={hpAmount === val ? 'primary' : 'secondary'}
+                  size="xs"
+                  className="flex-1 px-0 font-mono"
+                  onClick={() => setHpAmount(val)}
+                >
+                  {val}
+                </Button>
+              ))}
+            </div>
+
+            <div className="flex items-center gap-2">
+              <span className="text-muted text-[11px] shrink-0">{t('map.tokenAmountLabel')}</span>
+              <Input
+                type="number"
+                numeric
+                min={1}
+                max={999}
+                value={hpAmount}
+                onChange={(e) => setHpAmount(Math.max(1, Number(e.target.value) || 1))}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') handleDamage();
+                }}
+                className="text-center"
+                autoFocus
+              />
+            </div>
+
+            <div className={`grid ${isStandalone ? 'grid-cols-2' : 'grid-cols-3'} gap-1 pt-1`}>
+              <Button
+                variant="danger"
+                size="xs"
+                icon={<Minus className="h-3 w-3" />}
+                onClick={handleDamage}
+              >
+                {t('map.tokenDamage')}
+              </Button>
+              <Button
+                variant="success"
+                size="xs"
+                icon={<Plus className="h-3 w-3" />}
+                onClick={handleHeal}
+              >
+                {t('map.tokenHeal')}
+              </Button>
+              {!isStandalone && (
+                <Button
+                  variant="info"
+                  size="xs"
+                  icon={<Shield className="h-3 w-3" />}
+                  onClick={handleTempHp}
+                >
+                  {t('map.tokenTempHp')}
+                </Button>
+              )}
+            </div>
+          </Popover>
+        )}
+
+        {/* 2. Quick Condition Toggler Popover */}
+        {!isStandalone && combatant && (
+          <Popover
+            open={activePopover === 'condition'}
+            onOpenChange={(open) => setActivePopover(open ? 'condition' : null)}
+            placement={popoverPlacement}
+            align="center"
+            panelClassName="w-72 p-2.5 space-y-2 text-xs"
+            trigger={
+              <Tooltip content={t('map.tokenConditionTip')}>
+                <Button
+                  variant="secondary"
+                  size="xs"
+                  active={activePopover === 'condition' || activeConditionCount > 0}
+                  className="rounded-pill"
+                  icon={<Zap className="h-3 w-3 text-semantic-warning" />}
+                >
+                  <span>{t('map.tokenConditionBtn')}</span>
+                  {activeConditionCount > 0 && (
+                    <Badge variant="warning" value={activeConditionCount} />
+                  )}
+                </Button>
+              </Tooltip>
+            }
+          >
+            <div className="flex items-center justify-between border-b border-hairline pb-1.5">
+              <span className="font-semibold text-accent flex items-center gap-1.5">
+                <Zap className="h-3.5 w-3.5 text-semantic-warning" />
+                <span>{t('map.tokenConditionsTitle')}</span>
+              </span>
+              <Button
+                variant="icon"
+                size="xs"
+                aria-label={t('common.close')}
+                onClick={() => setActivePopover(null)}
+              >
+                <X className="h-3 w-3" />
+              </Button>
+            </div>
+
+            <div className="grid grid-cols-2 gap-1 max-h-52 overflow-y-auto pr-0.5">
+              {COMMON_CONDITIONS.map((cond) => {
+                const isActive = combatant.conditions?.some((c) => c.type === cond.type);
+                return (
+                  <Button
+                    key={cond.type}
+                    variant={isActive ? 'secondary' : 'ghost'}
+                    size="xs"
+                    active={Boolean(isActive)}
+                    className="justify-between px-2"
+                    onClick={() => handleToggleCondition(cond.type)}
+                  >
+                    <span className="truncate">{t(cond.key)}</span>
+                    {isActive && <Check className="h-3 w-3 text-accent flex-shrink-0" />}
+                  </Button>
+                );
+              })}
+            </div>
+          </Popover>
+        )}
+
+        {/* 3. Quick Aura Popover */}
+        <Popover
+          open={activePopover === 'aura'}
+          onOpenChange={(open) => setActivePopover(open ? 'aura' : null)}
+          placement={popoverPlacement}
+          align="center"
+          panelClassName="w-64 p-2.5 space-y-2.5 text-xs"
+          trigger={
+            <Tooltip content={t('map.tokenAuraTip')}>
+              <Button
+                variant="secondary"
+                size="xs"
+                active={activePopover === 'aura' || isAuraActive}
+                className="rounded-pill"
+                icon={<Radio className="h-3 w-3 text-semantic-save" />}
+              >
+                <span>{t('map.tokenAuraBtn')}</span>
+                {isAuraActive && (
+                  <Badge
+                    variant="info"
+                    value={`${currentAura.radiusFeet || 10} ${t('map.feetUnit')}`}
+                  />
+                )}
+              </Button>
+            </Tooltip>
+          }
+        >
+          <div className="flex items-center justify-between border-b border-hairline pb-1.5">
+            <span className="font-semibold text-primary flex items-center gap-1.5">
+              <Radio className="h-3.5 w-3.5 text-semantic-save" />
+              <span>{t('map.tokenAuraTitle')}</span>
             </span>
-            {!isStandalone && combatant?.tempHp ? (
-              <span className="text-[10px] text-cyan-400 font-mono">+{combatant.tempHp} {isEn ? "temp" : "вр."}</span>
-            ) : null}
-            <button
+            <Button
+              variant="icon"
+              size="xs"
+              aria-label={t('common.close')}
               onClick={() => setActivePopover(null)}
-              className="text-gray-400 hover:text-white p-0.5"
             >
               <X className="h-3 w-3" />
-            </button>
+            </Button>
           </div>
 
-          {/* Quick presets */}
-          <div className="flex items-center gap-1 justify-between">
-            {[1, 5, 10, 15, 20, 30].map((val) => (
-              <button
-                key={val}
-                type="button"
-                onClick={() => setHpAmount(val)}
-                className={`flex-1 py-0.5 rounded text-[11px] font-mono border transition-colors ${
-                  hpAmount === val
-                    ? 'bg-gold text-slate-950 font-bold border-gold'
-                    : 'bg-[#1a202c] border-slate-700 text-gray-300 hover:text-white hover:border-gold/40'
-                }`}
-              >
-                {val}
-              </button>
-            ))}
-          </div>
-
-          {/* Custom amount input */}
-          <div className="flex items-center gap-1.5">
-            <span className="text-gray-400 text-[11px]">{isEn ? "Amount:" : "Значение:"}</span>
-            <input
-              type="number"
-              min="1"
-              max="999"
-              value={hpAmount}
-              onChange={(e) => setHpAmount(Math.max(1, Number(e.target.value) || 1))}
-              onKeyDown={(e) => {
-                if (e.key === 'Enter') handleDamage();
-              }}
-              className="flex-1 bg-[#0b0e14] border border-slate-700 rounded px-2 py-1 text-center font-mono text-gray-100 text-xs focus:outline-none focus:border-gold"
-              autoFocus
+          <div className="flex items-center justify-between">
+            <Switch
+              size="sm"
+              checked={isAuraActive}
+              onChange={(checked) => handleToggleAura(checked)}
+              label={isAuraActive ? t('map.auraEnabledLabel') : t('map.auraDisabledLabel')}
             />
           </div>
 
-          {/* Action buttons */}
-          <div className={`grid ${isStandalone ? 'grid-cols-2' : 'grid-cols-3'} gap-1 pt-1`}>
-            <button
-              type="button"
-              onClick={handleDamage}
-              className="py-1 px-1.5 bg-red-950/80 hover:bg-red-900 border border-red-600/70 text-red-200 rounded font-bold text-[11px] flex items-center justify-center gap-1 transition-colors"
-              title={isEn ? "Apply damage" : "Нанести урон"}
-            >
-              <Minus className="h-3 w-3 text-red-400" />
-              <span>{isEn ? "Damage" : "Урон"}</span>
-            </button>
-            <button
-              type="button"
-              onClick={handleHeal}
-              className="py-1 px-1.5 bg-emerald-950/80 hover:bg-emerald-900 border border-emerald-600/70 text-emerald-200 rounded font-bold text-[11px] flex items-center justify-center gap-1 transition-colors"
-              title={isEn ? "Apply healing" : "Восстановить здоровье"}
-            >
-              <Plus className="h-3 w-3 text-emerald-400" />
-              <span>{isEn ? "Heal" : "Лечить"}</span>
-            </button>
-            {!isStandalone && (
-              <button
-                type="button"
-                onClick={handleTempHp}
-                className="py-1 px-1.5 bg-cyan-950/80 hover:bg-cyan-900 border border-cyan-600/70 text-cyan-200 rounded font-bold text-[11px] flex items-center justify-center gap-1 transition-colors"
-                title={isEn ? "Add temporary HP" : "Добавить временные ОЗ"}
-              >
-                <Shield className="h-3 w-3 text-cyan-400" />
-                <span>{isEn ? "Temp HP" : "Вр. ОЗ"}</span>
-              </button>
-            )}
-          </div>
-        </div>
-      )}
-
-      {/* Mini Popover: Condition Toggler (combatants only) */}
-      {!isStandalone && combatant && activePopover === 'condition' && (
-        <div className={`absolute ${isNearTop ? 'top-[calc(100%+8px)]' : 'bottom-[calc(100%+8px)]'} left-1/2 -translate-x-1/2 bg-[#121620]/95 border border-gold/50 rounded-lg p-2.5 shadow-2xl backdrop-blur-md w-72 text-xs space-y-2 ring-1 ring-gold/20 animate-in fade-in duration-100`}>
-          <div className="flex items-center justify-between border-b border-slate-700/60 pb-1.5">
-            <span className="font-semibold text-gold-light flex items-center gap-1.5">
-              <Zap className="h-3.5 w-3.5 text-amber-400" />
-              <span>{isEn ? "Creature Conditions" : "Состояния существа"}</span>
-            </span>
-            <button
-              onClick={() => setActivePopover(null)}
-              className="text-gray-400 hover:text-white p-0.5"
-            >
-              <X className="h-3 w-3" />
-            </button>
-          </div>
-
-          <div className="grid grid-cols-2 gap-1 max-h-52 overflow-y-auto pr-0.5">
-            {COMMON_CONDITIONS.map((cond) => {
-              const isActive = combatant.conditions?.some((c) => c.type === cond.type);
-              return (
-                <button
-                  key={cond.type}
-                  type="button"
-                  onClick={() => handleToggleCondition(cond.type)}
-                  className={`px-2 py-1 rounded text-left flex items-center justify-between transition-colors border text-[11px] ${
-                    isActive
-                      ? 'bg-amber-950/70 border-amber-500/80 text-amber-200 font-semibold shadow-sm'
-                      : 'bg-[#1a202c]/70 border-slate-700/60 text-gray-300 hover:text-white hover:border-gold/40'
-                  }`}
-                >
-                  <span className="truncate">{isEn ? cond.nameEn : cond.nameRu}</span>
-                  {isActive ? (
-                    <Check className="h-3 w-3 text-amber-400 flex-shrink-0 ml-1" />
-                  ) : null}
-                </button>
-              );
-            })}
-          </div>
-        </div>
-      )}
-
-      {/* Mini Popover: Aura Toggler */}
-      {activePopover === 'aura' && (
-        <div className={`absolute ${isNearTop ? 'top-[calc(100%+8px)]' : 'bottom-[calc(100%+8px)]'} left-1/2 -translate-x-1/2 bg-[#121620]/95 border border-gold/50 rounded-lg p-2.5 shadow-2xl backdrop-blur-md w-64 text-xs space-y-2.5 ring-1 ring-gold/20 animate-in fade-in duration-100`}>
-          <div className="flex items-center justify-between border-b border-slate-700/60 pb-1.5">
-            <span className="font-semibold text-gray-200 flex items-center gap-1.5">
-              <Radio className="h-3.5 w-3.5 text-blue-400" />
-              <span>{isEn ? "Token Aura" : "Аура токена"}</span>
-            </span>
-            <button
-              onClick={() => setActivePopover(null)}
-              className="text-gray-400 hover:text-white p-0.5"
-            >
-              <X className="h-3 w-3" />
-            </button>
-          </div>
-
-          {/* Toggle Aura Active state */}
-          <div className="flex items-center justify-between">
-            <span className="text-[11px] text-gray-300">{isEn ? "Status:" : "Состояние:"}</span>
-            <button
-              type="button"
-              onClick={handleToggleAura}
-              className={`px-2.5 py-0.5 rounded text-[11px] font-bold border transition-colors ${
-                isAuraActive
-                  ? 'bg-blue-600 text-white border-blue-400 shadow-sm'
-                  : 'bg-[#1a202c] border-slate-700 text-gray-400 hover:text-gray-200'
-              }`}
-            >
-              {isAuraActive ? (isEn ? 'Enabled' : 'Включена') : (isEn ? 'Disabled' : 'Выключена')}
-            </button>
-          </div>
-
-          {/* Radius selector */}
           <div className="space-y-1">
-            <span className="text-[11px] text-gray-400">{isEn ? "Radius (feet):" : "Радиус (футы):"}</span>
+            <span className="text-[11px] text-muted block">{t('map.tokenAuraRadius')}</span>
             <div className="grid grid-cols-4 gap-1">
               {[10, 20, 30, 60].map((ft) => (
-                <button
+                <Button
                   key={ft}
-                  type="button"
+                  variant={(currentAura.radiusFeet || 10) === ft && isAuraActive ? 'primary' : 'secondary'}
+                  size="xs"
+                  className="font-mono px-1"
                   onClick={() => handleSetAuraRadius(ft)}
-                  className={`py-1 rounded text-[11px] font-mono border transition-colors ${
-                    (currentAura.radiusFeet || 10) === ft && isAuraActive
-                      ? 'bg-gold text-slate-950 font-bold border-gold'
-                      : 'bg-[#1a202c] border-slate-700 text-gray-300 hover:text-white hover:border-gold/40'
-                  }`}
                 >
-                  {ft} {isEn ? "ft." : "фт."}
-                </button>
+                  {ft} {t('map.feetUnit')}
+                </Button>
               ))}
             </div>
           </div>
 
-          {/* Color palette */}
           <div className="space-y-1">
-            <span className="text-[11px] text-gray-400">{isEn ? "Aura color:" : "Цвет ауры:"}</span>
+            <span className="text-[11px] text-muted block">{t('map.tokenAuraColor')}</span>
             <div className="flex items-center justify-between gap-1 pt-0.5">
-              {[
-                { hex: '#3B82F6', label: 'Синий', labelEn: 'Blue' },
-                { hex: '#F59E0B', label: 'Золотой', labelEn: 'Gold' },
-                { hex: '#10B981', label: 'Изумрудный', labelEn: 'Emerald' },
-                { hex: '#8B5CF6', label: 'Фиолетовый', labelEn: 'Purple' },
-                { hex: '#EF4444', label: 'Красный', labelEn: 'Red' },
-                { hex: '#06B6D4', label: 'Бирюзовый', labelEn: 'Cyan' },
-              ].map((c) => (
-                <button
-                  key={c.hex}
-                  type="button"
-                  onClick={() => handleSetAuraColor(c.hex)}
-                  className={`w-6 h-6 rounded-full border-2 transition-transform ${
-                    (currentAura.color || '#3B82F6') === c.hex
-                      ? 'scale-110 border-white ring-2 ring-gold/40'
-                      : 'border-transparent opacity-70 hover:opacity-100'
-                  }`}
-                  style={{ backgroundColor: c.hex }}
-                  title={isEn ? c.labelEn : c.label}
-                />
-              ))}
+              {AURA_COLORS.map((c) => {
+                const colorName = t(c.key);
+                return (
+                  <Button
+                    key={c.hex}
+                    variant="icon"
+                    size="xs"
+                    active={(currentAura.color || '#3B82F6') === c.hex}
+                    title={colorName}
+                    aria-label={colorName}
+                    className="rounded-full p-0.5"
+                    onClick={() => handleSetAuraColor(c.hex)}
+                  >
+                    <span
+                      className="w-4 h-4 rounded-full border border-border-strong"
+                      style={{ backgroundColor: c.hex }}
+                    />
+                  </Button>
+                );
+              })}
             </div>
           </div>
-        </div>
-      )}
+        </Popover>
 
-      {/* Main Floating Micro-Action Pill Bar */}
-      <div className="flex items-center gap-1 bg-[#0c1017]/95 border border-slate-700/80 shadow-2xl rounded-full p-1 backdrop-blur-md ring-1 ring-gold/30 hover:border-gold/60 transition-colors">
-        {/* Token Mode & Name Tag */}
-        {isStandalone && (
-          <span className="text-[9px] font-bold uppercase tracking-wider px-1.5 py-0.5 rounded bg-blue-950/80 text-blue-300 border border-blue-700/60 flex-shrink-0 ml-1">
-            {isEn ? "Out of Combat" : "Вне боя"}
-          </span>
-        )}
-        <span
-          className="text-[11px] font-bold text-gold-light px-2 truncate max-w-[150px]"
-          title={isEn ? (target.name || target.nameRu) : (target.nameRu || target.name)}
-        >
-          {isEn ? (target.name || target.nameRu) : (target.nameRu || target.name)}
-        </span>
-
-        <div className="h-3.5 w-px bg-slate-700/60" />
-
-        {/* STANDALONE ACTION: Send To Combat ("В бой!") */}
-        {isStandalone && (
-          <button
-            type="button"
-            onClick={handleSendToCombatAction}
-            className="px-2.5 py-1 rounded-full text-[11px] font-bold bg-gradient-to-r from-amber-600 to-amber-700 hover:from-amber-500 hover:to-amber-600 text-white shadow-gold-glow flex items-center gap-1 border border-amber-400 transition-all cursor-pointer"
-            title={isEn ? "Send token to combat (roll initiative and add to tracker)" : "Отправить токен в бой (бросок инициативы и добавление в трекер боя)"}
+        {/* 4. Quick Hide / Reveal */}
+        <Tooltip content={isHidden ? t('map.tokenHiddenTip') : t('map.tokenVisibleTip')}>
+          <Button
+            variant={isHidden ? 'outline' : 'secondary'}
+            size="xs"
+            active={isHidden}
+            className="rounded-pill"
+            icon={
+              isHidden ? (
+                <EyeOff className="h-3 w-3 text-semantic-warning" />
+              ) : (
+                <Eye className="h-3 w-3 text-semantic-heal" />
+              )
+            }
+            onClick={handleToggleHidden}
           >
-            <Swords className="h-3.5 w-3.5 text-amber-200" />
-            <span>{isEn ? "To Combat!" : "В бой!"}</span>
-          </button>
-        )}
+            {isHidden ? t('map.tokenHidden') : t('map.tokenVisible')}
+          </Button>
+        </Tooltip>
 
-        {/* 1. Quick Damage / Heal Pill [ -/+ ОЗ ] */}
-        {(!isStandalone || standaloneToken?.hp !== undefined) && (
-          <button
-            type="button"
-            onClick={() => setActivePopover((prev) => (prev === 'hp' ? null : 'hp'))}
-            className={`px-2 py-1 rounded-full text-[11px] font-semibold flex items-center gap-1 transition-all ${
-              activePopover === 'hp'
-                ? 'bg-red-950 border border-red-500 text-red-200 shadow-sm'
-                : 'bg-[#18202a] border border-slate-700/60 text-gray-200 hover:text-white hover:border-red-400/60 hover:bg-red-950/40'
-            }`}
-            title={isEn ? "Quick damage or healing (HP)" : "Быстрый ввод урона или лечения (ОЗ)"}
+        {/* 5. Token Forge */}
+        <Tooltip content={t('map.tokenForgeTip')}>
+          <Button
+            variant="secondary"
+            size="xs"
+            className="rounded-pill"
+            icon={<Sparkles className="h-3 w-3 text-accent" />}
+            onClick={() => {
+              const img = isStandalone
+                ? standaloneToken?.avatarUrl || standaloneToken?.tokenUrl || null
+                : combatant?.avatarUrl || combatant?.tokenUrl || null;
+              const targetName = isStandalone
+                ? getLocalizedName(standaloneToken, language) || t('map.tokenDefaultName')
+                : getLocalizedName(combatant, language) || t('map.combatantDefaultName');
+              const faction = isStandalone
+                ? 'none'
+                : combatant?.isPlayer
+                ? 'ally-blue'
+                : 'enemy';
+
+              useTokenForgeStore.getState().openForge({
+                initialImage: img,
+                name: targetName,
+                targetCombatantId: !isStandalone && combatant ? combatant.id : null,
+                targetTokenId: isStandalone && standaloneToken ? standaloneToken.id : null,
+                faction,
+              });
+            }}
           >
-            <Heart className="h-3 w-3 text-red-400" />
-            <span>{isEn ? "-/+ HP" : "-/+ ОЗ"}</span>
-          </button>
-        )}
+            {t('map.toolForge')}
+          </Button>
+        </Tooltip>
 
-        {/* 2. Quick Condition Toggler Pill (combatants only) */}
-        {!isStandalone && combatant && (
-          <button
-            type="button"
-            onClick={() => setActivePopover((prev) => (prev === 'condition' ? null : 'condition'))}
-            className={`px-2 py-1 rounded-full text-[11px] font-semibold flex items-center gap-1 transition-all ${
-              activePopover === 'condition' || activeConditionCount > 0
-                ? 'bg-amber-950 border border-amber-500 text-amber-200 shadow-sm'
-                : 'bg-[#18202a] border border-slate-700/60 text-gray-200 hover:text-white hover:border-amber-400/60 hover:bg-amber-950/40'
-            }`}
-            title={isEn ? "Quickly toggle conditions" : "Быстрое добавление и снятие состояний"}
+        {/* 6. Delete Token */}
+        <Tooltip content={t('map.tokenDeleteTip')}>
+          <Button
+            variant="icon"
+            size="xs"
+            className="rounded-pill"
+            aria-label={t('map.tokenDeleteTip')}
+            onClick={handleDelete}
           >
-            <Zap className="h-3 w-3 text-amber-400" />
-            <span>{isEn ? "Condition" : "Состояние"}</span>
-            {activeConditionCount > 0 && (
-              <span className="ml-0.5 px-1 py-0.2 bg-amber-500/20 text-amber-300 rounded text-[10px] font-mono">
-                {activeConditionCount}
-              </span>
-            )}
-          </button>
-        )}
+            <Trash2 className="h-3 w-3 text-semantic-damage" />
+          </Button>
+        </Tooltip>
 
-        {/* Quick Aura Pill */}
-        <button
-          type="button"
-          onClick={() => setActivePopover((prev) => (prev === 'aura' ? null : 'aura'))}
-          className={`px-2 py-1 rounded-full text-[11px] font-semibold flex items-center gap-1 transition-all cursor-pointer ${
-            activePopover === 'aura' || isAuraActive
-              ? 'bg-blue-950 border border-blue-500 text-blue-200 shadow-sm'
-              : 'bg-[#18202a] border border-slate-700/60 text-gray-200 hover:text-white hover:border-blue-400/60 hover:bg-blue-950/40'
-          }`}
-          title={isEn ? "Quick token aura toggle (10 ft., 30 ft., color)" : "Быстрый переключатель ауры токена (10 фт., 30 фт., цвет)"}
-        >
-          <Radio className="h-3 w-3 text-blue-400" />
-          <span>{isEn ? "Aura" : "Аура"}</span>
-          {isAuraActive && (
-            <span className="ml-0.5 px-1 py-0.2 bg-blue-500/20 text-blue-300 rounded text-[10px] font-mono">
-              {currentAura.radiusFeet || 10} {isEn ? "ft." : "фт."}
-            </span>
-          )}
-        </button>
-
-        {/* 3. Quick Hide / Reveal Pill */}
-        <button
-          type="button"
-          onClick={handleToggleHidden}
-          className={`px-2 py-1 rounded-full text-[11px] font-semibold flex items-center gap-1 transition-all ${
-            isHidden
-              ? 'bg-orange-950/80 border border-orange-500 text-orange-200'
-              : 'bg-[#18202a] border border-slate-700/60 text-gray-200 hover:text-white hover:border-gold/50 hover:bg-gold/10'
-          }`}
-          title={isEn ? (isHidden ? 'Token hidden from players (click to reveal)' : 'Token visible to players (click to hide)') : (isHidden ? 'Токен скрыт от игроков (кликните, чтобы показать)' : 'Токен виден игрокам (кликните, чтобы скрыть)')}
-        >
-          {isHidden ? (
-            <>
-              <EyeOff className="h-3 w-3 text-orange-400" />
-              <span>{isEn ? "Hidden" : "Скрыт"}</span>
-            </>
-          ) : (
-            <>
-              <Eye className="h-3 w-3 text-emerald-400" />
-              <span>{isEn ? "Visible" : "Виден"}</span>
-            </>
-          )}
-        </button>
-
-        {/* 4. Token Forge Pill [ Кузница ] */}
-        <button
-          type="button"
-          onClick={() => {
-            const img = isStandalone
-              ? standaloneToken?.avatarUrl || standaloneToken?.tokenUrl || null
-              : combatant?.avatarUrl || combatant?.tokenUrl || null;
-            const targetName = isStandalone
-              ? (isEn ? (standaloneToken?.name || standaloneToken?.nameRu || 'Token') : (standaloneToken?.nameRu || standaloneToken?.name || 'Токен'))
-              : (isEn ? (combatant?.name || combatant?.nameRu || 'Combatant') : (combatant?.nameRu || combatant?.name || 'Боец'));
-            const faction = isStandalone
-              ? 'none'
-              : combatant?.isPlayer
-              ? 'ally-blue'
-              : 'enemy';
-
-            useTokenForgeStore.getState().openForge({
-              initialImage: img,
-              name: targetName,
-              targetCombatantId: !isStandalone && combatant ? combatant.id : null,
-              targetTokenId: isStandalone && standaloneToken ? standaloneToken.id : null,
-              faction,
-            });
-          }}
-          className="px-2 py-1 rounded-full text-[11px] font-semibold flex items-center gap-1 transition-all bg-[#18202a] border border-slate-700/60 text-amber-300 hover:text-amber-100 hover:border-amber-400/60 hover:bg-amber-950/40 cursor-pointer"
-          title={isEn ? "Open in Token Forge for framing and ring styling" : "Открыть в Кузнице токенов для кадрирования и смены рамки"}
-        >
-          <Sparkles className="h-3 w-3 text-amber-400" />
-          <span>{isEn ? "Forge" : "Кузница"}</span>
-        </button>
-
-        {/* 5. Delete Token Pill [ Удалить с карты ] */}
-        <button
-          type="button"
-          onClick={handleDelete}
-          className="p-1 rounded-full text-gray-400 hover:text-red-300 hover:bg-red-950/60 hover:border-red-500 border border-transparent transition-colors"
-          title={isEn ? "Remove token from map" : "Удалить токен с карты"}
-        >
-          <Trash2 className="h-3 w-3 text-red-400" />
-        </button>
-
-        {/* Deselect / Close */}
-        <button
-          type="button"
-          onClick={onClose}
-          className="p-1 rounded-full text-gray-400 hover:text-white hover:bg-slate-800 transition-colors"
-          title={isEn ? "Deselect" : "Снять выбор"}
-        >
-          <X className="h-3 w-3" />
-        </button>
-      </div>
+        {/* 7. Deselect / Close */}
+        <Tooltip content={t('map.tokenDeselectTip')}>
+          <Button
+            variant="icon"
+            size="xs"
+            className="rounded-pill"
+            aria-label={t('map.tokenDeselectTip')}
+            onClick={onClose}
+          >
+            <X className="h-3 w-3" />
+          </Button>
+        </Tooltip>
+      </Card>
     </div>
   );
 }

@@ -256,16 +256,25 @@ describe('Save Migration Engine Suite', () => {
   describe('Campaign System Lock & Duplication Engine', () => {
     it('locks active combat against in-place system switching', async () => {
       const { useCombatStore, duplicateCampaignInSystem } = await import('../store/combatStore');
+      const { useSettingsStore } = await import('../store/settingsStore');
 
+      useSettingsStore.setState({ language: 'en' });
       const store = useCombatStore.getState();
       expect(store.systemId).toBe('dnd5e_2024');
       expect(store.systemVersion).toBe('2.0.0');
 
-      // Attempt in-place system switch while active combatants exist
+      // Attempt in-place system switch while active combatants exist (English default)
       expect(store.combatants.length).toBeGreaterThan(0);
       const switchAttempt = store.setSystemId('dnd5e_2014');
       expect(switchAttempt.success).toBe(false);
-      expect(switchAttempt.error).toContain('Активный бой заблокирован в системе');
+      expect(switchAttempt.error).toContain('Active combat is locked to dnd5e_2024');
+
+      // Verify Russian localization of lock message too
+      useSettingsStore.setState({ language: 'ru' });
+      const switchAttemptRu = store.setSystemId('dnd5e_2014');
+      expect(switchAttemptRu.success).toBe(false);
+      expect(switchAttemptRu.error).toContain('Активный бой заблокирован в системе');
+      useSettingsStore.setState({ language: 'en' });
 
       // System ID remains locked
       expect(useCombatStore.getState().systemId).toBe('dnd5e_2024');
@@ -273,7 +282,7 @@ describe('Save Migration Engine Suite', () => {
       // Duplication creates safe copy with explicit warning
       const dupRes = store.duplicateCampaignInSystem('dnd5e_2014');
       expect(dupRes.success).toBe(true);
-      expect(dupRes.warning).toContain('Внимание: механики, классы брони, состояния и действия могут отличаться');
+      expect(dupRes.warning).toContain('Campaign copied into D&D 5e (2014)');
       expect(dupRes.duplicatedState.systemId).toBe('dnd5e_2014');
       expect(dupRes.duplicatedState.combatants?.length).toBe(store.combatants.length);
       expect(dupRes.duplicatedState.combatants?.[0].system_id).toBe('dnd5e_2014');

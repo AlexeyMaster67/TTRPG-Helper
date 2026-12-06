@@ -20,7 +20,7 @@ export const GlobalDiceOverlay: React.FC = () => {
 
   return (
     <div className="fixed bottom-20 left-1/2 -translate-x-1/2 z-50 pointer-events-none animate-in fade-in zoom-in-95 duration-200">
-      <div className="pointer-events-auto shadow-[0_20px_60px_rgba(0,0,0,0.9)]">
+      <div className="pointer-events-auto shadow-modal">
         <Dice2dRollCard data={activeRoll} onClose={clearRoll} />
       </div>
     </div>

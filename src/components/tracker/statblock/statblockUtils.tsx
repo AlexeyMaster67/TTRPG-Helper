@@ -1,6 +1,8 @@
 import React from 'react';
 import { Sparkles } from 'lucide-react';
 import { useSettingsStore } from '../../../store/settingsStore';
+import { t } from '../../../i18n';
+import { Button } from '../../ui';
 import {
   localizeCreatureType as localizeTypeUtils,
   localizeSenses as textUtilsLocalizeSenses,
@@ -371,7 +373,6 @@ export function renderTextWithSpellBadges(
   if (!text) return null;
 
   const currentLang = forcedLanguage || useSettingsStore.getState().language;
-  const isEn = currentLang === 'en';
 
   const parts: React.ReactNode[] = [];
   let lastIndex = 0;
@@ -388,19 +389,20 @@ export function renderTextWithSpellBadges(
     const cleanSpellName = rawName.trim();
 
     parts.push(
-      <button
+      <Button
         key={`spell-${match.index}`}
-        type="button"
+        variant="outline"
+        size="xs"
+        icon={<Sparkles className="h-3 w-3 shrink-0 text-semantic-magic" />}
         onClick={(e) => {
           e.stopPropagation();
           onSpellClick(cleanSpellName);
         }}
-        className="inline-flex items-center gap-1 px-1.5 py-0.5 mx-0.5 rounded-glass-sm bg-purple-950/70 hover:bg-purple-900 border border-purple-500/60 hover:border-gold text-purple-200 hover:text-gold-light text-xs font-semibold transition-all shadow-sm cursor-pointer align-baseline"
-        title={isEn ? `Spell: ${cleanSpellName} • Click to view details` : `Заклинание: ${cleanSpellName} • Кликните для просмотра описания`}
+        className="mx-0.5 inline-flex h-5 align-baseline border-semantic-magic/50 bg-semantic-magic/10 px-1.5 py-0 text-xs font-semibold text-semantic-magic hover:border-border-accent hover:text-accent"
+        title={t('statblock.spellChipTooltip', { name: cleanSpellName }, currentLang)}
       >
-        <Sparkles className="w-3 h-3 text-purple-400 shrink-0 inline" />
         <span>«{cleanSpellName}»</span>
-      </button>
+      </Button>
     );
 
     lastIndex = match.index + fullMatch.length;

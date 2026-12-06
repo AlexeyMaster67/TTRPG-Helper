@@ -2,6 +2,7 @@ import { StateCreator } from 'zustand';
 import { CombatLogEntry, createDefaultCombatant } from '../../types/combat';
 import { broadcastService } from '../../services/broadcastService';
 import { getSystemById } from '../../systems/registry';
+import { t } from '../../i18n';
 import { CombatState, PersistenceSlice } from './types';
 import { debouncedAutosave, createSnapshot } from './sliceUtils';
 
@@ -59,7 +60,7 @@ export const createPersistenceSlice: StateCreator<
     if (undoStack.length === 0) return;
     const previous = undoStack[undoStack.length - 1];
     const newUndoStack = undoStack.slice(0, undoStack.length - 1);
-    const currentSnapshot = createSnapshot(get(), 'Текущее состояние до отмены');
+    const currentSnapshot = createSnapshot(get(), t('combatServices.persistenceUndoSnap'));
     const newRedoStack = [...redoStack, currentSnapshot].slice(-30);
 
     const newState = {
@@ -83,7 +84,7 @@ export const createPersistenceSlice: StateCreator<
     if (redoStack.length === 0) return;
     const next = redoStack[redoStack.length - 1];
     const newRedoStack = redoStack.slice(0, redoStack.length - 1);
-    const currentSnapshot = createSnapshot(get(), 'Текущее состояние до возврата');
+    const currentSnapshot = createSnapshot(get(), t('combatServices.persistenceRedoSnap'));
     const newUndoStack = [...undoStack, currentSnapshot].slice(-30);
 
     const newState = {
@@ -133,7 +134,7 @@ export const createPersistenceSlice: StateCreator<
         createDefaultCombatant(
           {
             ...c,
-            name: c.name || c.nameRu || 'Существо',
+            name: c.name || c.nameRu || t('combatServices.persistenceDefaultCreature'),
           },
           index
         )
@@ -185,7 +186,13 @@ export const createPersistenceSlice: StateCreator<
     }
     // Lock active combat: cannot switch systems in-place if combatants exist and not forced
     if (state.combatants.length > 0 && !force) {
-      const errorMsg = `Активный бой заблокирован в системе ${state.systemId}. Переключение системы на лету запрещено для предотвращения повреждения характеристик. Используйте функцию безопасного копирования (duplicateCampaignInSystem).`;
+      const sourceMeta = getSystemById(state.systemId);
+      const targetMeta = getSystemById(newSystemId);
+      const errorMsg = t('combatServices.persistenceSystemLocked', {
+        source: state.systemId,
+        label: sourceMeta.name,
+        target: targetMeta.name,
+      });
       console.warn(`[CombatStore] ${errorMsg}`);
       return {
         success: false,
@@ -203,7 +210,9 @@ export const createPersistenceSlice: StateCreator<
   duplicateCampaignInSystem: (targetSystemId: string) => {
     const state = get();
     const targetMeta = getSystemById(targetSystemId);
-    const warning = `Кампания успешно скопирована в систему ${targetMeta.name} (${targetSystemId}). Внимание: механики, классы брони, состояния и действия могут отличаться между редакциями. Пожалуйста, проверьте характеристики участников.`;
+    const warning = t('combatServices.persistenceCampaignCopied', {
+      target: `${targetMeta.name} (${targetSystemId})`,
+    });
 
     const duplicatedCombatants = state.combatants.map((c, index) => ({
       ...JSON.parse(JSON.stringify(c)),

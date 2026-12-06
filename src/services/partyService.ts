@@ -1,5 +1,8 @@
 import { PartyMember, DEFAULT_SAMPLE_PARTY } from '../types/party';
 
+const PARTY_STORAGE_KEY = 'ttrpg_helper_party';
+const LEGACY_PARTY_STORAGE_KEY = 'dnd_ait_party';
+
 export async function loadPartyFromDisk(): Promise<PartyMember[]> {
   try {
     const { readTextFile, BaseDirectory } = await import('@tauri-apps/plugin-fs');
@@ -14,7 +17,9 @@ export async function loadPartyFromDisk(): Promise<PartyMember[]> {
     // Fallback to localStorage in web mode
     try {
       if (typeof localStorage !== 'undefined') {
-        const stored = localStorage.getItem('dnd_ait_party');
+        const stored =
+          localStorage.getItem(PARTY_STORAGE_KEY) ||
+          localStorage.getItem(LEGACY_PARTY_STORAGE_KEY);
         if (stored) {
           const parsed = JSON.parse(stored);
           if (Array.isArray(parsed) && parsed.length > 0) {
@@ -38,7 +43,7 @@ export async function savePartyToDisk(members: PartyMember[]): Promise<void> {
   } catch {
     try {
       if (typeof localStorage !== 'undefined') {
-        localStorage.setItem('dnd_ait_party', jsonStr);
+        localStorage.setItem(PARTY_STORAGE_KEY, jsonStr);
       }
     } catch (e) {
       console.warn('[PartyService] localStorage save error:', e);

@@ -6,12 +6,19 @@ import {
   MapPin,
   WeatherEffect,
   GridType,
+  MapProp,
 } from '../types/map';
-import { useMapStore } from './mapStore';
+import {
+  useMapStore,
+  registerBlobUrlUsageChecker,
+  revokeBlobUrlIfUnused,
+} from './mapStore';
+import { t } from '../i18n';
 
 export interface VttScene {
   id: string;
   name: string;
+  folder?: string;
   previewUrl?: string;
   imageUrl: string | null;
   imageWidth: number;
@@ -28,6 +35,7 @@ export interface VttScene {
   isFogEnabled: boolean;
   mapTokens: StandaloneToken[];
   pins: MapPin[];
+  props?: MapProp[];
   weatherEffect: WeatherEffect;
   createdAt: number;
   updatedAt: number;
@@ -47,11 +55,11 @@ export interface SceneStore {
 
 const STORAGE_KEY = 'ttrpg_vtt_scenes_v1';
 
-function createDefaultScene(name = 'Главная сцена', imageUrl: string | null = null): VttScene {
+function createDefaultScene(name?: string, imageUrl: string | null = null): VttScene {
   const now = Date.now();
   return {
     id: crypto.randomUUID(),
-    name,
+    name: name ?? t('map.defaultSceneName'),
     imageUrl,
     imageWidth: 1600,
     imageHeight: 1200,
@@ -121,7 +129,8 @@ export const useSceneStore = create<SceneStore>((set, get) => ({
     const mapState = useMapStore.getState();
     const id = crypto.randomUUID();
     const now = Date.now();
-    const sceneName = name?.trim() || `Сцена ${get().scenes.length + 1}`;
+    const sceneName =
+      name?.trim() || t('map.sceneNamePattern', { number: get().scenes.length + 1 });
     const newScene: VttScene = {
       id,
       name: sceneName,
@@ -158,6 +167,9 @@ export const useSceneStore = create<SceneStore>((set, get) => ({
   },
 
   updateScene: (id, updates) => {
+    const prevScene = get().scenes.find((s) => s.id === id);
+    const prevUrl = prevScene?.imageUrl;
+
     set((state) => {
       const updatedScenes = state.scenes.map((s) =>
         s.id === id ? { ...s, ...updates, updatedAt: Date.now() } : s
@@ -165,16 +177,21 @@ export const useSceneStore = create<SceneStore>((set, get) => ({
       saveScenesToStorage(updatedScenes, state.activeSceneId);
       return { scenes: updatedScenes };
     });
+
+    if (prevUrl && updates.imageUrl !== undefined && updates.imageUrl !== prevUrl) {
+      revokeBlobUrlIfUnused(prevUrl);
+    }
   },
 
   deleteScene: (id) => {
     const { scenes, activeSceneId } = get();
+    const deletedScene = scenes.find((s) => s.id === id);
     const filtered = scenes.filter((s) => s.id !== id);
     let nextActiveId = activeSceneId;
     let finalScenes = filtered;
 
     if (filtered.length === 0) {
-      const fallback = createDefaultScene('Стартовая сцена');
+      const fallback = createDefaultScene(t('map.fallbackSceneName'));
       finalScenes = [fallback];
       nextActiveId = fallback.id;
     } else if (activeSceneId === id) {
@@ -189,6 +206,10 @@ export const useSceneStore = create<SceneStore>((set, get) => ({
     if (activeSceneId === id && nextActiveId) {
       get().switchScene(nextActiveId);
     }
+
+    if (deletedScene?.imageUrl) {
+      revokeBlobUrlIfUnused(deletedScene.imageUrl);
+    }
   },
 
   duplicateScene: (id) => {
@@ -201,10 +222,10 @@ export const useSceneStore = create<SceneStore>((set, get) => ({
     const duplicated: VttScene = {
       ...original,
       id: newId,
-      name: `${original.name} (Копия)`,
+      name: t('map.sceneCopyName', { name: original.name }),
       walls: original.walls.map((w) => ({ ...w, id: crypto.randomUUID() })),
       fogShapes: original.fogShapes.map((f) => ({ ...f, id: crypto.randomUUID() })),
-      mapTokens: original.mapTokens.map((t) => ({ ...t, id: crypto.randomUUID() })),
+      mapTokens: original.mapTokens.map((tok) => ({ ...tok, id: crypto.randomUUID() })),
       pins: original.pins.map((p) => ({ ...p, id: crypto.randomUUID() })),
       createdAt: now,
       updatedAt: now,
@@ -260,9 +281,11 @@ export const useSceneStore = create<SceneStore>((set, get) => ({
       isFogEnabled: refreshedTarget.isFogEnabled,
       mapTokens: [...(refreshedTarget.mapTokens || [])],
       pins: [...(refreshedTarget.pins || [])],
+      props: [...(refreshedTarget.props || [])],
       weatherEffect: refreshedTarget.weatherEffect,
       selectedWallId: null,
       selectedPinId: null,
+      selectedPropId: null,
       selectedMapTokenId: null,
       selectedAoeId: null,
       ruler: null,
@@ -301,6 +324,7 @@ export const useSceneStore = create<SceneStore>((set, get) => ({
         isFogEnabled: mapState.isFogEnabled,
         mapTokens: [...mapState.mapTokens],
         pins: [...mapState.pins],
+        props: [...(mapState.props || [])],
         weatherEffect: mapState.weatherEffect,
         updatedAt: now,
       };
@@ -309,3 +333,9 @@ export const useSceneStore = create<SceneStore>((set, get) => ({
     saveScenesToStorage(updatedScenes, activeSceneId);
   },
 }));
+
+registerBlobUrlUsageChecker((url: string) => {
+  const { scenes, activeSceneId } = useSceneStore.getState();
+  const usedInOtherScene = scenes.some((s) => s.id !== activeSceneId && s.imageUrl === url);
+  return usedInOtherScene || useMapStore.getState().imageUrl === url;
+});

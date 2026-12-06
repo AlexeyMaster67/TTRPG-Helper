@@ -1,8 +1,10 @@
 import React, { useState } from 'react';
+import clsx from 'clsx';
+import { Dices } from 'lucide-react';
 import { useTranslation } from '../../i18n';
-import { Dices, Sparkles } from 'lucide-react';
 import { useCombatStore } from '../../store/combatStore';
 import { usePartyStore } from '../../store/partyStore';
+import { Badge, Button } from '../ui';
 
 interface WBDiceChipProps {
   formula: string;
@@ -19,10 +21,9 @@ export const WBDiceChip: React.FC<WBDiceChipProps> = ({ formula, label }) => {
     setIsRolling(true);
 
     try {
-      // Basic parse: NdX(+/-M)
       const match = formula.match(/^(\d+)d(\d+)(?:([+-])(\d+))?/i);
       let total = 0;
-      let rolls: number[] = [];
+      const rolls: number[] = [];
       let modifier = 0;
 
       if (match) {
@@ -46,10 +47,12 @@ export const WBDiceChip: React.FC<WBDiceChipProps> = ({ formula, label }) => {
         setLastResult(total);
         setIsRolling(false);
 
-        // Add to combat log if available
         const addDiceLog = useCombatStore.getState().addDiceLog;
         if (addDiceLog) {
-          const detail = rolls.length > 0 ? `[${rolls.join(', ')}] ${modifier !== 0 ? (modifier > 0 ? `+${modifier}` : modifier) : ''}` : '';
+          const detail =
+            rolls.length > 0
+              ? `[${rolls.join(', ')}] ${modifier !== 0 ? (modifier > 0 ? `+${modifier}` : modifier) : ''}`
+              : '';
           addDiceLog({
             id: `wbmd-dice-${Date.now()}`,
             timestamp: new Date().toLocaleTimeString(),
@@ -74,26 +77,22 @@ export const WBDiceChip: React.FC<WBDiceChipProps> = ({ formula, label }) => {
   };
 
   return (
-    <button
+    <Button
       onClick={handleRoll}
-      type="button"
+      variant="secondary"
+      size="xs"
+      active={isRolling || lastResult !== null}
       title={t('wb.diceRollTitle', { formula })}
-      className={`inline-flex items-center gap-1.5 px-2 py-0.5 my-0.5 mx-1 text-xs font-mono font-semibold rounded-md border transition-all duration-200 select-none shadow-sm cursor-pointer ${
-        isRolling
-          ? 'bg-amber-500/20 text-amber-300 border-amber-500/50 scale-105 animate-pulse'
-          : lastResult !== null
-          ? 'bg-amber-500/15 text-amber-300 border-amber-500/40 hover:bg-amber-500/25'
-          : 'bg-zinc-800 text-amber-400 border-zinc-700 hover:border-amber-500/50 hover:bg-zinc-750'
-      }`}
+      className={clsx(
+        '!h-6 !min-h-[24px] !px-2 my-0.5 mx-1 font-mono font-semibold text-accent',
+        isRolling && 'opacity-75'
+      )}
+      icon={<Dices className={clsx('w-3.5 h-3.5 text-accent', isRolling && 'animate-spin')} />}
     >
-      <Dices className={`w-3.5 h-3.5 text-amber-400 ${isRolling ? 'animate-spin' : ''}`} />
       <span>{label || formula}</span>
       {lastResult !== null && (
-        <span className="flex items-center gap-0.5 px-1 py-0.2 bg-amber-500/20 rounded text-[11px] font-bold text-amber-200">
-          <Sparkles className="w-2.5 h-2.5 text-amber-300" />
-          {lastResult}
-        </span>
+        <Badge variant="accent" size="sm" value={lastResult} className="ml-0.5" />
       )}
-    </button>
+    </Button>
   );
 };

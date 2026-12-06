@@ -73,7 +73,7 @@ describe('i18n & Localization Architecture Test Suite', () => {
       const { setLanguage } = useSettingsStore.getState();
 
       setLanguage('ru');
-      const raw = localStorage.getItem('dnd_ait_settings_v1');
+      const raw = localStorage.getItem('ttrpg_helper_settings_v1');
       expect(raw).toBeTruthy();
       const parsed = JSON.parse(raw!);
       expect(parsed.language).toBe('ru');

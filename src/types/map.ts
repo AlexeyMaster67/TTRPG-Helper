@@ -64,7 +64,8 @@ export type MapTool =
   | 'secret_door'
   | 'window'
   | 'fog'
-  | 'light';
+  | 'light'
+  | 'prop';
 
 export interface FogShape {
   id: string;
@@ -107,6 +108,8 @@ export interface StandaloneToken {
   };
 }
 
+export type MapPinInteractionType = 'note' | 'loot' | 'trap' | 'handout';
+
 export interface MapPin {
   id: string;
   x: number;
@@ -116,6 +119,26 @@ export interface MapPin {
   isSecret: boolean;
   icon?: string;
   color?: string;
+  interactionType?: MapPinInteractionType;
+  lootGold?: number;
+  lootItems?: string;
+  lootClaimed?: boolean;
+  trapDc?: number;
+  trapDamage?: string;
+  trapTriggered?: boolean;
+  handoutTitle?: string;
+  linkedNoteId?: string;
+}
+
+export interface MapProp {
+  id: string;
+  propId: string;
+  x: number;
+  y: number;
+  rotation: number;
+  scale: number;
+  color?: string;
+  label?: string;
 }
 
 export interface Wall {
@@ -172,6 +195,7 @@ export interface TacticalMapState {
   gridCellSize: number;
   isGridVisible: boolean;
   gridType: GridType;
+  gridOpacity?: number;
   isVideoMap: boolean;
   activeTool: MapTool;
   selectedAoeShape?: AoeShape;
@@ -207,6 +231,9 @@ export interface TacticalMapState {
   activeLightPresetId: string;
   isProceduralModalOpen?: boolean;
   backgroundTexture?: MapBackgroundTexture;
+  props: MapProp[];
+  selectedPropId: string | null;
+  activePropType: string;
 }
 
 export type MapBackgroundTexture = 'none' | 'grass' | 'water' | 'wood' | 'stone';

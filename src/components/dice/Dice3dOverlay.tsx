@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState, useCallback } from 'react';
 import * as THREE from 'three';
 import { useDice3dStore } from '../../store/dice3dStore';
-import { useSettingsStore } from '../../store/settingsStore';
+import { useTranslation } from '../../i18n';
 import { DicePhysicsWorld } from '../../engine/dice3d/dicePhysicsWorld';
 import { DiceType } from '../../engine/dice3d/types';
 import { audioService } from '../../services/audioService';
@@ -13,6 +13,8 @@ import {
   X,
   Sparkles,
 } from 'lucide-react';
+import { Button } from '../ui/Button';
+import { Badge } from '../ui/Badge';
 
 interface Dice3dOverlayProps {
   isPlayerDisplay?: boolean;
@@ -77,7 +79,7 @@ export const Dice3dOverlay: React.FC<Dice3dOverlayProps> = ({ isPlayerDisplay = 
   const clearActiveBatch = useDice3dStore((s) => s.clearActiveBatch);
   const shouldSkipAnimation = useDice3dStore((s) => s.shouldSkipAnimation);
 
-  const isEn = useSettingsStore((s) => s.language === 'en');
+  const { t } = useTranslation();
   const [isVisible, setIsVisible] = useState(false);
   const [settledInfo, setSettledInfo] = useState<SettleDisplayInfo | null>(null);
 
@@ -308,7 +310,7 @@ export const Dice3dOverlay: React.FC<Dice3dOverlayProps> = ({ isPlayerDisplay = 
             activeBatch.total !== undefined ? activeBatch.total : activeCountValues;
 
           setSettledInfo({
-            title: activeBatch.title || (isEn ? 'Roll Result' : 'Результат броска'),
+            title: activeBatch.title || t('dice.rollResultTitle'),
             total: calculatedTotal,
             diceResults,
             isSecret: activeBatch.isSecret,
@@ -350,84 +352,82 @@ export const Dice3dOverlay: React.FC<Dice3dOverlayProps> = ({ isPlayerDisplay = 
     <div
       ref={containerRef}
       onClick={handleContainerClick}
-      title={isEn ? "Click to instantly settle roll or close" : "Кликните для мгновенной фиксации результата или закрытия"}
+      title={t('dice.clickToSettleOrClose')}
       className={`fixed z-50 select-none transition-all duration-200 ${
         !isVisible
           ? 'pointer-events-none opacity-0 invisible scale-95'
           : 'pointer-events-auto opacity-100 visible scale-100'
       } ${
         isTray
-          ? 'bottom-5 right-5 w-[420px] h-[300px] rounded-glass-xl border-2 border-gold/70 bg-[#090b10]/95 backdrop-blur-md shadow-[0_12px_45px_rgba(0,0,0,0.88),0_0_24px_rgba(245,185,32,0.25)] flex flex-col overflow-hidden cursor-pointer'
-          : 'inset-0 bg-black/45 backdrop-blur-[2px] flex flex-col items-center justify-start overflow-hidden cursor-pointer'
+          ? 'bottom-5 right-5 w-[420px] h-[300px] rounded-xl border border-border-accent bg-surface-translucent backdrop-blur-md shadow-modal flex flex-col overflow-hidden cursor-pointer'
+          : 'inset-0 bg-[var(--bg-overlay)] backdrop-blur-[2px] flex flex-col items-center justify-start overflow-hidden cursor-pointer'
       }`}
     >
       {/* 3D WebGL Canvas Layer - Always mounted to preserve WebGL context */}
       <div
         className={
           isTray
-            ? 'relative flex-1 w-full overflow-hidden order-2 bg-gradient-to-b from-transparent to-black/40'
+            ? 'relative flex-1 w-full overflow-hidden order-2 bg-canvas'
             : 'absolute inset-0 w-full h-full'
         }
       >
         <canvas ref={canvasRef} className="absolute inset-0 w-full h-full block" />
       </div>
 
-      {/* ------------------------------------------------------------- */}
       {/* TRAY DOCK MODE UI */}
-      {/* ------------------------------------------------------------- */}
       {isTray && (
         <>
-          {/* Tray Header Bar */}
           <div
             onClick={(e) => e.stopPropagation()}
-            className="order-1 h-9 px-3 border-b border-glass-border bg-surface/90 flex items-center justify-between gap-2 flex-shrink-0 z-10"
+            className="order-1 h-9 px-3 border-b border-hairline bg-elevated flex items-center justify-between gap-2 flex-shrink-0 z-10"
           >
             <div className="flex items-center gap-1.5 min-w-0">
-              <Dices className="h-4 w-4 text-gold flex-shrink-0 animate-pulse" />
-              <span className="text-xs font-serif font-bold text-gold-light truncate">
-                {activeBatch?.title || (isEn ? 'Dice Tray' : 'Дайс-трей')}
+              <Dices className="h-4 w-4 text-accent flex-shrink-0" />
+              <span className="text-xs font-heading font-semibold text-primary truncate">
+                {activeBatch?.title || t('dice.diceTray')}
               </span>
             </div>
 
             <div className="flex items-center gap-1 flex-shrink-0">
               {activeBatch?.isSecret && (
-                <span className="inline-flex items-center gap-1 text-[9px] font-bold px-1.5 py-0.5 rounded bg-rose-950/80 text-rose-300 border border-rose-500/50 uppercase">
-                  <EyeOff className="h-2.5 w-2.5" /> {isEn ? 'Secret' : 'Скрытно'}
-                </span>
+                <Badge variant="damage" size="sm" icon={<EyeOff className="h-2.5 w-2.5" />} className="uppercase">
+                  {t('dice.secretShort')}
+                </Badge>
               )}
-              <button
+              <Button
+                variant="icon"
+                size="xs"
                 onClick={toggleDisplayMode}
-                title={isEn ? "Expand to fullscreen" : "Развернуть на весь экран"}
-                className="p-1 rounded text-gray-400 hover:text-gold transition-colors"
+                title={t('dice.expandFullscreen')}
               >
                 <Maximize2 className="h-3.5 w-3.5" />
-              </button>
-              <button
+              </Button>
+              <Button
+                variant="icon"
+                size="xs"
                 onClick={handleClose}
-                title={isEn ? "Close" : "Закрыть"}
-                className="p-1 rounded text-gray-400 hover:text-rose-400 transition-colors"
+                title={t('common.close')}
               >
                 <X className="h-3.5 w-3.5" />
-              </button>
+              </Button>
             </div>
           </div>
 
-          {/* Tray Result Footer */}
           {settledInfo && (
-            <div className="order-3 px-3 py-2 border-t border-glass-border bg-[#0e1219]/95 flex items-center justify-between gap-2 flex-shrink-0 z-10 animate-in fade-in duration-150">
+            <div className="order-3 px-3 py-2 border-t border-hairline bg-surface-translucent flex items-center justify-between gap-2 flex-shrink-0 z-10 animate-in fade-in duration-150">
               <div className="flex items-center gap-2">
-                <span className="text-2xl font-extrabold font-mono text-gold drop-shadow-[0_0_12px_rgba(245,185,32,0.65)]">
+                <span className="text-2xl font-bold font-mono tabular-nums text-accent">
                   {settledInfo.total}
                 </span>
                 {settledInfo.isNat20 && (
-                  <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-300 text-[10px] font-bold border border-gold/60 uppercase">
-                    <Sparkles className="h-3 w-3 text-gold" /> {isEn ? 'Crit!' : 'Крит!'}
-                  </span>
+                  <Badge variant="heal" size="sm" icon={<Sparkles className="h-3 w-3" />} className="uppercase">
+                    {t('dice.critHitShort')}
+                  </Badge>
                 )}
                 {settledInfo.isNat1 && (
-                  <span className="px-1.5 py-0.5 rounded bg-rose-950/80 text-rose-400 text-[10px] font-bold border border-rose-600/60 uppercase">
-                    {isEn ? 'Fumble 1' : 'Провал 1'}
-                  </span>
+                  <Badge variant="damage" size="sm" className="uppercase">
+                    {t('dice.fumble1Short')}
+                  </Badge>
                 )}
               </div>
 
@@ -435,15 +435,15 @@ export const Dice3dOverlay: React.FC<Dice3dOverlayProps> = ({ isPlayerDisplay = 
                 {settledInfo.diceResults.map((dr, idx) => (
                   <span
                     key={idx}
-                    className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[11px] font-mono font-bold border ${
+                    className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[11px] font-mono tabular-nums font-semibold border ${
                       dr.isDiscarded
-                        ? 'bg-black/30 border-gray-800 text-gray-500 line-through opacity-50'
+                        ? 'bg-elevated border-hairline text-dim line-through opacity-50'
                         : dr.isHighlighted
-                        ? 'bg-gold/20 border-gold/70 text-gold shadow-[0_0_8px_rgba(245,185,32,0.4)]'
-                        : 'bg-black/60 border-glass-border text-gray-200'
+                        ? 'bg-active border-border-accent text-accent'
+                        : 'bg-elevated border-hairline text-primary'
                     }`}
                   >
-                    <span className="text-[9px] opacity-70">d{dr.sides}:</span>
+                    <span className="text-[9px] text-muted">d{dr.sides}:</span>
                     <span>{dr.value}</span>
                   </span>
                 ))}
@@ -453,66 +453,64 @@ export const Dice3dOverlay: React.FC<Dice3dOverlayProps> = ({ isPlayerDisplay = 
         </>
       )}
 
-      {/* ------------------------------------------------------------- */}
       {/* FULLSCREEN CINEMATIC MODE UI */}
-      {/* ------------------------------------------------------------- */}
       {!isTray && (
         <div className="relative z-10 w-full flex flex-col items-center">
-          {/* Top Controls Toolbar */}
           <div
             onClick={(e) => e.stopPropagation()}
-            className="mt-3 flex items-center gap-2 px-3 py-1.5 rounded-full bg-black/60 border border-glass-border backdrop-blur-md"
+            className="mt-3 flex items-center gap-2 px-3 py-1.5 rounded-full bg-surface-translucent border border-hairline backdrop-blur-md shadow-panel"
           >
-            <Dices className="h-4 w-4 text-gold animate-pulse" />
-            <span className="text-xs font-semibold text-gold-light">
-              {activeBatch?.title || (isEn ? '3D Roll' : '3D Бросок')}
+            <Dices className="h-4 w-4 text-accent" />
+            <span className="text-xs font-semibold text-primary">
+              {activeBatch?.title || t('dice.roll3dTitle')}
             </span>
             {activeBatch?.isSecret && (
-              <span className="inline-flex items-center gap-1 text-[9px] font-bold px-1.5 py-0.5 rounded bg-rose-950/80 text-rose-300 border border-rose-500/50 uppercase">
-                <EyeOff className="h-2.5 w-2.5" /> {isEn ? 'Secret' : 'Скрытно'}
-              </span>
+              <Badge variant="damage" size="sm" icon={<EyeOff className="h-2.5 w-2.5" />} className="uppercase">
+                {t('dice.secretShort')}
+              </Badge>
             )}
             {!isPlayerDisplay && (
-              <button
+              <Button
+                variant="icon"
+                size="xs"
                 onClick={toggleDisplayMode}
-                title={isEn ? "Minimize to tray" : "Свернуть в лоток"}
-                className="p-1 rounded text-gray-400 hover:text-gold transition-colors ml-1"
+                title={t('dice.minimizeTray')}
+                className="ml-1"
               >
                 <Minimize2 className="h-3.5 w-3.5" />
-              </button>
+              </Button>
             )}
-            <button
+            <Button
+              variant="icon"
+              size="xs"
               onClick={handleClose}
-              title={isEn ? "Close" : "Закрыть"}
-              className="p-1 rounded text-gray-400 hover:text-rose-400 transition-colors"
+              title={t('common.close')}
             >
               <X className="h-3.5 w-3.5" />
-            </button>
+            </Button>
           </div>
 
-          {/* Fullscreen Settle Banner */}
           {settledInfo && (
             <div
               onClick={(e) => e.stopPropagation()}
-              className="mt-6 pointer-events-auto max-w-md w-full mx-4 rounded-glass-xl border-2 border-gold/70 bg-surface/95 backdrop-blur-md p-4 shadow-[0_0_40px_rgba(245,185,32,0.35),0_15px_35px_rgba(0,0,0,0.85)] text-center animate-in zoom-in-95 duration-200"
+              className="mt-6 pointer-events-auto max-w-md w-full mx-4 rounded-xl border border-border-accent bg-surface-solid p-4 shadow-modal text-center animate-in zoom-in-95 duration-200"
             >
-              <div className="flex items-center justify-between border-b border-glass-border pb-2 mb-2 gap-2">
+              <div className="flex items-center justify-between border-b border-hairline pb-2 mb-2 gap-2">
                 <div className="flex items-center gap-2 min-w-0">
-                  <Dices className="h-5 w-5 text-gold flex-shrink-0 animate-pulse" />
-                  <h3 className="text-xs sm:text-sm font-bold font-serif tracking-wide text-gold-light truncate">
+                  <Dices className="h-5 w-5 text-accent flex-shrink-0" />
+                  <h3 className="text-xs sm:text-sm font-semibold font-heading tracking-wide text-primary truncate">
                     {settledInfo.title}
                   </h3>
                 </div>
                 {settledInfo.isSecret && (
-                  <span className="inline-flex items-center gap-1 text-[10px] font-bold px-2 py-0.5 rounded bg-rose-950/80 text-rose-300 border border-rose-500/60 uppercase tracking-wider flex-shrink-0">
-                    <EyeOff className="h-3 w-3" />
-                    {isEn ? 'Secret' : 'Скрытно'}
-                  </span>
+                  <Badge variant="damage" size="sm" icon={<EyeOff className="h-3 w-3" />} className="uppercase tracking-wider flex-shrink-0">
+                    {t('dice.secretShort')}
+                  </Badge>
                 )}
               </div>
 
               <div className="flex items-center justify-center gap-4 my-2">
-                <div className="text-5xl font-extrabold font-mono tabular-nums text-gold drop-shadow-[0_0_20px_rgba(245,185,32,0.65)]">
+                <div className="text-5xl font-bold font-mono tabular-nums text-accent">
                   {settledInfo.total}
                 </div>
 
@@ -521,16 +519,16 @@ export const Dice3dOverlay: React.FC<Dice3dOverlayProps> = ({ isPlayerDisplay = 
                     {settledInfo.diceResults.map((dr, idx) => (
                       <span
                         key={idx}
-                        className={`inline-flex items-center gap-1 px-2 py-1 rounded text-xs font-mono font-bold border ${
+                        className={`inline-flex items-center gap-1 px-2 py-1 rounded text-xs font-mono tabular-nums font-semibold border ${
                           dr.isDiscarded
-                            ? 'bg-black/30 border-gray-800 text-gray-500 line-through opacity-50'
+                            ? 'bg-elevated border-hairline text-dim line-through opacity-50'
                             : dr.isHighlighted
-                            ? 'bg-gold/20 border-gold text-gold shadow-[0_0_10px_rgba(245,185,32,0.5)]'
-                            : 'bg-black/60 border-glass-border text-text-primary'
+                            ? 'bg-active border-border-accent text-accent'
+                            : 'bg-elevated border-hairline text-primary'
                         }`}
                       >
-                        <span className="text-text-muted text-[10px]">d{dr.sides}:</span>
-                        <span className="text-gold-light">{dr.value}</span>
+                        <span className="text-muted text-[10px]">d{dr.sides}:</span>
+                        <span>{dr.value}</span>
                       </span>
                     ))}
                   </div>
@@ -538,13 +536,13 @@ export const Dice3dOverlay: React.FC<Dice3dOverlayProps> = ({ isPlayerDisplay = 
               </div>
 
               {settledInfo.isNat20 && (
-                <div className="mt-2 text-xs font-bold text-amber-300 flex items-center justify-center gap-1 animate-pulse">
-                  <Sparkles className="h-4 w-4 text-gold" /> {isEn ? "CRITICAL SUCCESS!" : "КРИТИЧЕСКИЙ УСПЕХ!"}
+                <div className="mt-2 text-xs font-semibold text-semantic-heal flex items-center justify-center gap-1">
+                  <Sparkles className="h-4 w-4" /> {t('dice.critHitShortBanner')}
                 </div>
               )}
               {settledInfo.isNat1 && (
-                <div className="mt-2 text-xs font-bold text-rose-400 flex items-center justify-center gap-1">
-                  {isEn ? "CRITICAL FAILURE!" : "КРИТИЧЕСКИЙ ПРОВАЛ!"}
+                <div className="mt-2 text-xs font-semibold text-semantic-damage flex items-center justify-center gap-1">
+                  {t('dice.critMissShortBanner')}
                 </div>
               )}
             </div>

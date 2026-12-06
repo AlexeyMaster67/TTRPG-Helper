@@ -1,4 +1,15 @@
 import React, { useMemo } from 'react';
+import clsx from 'clsx';
+import {
+  Wand2,
+  Shield,
+  User,
+  Map as MapIcon,
+  Link as LinkIcon,
+  CornerDownRight,
+  CheckSquare,
+  Square,
+} from 'lucide-react';
 import { useTranslation } from '../../i18n';
 import {
   WBAstNode,
@@ -30,27 +41,84 @@ import { WBDiceChip } from './WBDiceChip';
 import { WBMonsterBadge } from './WBMonsterBadge';
 import { WBSpoiler } from './WBSpoiler';
 import { WBSecretBlock } from './WBSecretBlock';
-import { Wand2, Shield, User, Map, Link as LinkIcon, CornerDownRight } from 'lucide-react';
+import { Badge, Button, Card } from '../ui';
+
+const MAX_EMBED_DEPTH = 10;
+
+/**
+ * Sanitizes hyperlink URLs in markdown preview.
+ * Permits only http:, https:, mailto:, fragment (#...), or relative paths.
+ * Rejects javascript:, data:, vbscript:, protocol-relative //, and control characters.
+ */
+export function sanitizeLinkUrl(rawUrl?: string | null): string | null {
+  if (!rawUrl || typeof rawUrl !== 'string') return null;
+  const cleaned = rawUrl.replace(/[\u0000-\u001F\u007F]/g, '').trim();
+  if (!cleaned) return null;
+  if (cleaned.startsWith('#')) return cleaned;
+  if (cleaned.startsWith('//')) return null;
+
+  const beforeDelimiter = cleaned.split(/[/?#]/, 1)[0];
+  const schemeMatch = beforeDelimiter.match(/^([a-zA-Z][a-zA-Z0-9+.-]*):/);
+  if (schemeMatch) {
+    const scheme = schemeMatch[1].toLowerCase();
+    return scheme === 'http' || scheme === 'https' || scheme === 'mailto' ? cleaned : null;
+  }
+
+  // Reject any unexpected colon in the first path segment (obfuscated schemes)
+  if (beforeDelimiter.includes(':')) return null;
+  return cleaned;
+}
+
+/**
+ * Sanitizes image URLs, additionally allowing safe raster data:image/*;base64 and blob: URLs.
+ */
+export function sanitizeImageUrl(rawUrl?: string | null): string | null {
+  if (!rawUrl || typeof rawUrl !== 'string') return null;
+  const cleaned = rawUrl.replace(/[\u0000-\u001F\u007F]/g, '').trim();
+  if (!cleaned) return null;
+  if (/^data:image\/(png|jpe?g|gif|webp|avif);base64,[a-zA-Z0-9+/=]+$/i.test(cleaned)) {
+    return cleaned;
+  }
+  if (/^blob:/i.test(cleaned)) {
+    return cleaned;
+  }
+  return sanitizeLinkUrl(cleaned);
+}
 
 interface WBPreviewProps {
   content?: string;
   className?: string;
+  visitedNoteIds?: Set<string>;
+  depth?: number;
 }
 
-export const WBPreview: React.FC<WBPreviewProps> = ({ content, className = '' }) => {
+export const WBPreview: React.FC<WBPreviewProps> = ({
+  content,
+  className = '',
+  visitedNoteIds,
+  depth = 0,
+}) => {
   const { t } = useTranslation();
   const storeBody = useWBStore((s) => s.activeNoteBody);
+  const activeNoteId = useWBStore((s) => s.activeNoteId);
   const notes = useWBStore((s) => s.notes);
   const selectNote = useWBStore((s) => s.selectNote);
   const setActiveTagFilter = useWBStore((s) => s.setActiveTagFilter);
 
   const rawText = content !== undefined ? content : storeBody;
 
+  const currentVisited = useMemo(() => {
+    const next = new Set<string>(visitedNoteIds ? Array.from(visitedNoteIds) : []);
+    if (content === undefined && activeNoteId) {
+      next.add(activeNoteId);
+    }
+    return next;
+  }, [visitedNoteIds, content, activeNoteId]);
+
   const ast = useMemo(() => {
     return parseMarkdownToAST(rawText);
   }, [rawText]);
 
-  // Resolves note target for wikilinks
   const findNoteByTarget = (target: string): string | null => {
     const cleanTarget = target.trim().toLowerCase();
     for (const [id, note] of Object.entries(notes)) {
@@ -72,7 +140,7 @@ export const WBPreview: React.FC<WBPreviewProps> = ({ content, className = '' })
 
       case 'bold':
         return (
-          <strong key={index} className="font-bold text-zinc-100">
+          <strong key={index} className="font-semibold text-primary">
             {(node as WBBoldNode).children
               ? (node as WBBoldNode).children!.map((child, ci) => renderInline(child, ci))
               : (node as WBBoldNode).content}
@@ -81,7 +149,7 @@ export const WBPreview: React.FC<WBPreviewProps> = ({ content, className = '' })
 
       case 'italic':
         return (
-          <em key={index} className="italic text-zinc-300">
+          <em key={index} className="italic text-secondary">
             {(node as WBItalicNode).children
               ? (node as WBItalicNode).children!.map((child, ci) => renderInline(child, ci))
               : (node as WBItalicNode).content}
@@ -90,7 +158,7 @@ export const WBPreview: React.FC<WBPreviewProps> = ({ content, className = '' })
 
       case 'strikethrough':
         return (
-          <s key={index} className="line-through text-zinc-500">
+          <s key={index} className="line-through text-muted">
             {(node as WBStrikethroughNode).children
               ? (node as WBStrikethroughNode).children!.map((child, ci) => renderInline(child, ci))
               : (node as WBStrikethroughNode).content}
@@ -101,7 +169,7 @@ export const WBPreview: React.FC<WBPreviewProps> = ({ content, className = '' })
         return (
           <code
             key={index}
-            className="px-1.5 py-0.5 mx-0.5 rounded bg-zinc-800 text-amber-300 font-mono text-xs border border-zinc-700/60"
+            className="px-1.5 py-0.5 mx-0.5 rounded-sm bg-elevated text-accent font-mono text-xs border border-hairline"
           >
             {(node as WBInlineCodeNode).content}
           </code>
@@ -114,74 +182,87 @@ export const WBPreview: React.FC<WBPreviewProps> = ({ content, className = '' })
 
         if (resolvedId) {
           return (
-            <button
+            <Button
               key={index}
-              type="button"
+              variant="ghost"
+              size="xs"
               onClick={() => selectNote(resolvedId)}
-              className="inline-flex items-center gap-1 font-medium text-amber-400 hover:text-amber-300 underline underline-offset-2 hover:bg-amber-500/10 px-1 py-0.5 rounded transition-colors cursor-pointer"
+              className="!h-auto !min-h-0 !px-1 !py-0.5 text-accent hover:text-accent-hover hover:bg-accent-subtle underline underline-offset-2 inline-flex align-baseline"
               title={t('wb.navigateToNote', { target: linkNode.target })}
-            >
-              <LinkIcon className="w-3 h-3 text-amber-500/80 inline" />
-              <span>{displayText}</span>
-            </button>
-          );
-        } else {
-          return (
-            <span
-              key={index}
-              className="inline-flex items-center gap-1 font-medium text-red-400/80 line-through decoration-dotted px-1 py-0.5 rounded bg-red-950/20"
-              title={t('wb.noteNotFoundYet', { target: linkNode.target })}
+              icon={<LinkIcon className="w-3 h-3 text-accent/80" />}
             >
               <span>{displayText}</span>
-              <span className="text-[10px] text-red-500">?</span>
-            </span>
+            </Button>
           );
         }
+
+        return (
+          <span
+            key={index}
+            className="inline-flex items-center gap-1 font-medium text-semantic-damage line-through decoration-dotted px-1 py-0.5 rounded-sm bg-semantic-damage/10 border border-semantic-damage/25"
+            title={t('wb.noteNotFoundYet', { target: linkNode.target })}
+          >
+            <span>{displayText}</span>
+            <span className="text-[10px]">?</span>
+          </span>
+        );
       }
 
       case 'entitylink': {
         const entNode = node as WBEntityLinkNode;
         if (entNode.entityType === 'monster') {
           return <WBMonsterBadge key={index} id={entNode.id} />;
-        } else if (entNode.entityType === 'spell') {
+        }
+        if (entNode.entityType === 'spell') {
           return (
-            <span
+            <Badge
               key={index}
-              className="inline-flex items-center gap-1 px-1.5 py-0.5 mx-1 rounded text-xs font-semibold bg-indigo-950/40 text-indigo-300 border border-indigo-500/30"
+              variant="magic"
+              size="sm"
+              className="mx-1"
+              icon={<Wand2 className="w-3 h-3" />}
             >
-              <Wand2 className="w-3 h-3 text-indigo-400" />
               {entNode.id}
-            </span>
+            </Badge>
           );
-        } else if (entNode.entityType === 'item') {
+        }
+        if (entNode.entityType === 'item') {
           return (
-            <span
+            <Badge
               key={index}
-              className="inline-flex items-center gap-1 px-1.5 py-0.5 mx-1 rounded text-xs font-semibold bg-emerald-950/40 text-emerald-300 border border-emerald-500/30"
+              variant="heal"
+              size="sm"
+              className="mx-1"
+              icon={<Shield className="w-3 h-3" />}
             >
-              <Shield className="w-3 h-3 text-emerald-400" />
               {entNode.id}
-            </span>
+            </Badge>
           );
-        } else if (entNode.entityType === 'char') {
+        }
+        if (entNode.entityType === 'char') {
           return (
-            <span
+            <Badge
               key={index}
-              className="inline-flex items-center gap-1 px-1.5 py-0.5 mx-1 rounded text-xs font-semibold bg-purple-950/40 text-purple-300 border border-purple-500/30"
+              variant="accent"
+              size="sm"
+              className="mx-1"
+              icon={<User className="w-3 h-3" />}
             >
-              <User className="w-3 h-3 text-purple-400" />
               {entNode.id}
-            </span>
+            </Badge>
           );
-        } else if (entNode.entityType === 'map') {
+        }
+        if (entNode.entityType === 'map') {
           return (
-            <span
+            <Badge
               key={index}
-              className="inline-flex items-center gap-1 px-1.5 py-0.5 mx-1 rounded text-xs font-semibold bg-cyan-950/40 text-cyan-300 border border-cyan-500/30"
+              variant="info"
+              size="sm"
+              className="mx-1"
+              icon={<MapIcon className="w-3 h-3" />}
             >
-              <Map className="w-3 h-3 text-cyan-400" />
               {entNode.id}
-            </span>
+            </Badge>
           );
         }
         return <span key={index}>{entNode.raw}</span>;
@@ -200,39 +281,60 @@ export const WBPreview: React.FC<WBPreviewProps> = ({ content, className = '' })
       case 'tag': {
         const tagNode = node as WBTagNode;
         return (
-          <button
+          <Button
             key={index}
-            type="button"
+            variant="secondary"
+            size="xs"
             onClick={() => setActiveTagFilter(tagNode.tag)}
-            className="inline-block px-1.5 py-0.5 mx-0.5 text-[11px] font-mono rounded bg-zinc-800 text-zinc-300 hover:text-amber-300 hover:bg-zinc-700 transition-colors border border-zinc-700/50"
+            className="!h-auto !min-h-0 !px-1.5 !py-0.5 mx-0.5 text-[11px] font-mono text-secondary hover:text-accent"
             title={t('wb.filterByTag', { tag: tagNode.tag })}
           >
             #{tagNode.tag}
-          </button>
+          </Button>
         );
       }
 
       case 'image': {
         const imgNode = node as WBImageNode;
+        const safeSrc = sanitizeImageUrl(imgNode.url);
+        if (!safeSrc) {
+          return (
+            <span key={index} className="text-xs text-muted italic">
+              {imgNode.alt || t('wb.unsafeUrlBlocked')}
+            </span>
+          );
+        }
         return (
           <img
             key={index}
-            src={imgNode.url}
+            src={safeSrc}
             alt={imgNode.alt || t('wb.imageAlt')}
-            className="my-3 max-w-full max-h-96 rounded-lg border border-zinc-700 shadow-md object-contain"
+            className="my-3 max-w-full max-h-96 rounded-md border border-hairline shadow-panel object-contain"
           />
         );
       }
 
       case 'link': {
         const lNode = node as WBLinkNode;
+        const safeHref = sanitizeLinkUrl(lNode.url);
+        if (!safeHref) {
+          return (
+            <span
+              key={index}
+              className="text-muted line-through cursor-not-allowed"
+              title={t('wb.unsafeUrlBlocked')}
+            >
+              {lNode.text}
+            </span>
+          );
+        }
         return (
           <a
             key={index}
-            href={lNode.url}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="text-amber-400 hover:text-amber-300 underline inline-flex items-center gap-1"
+            href={safeHref}
+            target={safeHref.startsWith('#') ? undefined : '_blank'}
+            rel={safeHref.startsWith('#') ? undefined : 'noopener noreferrer'}
+            className="text-accent hover:text-accent-hover underline underline-offset-2 inline-flex items-center gap-1"
           >
             {lNode.text}
           </a>
@@ -249,13 +351,13 @@ export const WBPreview: React.FC<WBPreviewProps> = ({ content, className = '' })
       case 'heading': {
         const hNode = node as WBHeadingNode;
         const HeadingTag = `h${Math.min(6, Math.max(1, hNode.level))}` as keyof JSX.IntrinsicElements;
-        const styles = [
-          'font-display font-bold text-zinc-100 my-4 tracking-tight',
-          hNode.level === 1 ? 'text-2xl border-b border-zinc-800 pb-2 text-amber-300' : '',
-          hNode.level === 2 ? 'text-xl border-b border-zinc-800/60 pb-1 text-zinc-100' : '',
-          hNode.level === 3 ? 'text-lg text-zinc-200' : '',
-          hNode.level >= 4 ? 'text-base text-zinc-300 font-semibold' : '',
-        ].join(' ');
+        const styles = clsx(
+          'font-heading font-semibold text-primary my-4 tracking-tight',
+          hNode.level === 1 && 'text-2xl border-b border-hairline pb-2 text-accent',
+          hNode.level === 2 && 'text-xl border-b border-hairline/70 pb-1 text-primary',
+          hNode.level === 3 && 'text-lg text-primary',
+          hNode.level >= 4 && 'text-base text-secondary'
+        );
 
         return (
           <HeadingTag key={index} id={hNode.id} className={styles}>
@@ -267,7 +369,7 @@ export const WBPreview: React.FC<WBPreviewProps> = ({ content, className = '' })
       case 'paragraph': {
         const pNode = node as WBParagraphNode;
         return (
-          <p key={index} className="my-2.5 leading-relaxed text-zinc-300 text-sm">
+          <p key={index} className="my-2.5 leading-relaxed text-secondary text-sm">
             {pNode.children.map((c, ci) => renderInline(c, ci))}
           </p>
         );
@@ -288,26 +390,37 @@ export const WBPreview: React.FC<WBPreviewProps> = ({ content, className = '' })
         const insNode = node as WBPageInsertNode;
         const resolvedId = findNoteByTarget(insNode.target);
         const targetNote = resolvedId ? notes[resolvedId] : null;
+        const isCycle = Boolean(resolvedId && currentVisited.has(resolvedId)) || depth >= MAX_EMBED_DEPTH;
 
         return (
-          <div
+          <Card
             key={index}
-            className={`my-3 p-3 rounded-lg border ${
-              insNode.borderless
-                ? 'border-transparent bg-transparent'
-                : 'border-zinc-800 bg-zinc-900/60 shadow-sm'
-            }`}
+            variant={insNode.borderless ? 'subtle' : 'surface'}
+            className={clsx(
+              'my-3 p-3',
+              insNode.borderless && '!border-transparent !bg-transparent'
+            )}
           >
-            <div className="flex items-center gap-1.5 text-xs font-semibold text-zinc-400 mb-2 border-b border-zinc-800 pb-1">
-              <CornerDownRight className="w-3.5 h-3.5 text-amber-500" />
+            <div className="flex items-center gap-1.5 text-xs font-semibold text-muted mb-2 border-b border-hairline pb-1.5">
+              <CornerDownRight className="w-3.5 h-3.5 text-accent shrink-0" />
               <span>{insNode.title || t('wb.embedInsert', { target: insNode.target })}</span>
             </div>
-            {targetNote ? (
-              <WBPreview content={targetNote.body} />
+            {isCycle ? (
+              <p className="text-xs text-semantic-warning italic">
+                {t('wb.embedCycleDetected', { target: insNode.target })}
+              </p>
+            ) : targetNote && resolvedId ? (
+              <WBPreview
+                content={targetNote.body}
+                visitedNoteIds={new Set([...Array.from(currentVisited), resolvedId])}
+                depth={depth + 1}
+              />
             ) : (
-              <p className="text-xs text-zinc-500 italic">{t('wb.embedNotFound', { target: insNode.target })}</p>
+              <p className="text-xs text-muted italic">
+                {t('wb.embedNotFound', { target: insNode.target })}
+              </p>
             )}
-          </div>
+          </Card>
         );
       }
 
@@ -315,7 +428,7 @@ export const WBPreview: React.FC<WBPreviewProps> = ({ content, className = '' })
         const lNode = node as WBListNode;
         if (lNode.ordered) {
           return (
-            <ol key={index} className="list-decimal list-inside my-2 space-y-1 text-sm text-zinc-300">
+            <ol key={index} className="list-decimal list-inside my-2 space-y-1 text-sm text-secondary">
               {lNode.items.map((it, ii) => (
                 <li key={ii}>{it.children.map((c, ci) => renderInline(c, ci))}</li>
               ))}
@@ -323,16 +436,15 @@ export const WBPreview: React.FC<WBPreviewProps> = ({ content, className = '' })
           );
         }
         return (
-          <ul key={index} className="list-disc list-inside my-2 space-y-1 text-sm text-zinc-300">
+          <ul key={index} className="list-disc list-inside my-2 space-y-1 text-sm text-secondary">
             {lNode.items.map((it, ii) => (
               <li key={ii} className={it.checked !== undefined ? 'list-none flex items-center gap-2' : ''}>
                 {it.checked !== undefined && (
-                  <input
-                    type="checkbox"
-                    readOnly
-                    checked={it.checked}
-                    className="rounded border-zinc-700 bg-zinc-900 text-amber-500 focus:ring-0 cursor-default"
-                  />
+                  it.checked ? (
+                    <CheckSquare className="w-3.5 h-3.5 text-accent shrink-0" />
+                  ) : (
+                    <Square className="w-3.5 h-3.5 text-muted shrink-0" />
+                  )
                 )}
                 <span>{it.children.map((c, ci) => renderInline(c, ci))}</span>
               </li>
@@ -344,9 +456,9 @@ export const WBPreview: React.FC<WBPreviewProps> = ({ content, className = '' })
       case 'table': {
         const tNode = node as WBTableNode;
         return (
-          <div key={index} className="my-3 overflow-x-auto rounded-lg border border-zinc-800">
-            <table className="w-full text-left text-xs text-zinc-300 divide-y divide-zinc-800">
-              <thead className="bg-zinc-900 font-semibold text-zinc-200">
+          <Card key={index} variant="surface" className="my-3 overflow-x-auto">
+            <table className="w-full text-left text-xs text-secondary divide-y divide-hairline">
+              <thead className="bg-elevated font-semibold text-primary">
                 <tr>
                   {tNode.headers.map((h, hi) => (
                     <th key={hi} className="px-3 py-2">
@@ -355,9 +467,9 @@ export const WBPreview: React.FC<WBPreviewProps> = ({ content, className = '' })
                   ))}
                 </tr>
               </thead>
-              <tbody className="divide-y divide-zinc-850 bg-zinc-950/40">
+              <tbody className="divide-y divide-hairline bg-canvas/60">
                 {tNode.rows.map((row, ri) => (
-                  <tr key={ri} className="hover:bg-zinc-900/40 transition-colors">
+                  <tr key={ri} className="hover:bg-hover/50 transition-colors">
                     {row.map((cell, ci) => (
                       <td key={ci} className="px-3 py-2 whitespace-nowrap">
                         {tNode.rowNodes?.[ri]?.[ci]?.map((c, cii) => renderInline(c, cii)) || cell}
@@ -367,7 +479,7 @@ export const WBPreview: React.FC<WBPreviewProps> = ({ content, className = '' })
                 ))}
               </tbody>
             </table>
-          </div>
+          </Card>
         );
       }
 
@@ -376,7 +488,7 @@ export const WBPreview: React.FC<WBPreviewProps> = ({ content, className = '' })
         return (
           <pre
             key={index}
-            className="my-3 p-3 rounded-lg bg-zinc-950 border border-zinc-800 font-mono text-xs text-amber-200 overflow-x-auto"
+            className="my-3 p-3 rounded-md bg-canvas border border-hairline font-mono text-xs text-accent overflow-x-auto"
           >
             <code>{cNode.code}</code>
           </pre>
@@ -388,7 +500,7 @@ export const WBPreview: React.FC<WBPreviewProps> = ({ content, className = '' })
         return (
           <blockquote
             key={index}
-            className="my-3 pl-4 border-l-2 border-amber-500/60 text-zinc-400 italic text-sm"
+            className="my-3 pl-4 border-l-2 border-accent text-muted italic text-sm"
           >
             {bNode.children && bNode.children.length > 0
               ? bNode.children.map((c, ci) => renderBlockNode(c, ci))
@@ -398,7 +510,7 @@ export const WBPreview: React.FC<WBPreviewProps> = ({ content, className = '' })
       }
 
       case 'hr':
-        return <hr key={index} className="my-4 border-zinc-800" />;
+        return <hr key={index} className="my-4 border-hairline" />;
 
       default:
         return null;
@@ -406,7 +518,7 @@ export const WBPreview: React.FC<WBPreviewProps> = ({ content, className = '' })
   };
 
   return (
-    <div className={`wbmd-preview text-zinc-200 font-sans selection:bg-amber-500/30 ${className}`}>
+    <div className={clsx('wbmd-preview text-primary font-sans selection:bg-accent-subtle', className)}>
       {ast.map((node, i) => renderBlockNode(node, i))}
     </div>
   );

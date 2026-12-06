@@ -1,7 +1,25 @@
-import React, { useEffect } from 'react';
-import { X, Download, ArrowRight, Calendar, HardDrive, Clock, EyeOff } from 'lucide-react';
-import { UpdateInfo } from '../../services/updateService';
+import React, { useEffect, useState, useRef } from 'react';
+import {
+  Download,
+  ArrowRight,
+  Calendar,
+  HardDrive,
+  Clock,
+  EyeOff,
+  Loader2,
+  CheckCircle2,
+  RefreshCw,
+  AlertCircle,
+  ExternalLink,
+} from 'lucide-react';
+import {
+  UpdateInfo,
+  downloadUpdateBinary,
+  applyUpdateAndRestart,
+  DownloadProgress,
+} from '../../services/updateService';
 import { useTranslation } from '../../i18n';
+import { Badge, Button, Card, Modal, ProgressBar, SectionHeader } from '../ui';
 
 export interface UpdateNotificationModalProps {
   isOpen: boolean;
@@ -9,6 +27,7 @@ export interface UpdateNotificationModalProps {
   onClose: () => void;
   onDownload: () => void;
   onSkipVersion: () => void;
+  zIndexClassName?: string;
 }
 
 export const UpdateNotificationModal: React.FC<UpdateNotificationModalProps> = ({
@@ -17,149 +36,250 @@ export const UpdateNotificationModal: React.FC<UpdateNotificationModalProps> = (
   onClose,
   onDownload,
   onSkipVersion,
+  zIndexClassName,
 }) => {
   const { t, language } = useTranslation();
-  const isRu = language === 'ru';
+
+  const [downloadState, setDownloadState] = useState<'idle' | 'downloading' | 'completed' | 'error'>('idle');
+  const [progress, setProgress] = useState<DownloadProgress | null>(null);
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [downloadedBytes, setDownloadedBytes] = useState<Uint8Array | null>(null);
+  const abortControllerRef = useRef<AbortController | null>(null);
 
   useEffect(() => {
-    if (!isOpen) return;
-
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        onClose();
-      }
-    };
-
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [isOpen, onClose]);
+    if (isOpen) {
+      setDownloadState('idle');
+      setProgress(null);
+      setErrorMessage(null);
+      setDownloadedBytes(null);
+    } else if (abortControllerRef.current) {
+      abortControllerRef.current.abort();
+    }
+  }, [isOpen, updateInfo?.latestVersion]);
 
   if (!isOpen || !updateInfo) return null;
 
+  const handleClose = () => {
+    if (downloadState === 'downloading' && abortControllerRef.current) {
+      abortControllerRef.current.abort();
+    }
+    onClose();
+  };
+
+  const handleStartDownload = async () => {
+    if (!updateInfo.downloadUrl || !updateInfo.downloadUrl.toLowerCase().endsWith('.exe')) {
+      onDownload();
+      return;
+    }
+
+    setDownloadState('downloading');
+    setErrorMessage(null);
+    const controller = new AbortController();
+    abortControllerRef.current = controller;
+
+    try {
+      const bytes = await downloadUpdateBinary(
+        updateInfo.downloadUrl,
+        (p) => setProgress(p),
+        controller.signal
+      );
+      setDownloadedBytes(bytes);
+      setDownloadState('completed');
+    } catch (err: unknown) {
+      if (err instanceof Error && err.name === 'AbortError') {
+        setDownloadState('idle');
+        setProgress(null);
+        return;
+      }
+      setDownloadState('error');
+      setErrorMessage(err instanceof Error ? err.message : String(err));
+    }
+  };
+
+  const handleApplyRestart = async () => {
+    if (downloadedBytes) {
+      await applyUpdateAndRestart(downloadedBytes);
+    } else {
+      onDownload();
+    }
+  };
+
   const formattedDate = updateInfo.publishedAt
-    ? new Date(updateInfo.publishedAt).toLocaleDateString(isRu ? 'ru-RU' : 'en-US', {
+    ? new Date(updateInfo.publishedAt).toLocaleDateString(language === 'ru' ? 'ru-RU' : 'en-US', {
         year: 'numeric',
         month: 'long',
         day: 'numeric',
       })
     : null;
 
-  return (
-    <div
-      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm animate-fade-in"
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="update-modal-title"
-      onClick={(e) => {
-        if (e.target === e.currentTarget) {
-          onClose();
-        }
-      }}
-    >
-      <div className="relative w-full max-w-xl rounded-2xl bg-[#0f131b] border border-[#232c3d] shadow-[0_20px_60px_rgba(0,0,0,0.8)] overflow-hidden flex flex-col max-h-[90vh]">
-        {/* Header */}
-        <div className="p-5 border-b border-[#232c3d] bg-gradient-to-r from-emerald-500/10 via-transparent to-transparent flex items-start justify-between gap-4">
-          <div className="space-y-2">
-            <h2
-              id="update-modal-title"
-              className="text-lg sm:text-xl font-bold text-white tracking-tight m-0"
-            >
-              {t('updates.availableTitle')}
-            </h2>
-
-            {/* Version comparison banner */}
-            <div className="flex items-center gap-2 flex-wrap text-xs">
-              <span className="font-mono px-2.5 py-1 rounded-md bg-white/[0.06] text-gray-300 border border-white/10 font-bold">
-                {`v${updateInfo.currentVersion}`}
-              </span>
-              <ArrowRight className="w-4 h-4 text-emerald-400 shrink-0" />
-              <span className="font-mono px-2.5 py-1 rounded-md bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 font-bold">
-                {`v${updateInfo.latestVersion}`}
-              </span>
-
-              {updateInfo.releaseName && updateInfo.releaseName !== `v${updateInfo.latestVersion}` && (
-                <span className="text-gray-400 font-medium truncate max-w-xs">
-                  ({updateInfo.releaseName})
-                </span>
-              )}
-            </div>
-
-            {/* Meta info: Date & Size */}
-            <div className="flex items-center gap-4 text-xs text-gray-400 pt-0.5">
-              {formattedDate && (
-                <div className="flex items-center gap-1.5">
-                  <Calendar className="w-3.5 h-3.5 text-gray-400" />
-                  <span>{formattedDate}</span>
-                </div>
-              )}
-              {updateInfo.assetSizeMb && (
-                <div className="flex items-center gap-1.5">
-                  <HardDrive className="w-3.5 h-3.5 text-gray-400" />
-                  <span>{updateInfo.assetSizeMb}</span>
-                </div>
-              )}
-            </div>
-          </div>
-
-          <button
-            type="button"
-            onClick={onClose}
-            className="p-1.5 rounded-lg text-gray-400 hover:text-white hover:bg-white/10 transition-colors cursor-pointer shrink-0"
-            aria-label={t('common.close')}
+  const footerContent =
+    downloadState === 'downloading' ? (
+      <div className="w-full space-y-2">
+        <div className="flex items-center justify-between gap-2 text-xs">
+          <span className="flex items-center gap-1.5 text-semantic-heal font-medium">
+            <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0" />
+            <span>{t('updates.downloadingVersion', { version: updateInfo.latestVersion })}</span>
+          </span>
+          <span className="font-mono text-[11px] text-muted">
+            {progress
+              ? `${progress.transferredFormatted} (${progress.percentage}%)`
+              : t('updates.preparingDownload')}
+            {progress?.speedFormatted ? ` • ${progress.speedFormatted}` : ''}
+          </span>
+        </div>
+        <ProgressBar
+          current={progress ? Math.max(4, progress.percentage) : 8}
+          max={100}
+          variant="accent"
+          size="md"
+          showLabel={false}
+        />
+        <div className="flex justify-end">
+          <Button
+            variant="ghost"
+            size="xs"
+            onClick={() => {
+              if (abortControllerRef.current) {
+                abortControllerRef.current.abort();
+              }
+              setDownloadState('idle');
+            }}
           >
-            <X className="w-5 h-5" />
-          </button>
+            {t('common.cancel')}
+          </Button>
         </div>
-
-        {/* Body: Changelog */}
-        <div className="p-5 overflow-y-auto flex-1 space-y-3">
-          <div className="text-xs font-bold uppercase tracking-wider text-gray-400">
-            {t('updates.releaseNotes')}
-          </div>
-
-          {updateInfo.releaseNotes ? (
-            <div className="p-4 rounded-xl bg-[#090c12] border border-[#1b2230] text-xs text-gray-300 leading-relaxed font-sans whitespace-pre-wrap max-h-64 overflow-y-auto select-text scrollbar-thin">
-              {updateInfo.releaseNotes}
-            </div>
-          ) : (
-            <div className="p-4 rounded-xl bg-[#090c12] border border-[#1b2230] text-xs text-gray-400 italic">
-              {isRu ? 'Описание релиза отсутствует.' : 'No release notes provided.'}
-            </div>
-          )}
+      </div>
+    ) : downloadState === 'completed' ? (
+      <div className="w-full flex flex-col sm:flex-row items-center justify-between gap-3">
+        <div className="flex items-center gap-2 text-xs font-medium text-semantic-heal">
+          <CheckCircle2 className="w-4 h-4 shrink-0" />
+          <span>{t('updates.downloadCompleted')}</span>
         </div>
+        <Button
+          variant="success"
+          size="sm"
+          onClick={handleApplyRestart}
+          icon={<RefreshCw className="w-3.5 h-3.5" />}
+        >
+          {t('updates.restartAndUpdate')}
+        </Button>
+      </div>
+    ) : (
+      <div className="w-full space-y-3">
+        {downloadState === 'error' && (
+          <Card
+            variant="surface"
+            className="p-3 border-semantic-damage/40 bg-semantic-damage/10 text-xs text-semantic-damage flex items-start gap-2"
+          >
+            <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
+            <div className="flex-1 min-w-0">
+              <p className="font-semibold m-0">{t('updates.directDownloadFailed')}</p>
+              {errorMessage && <p className="text-[11px] text-secondary m-0 mt-0.5">{errorMessage}</p>}
+            </div>
+          </Card>
+        )}
 
-        {/* Footer actions */}
-        <div className="p-4 sm:p-5 border-t border-[#232c3d] bg-[#0c0f16] flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3">
-          <button
-            type="button"
+        <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-2">
+          <Button
+            variant="ghost"
+            size="sm"
             onClick={onSkipVersion}
-            className="inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold text-gray-400 hover:text-white hover:bg-white/[0.06] transition-colors cursor-pointer"
+            icon={<EyeOff className="w-3.5 h-3.5" />}
           >
-            <EyeOff className="w-3.5 h-3.5" />
-            <span>{t('updates.btnSkip')}</span>
-          </button>
+            {t('updates.btnSkip')}
+          </Button>
 
-          <div className="flex items-center justify-end gap-2.5">
-            <button
-              type="button"
-              onClick={onClose}
-              className="inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-xl text-xs font-semibold text-gray-300 bg-white/[0.06] hover:bg-white/[0.12] border border-white/10 transition-all cursor-pointer"
+          <div className="flex items-center justify-end gap-2">
+            <Button
+              variant="secondary"
+              size="sm"
+              onClick={handleClose}
+              icon={<Clock className="w-3.5 h-3.5" />}
             >
-              <Clock className="w-3.5 h-3.5" />
-              <span>{t('updates.btnLater')}</span>
-            </button>
+              {t('updates.btnLater')}
+            </Button>
 
-            <button
-              type="button"
-              onClick={onDownload}
-              className="inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl text-xs font-bold text-white bg-emerald-600 hover:bg-emerald-500 active:scale-[0.98] transition-all shadow-[0_4px_16px_rgba(16,185,129,0.3)] cursor-pointer"
+            {downloadState === 'error' && (
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={onDownload}
+                icon={<ExternalLink className="w-3.5 h-3.5" />}
+              >
+                {t('updates.openInBrowser')}
+              </Button>
+            )}
+
+            <Button
+              variant="primary"
+              size="sm"
+              onClick={handleStartDownload}
+              icon={<Download className="w-3.5 h-3.5" />}
             >
-              <Download className="w-4 h-4" />
-              <span>{t('updates.btnDownload')}</span>
-            </button>
+              {downloadState === 'error' ? t('updates.retryDownload') : t('updates.btnDownload')}
+            </Button>
           </div>
         </div>
       </div>
-    </div>
+    );
+
+  return (
+    <Modal
+      isOpen={isOpen}
+      onClose={handleClose}
+      size="md"
+      title={t('updates.availableTitle')}
+      icon={<Download className="w-4 h-4" />}
+      footer={footerContent}
+      zIndexClassName={zIndexClassName}
+    >
+      <div className="space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2 flex-wrap">
+            <Badge variant="neutral" size="md" className="font-mono">
+              {`v${updateInfo.currentVersion}`}
+            </Badge>
+            <ArrowRight className="w-3.5 h-3.5 text-semantic-heal shrink-0" />
+            <Badge variant="heal" size="md" className="font-mono">
+              {`v${updateInfo.latestVersion}`}
+            </Badge>
+            {updateInfo.releaseName && updateInfo.releaseName !== `v${updateInfo.latestVersion}` && (
+              <span className="text-xs text-muted truncate max-w-xs">
+                ({updateInfo.releaseName})
+              </span>
+            )}
+          </div>
+
+          <div className="flex items-center gap-3 text-xs text-muted">
+            {formattedDate && (
+              <span className="inline-flex items-center gap-1.5">
+                <Calendar className="w-3.5 h-3.5" />
+                <span>{formattedDate}</span>
+              </span>
+            )}
+            {updateInfo.assetSizeMb && (
+              <span className="inline-flex items-center gap-1.5 font-mono">
+                <HardDrive className="w-3.5 h-3.5" />
+                <span>{updateInfo.assetSizeMb}</span>
+              </span>
+            )}
+          </div>
+        </div>
+
+        <div>
+          <SectionHeader title={t('updates.releaseNotes')} className="mb-2" />
+          <Card
+            variant="subtle"
+            className="p-3.5 text-xs text-secondary leading-relaxed whitespace-pre-wrap max-h-60 overflow-y-auto select-text"
+          >
+            {updateInfo.releaseNotes ? (
+              updateInfo.releaseNotes
+            ) : (
+              <span className="text-muted italic">{t('updates.noReleaseNotes')}</span>
+            )}
+          </Card>
+        </div>
+      </div>
+    </Modal>
   );
 };

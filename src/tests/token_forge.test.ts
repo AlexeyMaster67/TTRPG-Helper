@@ -15,6 +15,7 @@ import {
 import { useTokenForgeStore } from '../store/tokenForgeStore';
 import { useCombatStore } from '../store/combatStore';
 import { useMapStore } from '../store/mapStore';
+import { useSettingsStore } from '../store/settingsStore';
 import { TokenForgeModal } from '../components/tokens/TokenForgeModal';
 import { createDefaultCombatant } from '../types/combat';
 
@@ -366,6 +367,7 @@ describe('Token Forge: Zustand Store (tokenForgeStore.ts)', () => {
 
 describe('Token Forge: Modal Rendering & Integration', () => {
   beforeEach(() => {
+    useSettingsStore.setState({ language: 'ru' });
     useTokenForgeStore.setState({
       isOpen: false,
       activeTab: 'forge',

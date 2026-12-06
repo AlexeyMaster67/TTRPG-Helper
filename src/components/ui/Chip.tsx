@@ -3,6 +3,7 @@ import clsx from 'clsx';
 
 export type ChipVariant =
   | 'default'
+  | 'accent'
   | 'gold'
   | 'damage'
   | 'heal'
@@ -21,39 +22,33 @@ export const Chip = React.forwardRef<HTMLSpanElement, ChipProps>(
   ({ className, variant = 'default', size = 'sm', icon, active = false, children, ...props }, ref) => {
     const sizeStyles = {
       sm: 'px-2.5 py-0.5 text-xs gap-1.5 min-h-[26px]',
-      md: 'px-3 py-1 text-xs gap-2 min-h-[32px]',
+      md: 'px-3 py-1 text-xs gap-2 min-h-[30px]',
     };
 
     const variantStyles: Record<ChipVariant, string> = {
-      default:
-        'bg-[rgba(255,255,255,0.04)] text-gray-200 border border-[rgba(255,255,255,0.08)] hover:border-[rgba(255,255,255,0.18)]',
-      gold:
-        'bg-[#f5b920]/15 text-[#fce79f] border border-[#f5b920]/40 shadow-[0_0_10px_rgba(245,185,32,0.15)] font-semibold',
-      damage:
-        'bg-red-950/60 text-red-200 border border-red-500/50 shadow-[0_0_10px_rgba(239,68,68,0.2)] font-semibold',
-      heal:
-        'bg-emerald-950/60 text-emerald-200 border border-emerald-500/50 shadow-[0_0_10px_rgba(16,185,129,0.2)] font-semibold',
-      save:
-        'bg-blue-950/60 text-blue-200 border border-blue-500/50 shadow-[0_0_10px_rgba(59,130,246,0.2)] font-semibold',
-      magic:
-        'bg-purple-950/60 text-purple-200 border border-purple-500/50 shadow-[0_0_10px_rgba(139,92,246,0.2)] font-semibold',
-      neutral:
-        'bg-[rgba(10,14,20,0.6)] text-gray-400 border border-[rgba(255,255,255,0.06)]',
+      default: 'bg-elevated text-secondary border border-hairline hover:border-border-strong',
+      accent: 'bg-accent-subtle text-accent border border-border-accent font-medium',
+      gold: 'bg-accent-subtle text-accent border border-border-accent font-medium',
+      damage: 'bg-semantic-damage/10 text-semantic-damage border border-semantic-damage/30 font-medium',
+      heal: 'bg-semantic-heal/10 text-semantic-heal border border-semantic-heal/30 font-medium',
+      save: 'bg-semantic-save/10 text-semantic-save border border-semantic-save/30 font-medium',
+      magic: 'bg-semantic-magic/10 text-semantic-magic border border-semantic-magic/30 font-medium',
+      neutral: 'bg-canvas text-muted border border-hairline',
     };
 
     return (
       <span
         ref={ref}
         className={clsx(
-          'inline-flex items-center justify-center rounded-full font-sans select-none transition-all leading-none',
+          'inline-flex items-center justify-center rounded-pill font-sans select-none transition-colors leading-none',
           sizeStyles[size],
           variantStyles[variant],
-          active && 'ring-1 ring-[#f5b920] border-[#f5b920] text-gold-light bg-[#f5b920]/20 shadow-[0_0_12px_rgba(245,185,32,0.3)]',
+          active && 'bg-accent-subtle border-accent text-accent',
           className
         )}
         {...props}
       >
-        {icon && <span className="flex-shrink-0">{icon}</span>}
+        {icon && <span className="flex-shrink-0 inline-flex">{icon}</span>}
         {children}
       </span>
     );

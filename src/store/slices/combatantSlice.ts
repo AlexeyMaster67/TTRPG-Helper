@@ -10,7 +10,15 @@ import {
   evaluateDeathSave,
 } from '../../engine';
 import { cleanRussianText, localizeDamageType } from '../../utils/textUtils';
+import { t, getCurrentLanguage, getLocalizedName } from '../../i18n';
 import { checkHasDefense } from '../../utils/attackParser';
+
+const displayCombatantName = (c: any, fallback?: string): string => {
+  if (!c) return fallback || t('combatServices.sliceDefaultCombatant');
+  const lang = getCurrentLanguage();
+  const raw = getLocalizedName(c, lang) || fallback || t('combatServices.sliceDefaultCombatant');
+  return lang === 'en' ? raw : cleanRussianText(raw);
+};
 import { useMapStore } from '../mapStore';
 import { CombatState, CombatantSlice } from './types';
 import {
@@ -117,7 +125,8 @@ export const createCombatantSlice: StateCreator<
         },
         state.combatants.length
       );
-      const snapshot = createSnapshot(state, `Добавлен ${newCombatant.name}`);
+      const cName = displayCombatantName(newCombatant);
+      const snapshot = createSnapshot(state, t('combatServices.sliceAddedSnap', { name: cName }));
       const combatants = [...state.combatants, newCombatant];
       const activeCombatantId =
         state.activeCombatantId || (combatants.length > 0 ? combatants[0].id : null);
@@ -127,8 +136,13 @@ export const createCombatantSlice: StateCreator<
         timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' }),
         round: state.roundCounter,
         type: 'custom',
-        actorName: cleanRussianText(newCombatant.nameRu || newCombatant.name),
-        text: `Добавлен в бой: ${cleanRussianText(newCombatant.nameRu || newCombatant.name)} (Иниц: ${newCombatant.initiative}, ОЗ: ${newCombatant.hp}/${newCombatant.maxHp})`,
+        actorName: cName,
+        text: t('combatServices.sliceAddedLog', {
+          name: cName,
+          init: newCombatant.initiative,
+          hp: newCombatant.hp,
+          maxHp: newCombatant.maxHp,
+        }),
       };
       const newState = {
         combatants,
@@ -146,7 +160,8 @@ export const createCombatantSlice: StateCreator<
   removeCombatant: (id) => {
     set((state) => {
       const removed = state.combatants.find((c) => c.id === id);
-      const snapshot = createSnapshot(state, `Удален ${removed?.name || 'Боец'}`);
+      const remName = displayCombatantName(removed);
+      const snapshot = createSnapshot(state, t('combatServices.sliceRemovedSnap', { name: remName }));
       const filtered = state.combatants.filter((c) => c.id !== id);
       let nextIndex = state.currentTurnIndex;
       if (nextIndex >= filtered.length) {
@@ -160,7 +175,7 @@ export const createCombatantSlice: StateCreator<
         timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' }),
         round: state.roundCounter,
         type: 'custom',
-        text: `Удален из боя: ${cleanRussianText(removed?.nameRu || removed?.name || 'Боец')}`,
+        text: t('combatServices.sliceRemovedLog', { name: remName }),
       };
       const nextActiveEffects = { ...state.activeEffects };
       delete nextActiveEffects[id];
@@ -243,7 +258,7 @@ export const createCombatantSlice: StateCreator<
       failures: result.newDeathSaveFailures,
     };
 
-    const targetName = cleanRussianText(target.nameRu || target.name);
+    const targetName = displayCombatantName(target);
     const dmgAmount = result.totalEffectiveDamage > 0
       ? result.totalEffectiveDamage
       : (typeof damages === 'number' ? damages : normDamages.reduce((sum, d) => sum + d.amount, 0));
@@ -274,8 +289,8 @@ export const createCombatantSlice: StateCreator<
         id: crypto.randomUUID(),
         timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' }),
         combatantName: targetName,
-        actionName: 'Проверка концентрации',
-        note: `${targetName} получает ${dmgAmount} урона! Требуется спасбросок концентрации (Телосложение) СЛ ${dc}!`,
+        actionName: t('combatServices.sliceConcCheckTitle'),
+        note: t('combatServices.sliceConcCheckNote', { name: targetName, damage: dmgAmount, dc }),
         concentrationPrompt: {
           dc,
           targetId: target.id,
@@ -289,7 +304,7 @@ export const createCombatantSlice: StateCreator<
       finalIsConcentrating = false; // incapacitated / knocked out breaks concentration
     }
 
-    const snapshot = createSnapshot(get(), `Урон по ${targetName}`);
+    const snapshot = createSnapshot(get(), t('combatServices.sliceDamageSnap', { name: targetName }));
     const nextUndoStack = [...get().undoStack, snapshot].slice(-30);
 
     const dmgLog: CombatLogEntry = {
@@ -298,7 +313,14 @@ export const createCombatantSlice: StateCreator<
       round: get().roundCounter,
       type: isCritical ? 'attack' : 'damage',
       targetName,
-      text: `${targetName} получает ${dmgAmount} урона (ОЗ: ${target.hp} -> ${result.newHp}/${target.maxHp})${isCritical ? ' [КРИТ!]' : ''}`,
+      text: t('combatServices.sliceDamageLog', {
+        name: targetName,
+        damage: dmgAmount,
+        hpBefore: target.hp,
+        hpAfter: result.newHp,
+        maxHp: target.maxHp,
+        crit: isCritical ? t('combatServices.sliceCritTag') : '',
+      }),
       value: dmgAmount,
       isCritical,
       details: result.components?.map((c) => `${c.effectiveAmount} ${localizeDamageType(c.type)}`).join(', '),
@@ -312,7 +334,7 @@ export const createCombatantSlice: StateCreator<
         round: get().roundCounter,
         type: 'knockout',
         targetName,
-        text: `${targetName} теряет сознание (0 ОЗ)!`,
+        text: t('combatServices.sliceUnconsciousLog', { name: targetName }),
       });
     }
     if (result.isDead && !target.isDead) {
@@ -322,7 +344,7 @@ export const createCombatantSlice: StateCreator<
         round: get().roundCounter,
         type: 'death',
         targetName,
-        text: `${targetName} погибает!`,
+        text: t('combatServices.sliceDeadLog', { name: targetName }),
       });
     }
 
@@ -365,8 +387,8 @@ export const createCombatantSlice: StateCreator<
     const target = combatants.find((c) => c.id === id);
     if (!target) return;
 
-    const targetName = cleanRussianText(target.nameRu || target.name);
-    const snapshot = createSnapshot(get(), `Лечение ${targetName}`);
+    const targetName = displayCombatantName(target);
+    const snapshot = createSnapshot(get(), t('combatServices.sliceHealSnap', { name: targetName }));
     const nextUndoStack = [...get().undoStack, snapshot].slice(-30);
 
     const result = processHealing(target.hp, target.maxHp, amount);
@@ -376,7 +398,13 @@ export const createCombatantSlice: StateCreator<
       round: get().roundCounter,
       type: 'heal',
       targetName,
-      text: `${targetName}: исцеление +${amount} ОЗ (ОЗ: ${target.hp} -> ${result.newHp}/${target.maxHp})`,
+      text: t('combatServices.sliceHealLog', {
+        name: targetName,
+        amount,
+        hpBefore: target.hp,
+        hpAfter: result.newHp,
+        maxHp: target.maxHp,
+      }),
       value: amount,
     };
 
@@ -408,8 +436,8 @@ export const createCombatantSlice: StateCreator<
     const { combatants } = get();
     const target = combatants.find((c) => c.id === id);
     if (!target) return;
-    const targetName = cleanRussianText(target.nameRu || target.name);
-    const snapshot = createSnapshot(get(), `Врем. ОЗ ${targetName}`);
+    const targetName = displayCombatantName(target);
+    const snapshot = createSnapshot(get(), t('combatServices.sliceTempHpSnap', { name: targetName }));
     const nextUndoStack = [...get().undoStack, snapshot].slice(-30);
 
     const tempLog: CombatLogEntry = {
@@ -418,7 +446,7 @@ export const createCombatantSlice: StateCreator<
       round: get().roundCounter,
       type: 'temp_hp',
       targetName,
-      text: `${targetName}: получено ${amount} временных ОЗ`,
+      text: t('combatServices.sliceTempHpLog', { name: targetName, amount }),
       value: amount,
     };
 
@@ -448,18 +476,18 @@ export const createCombatantSlice: StateCreator<
     const target = combatants.find((c) => c.id === id);
     if (!target || !target.isDying || target.isDead) return null;
 
-    const targetName = cleanRussianText(target.nameRu || target.name);
-    const snapshot = createSnapshot(get(), `Спасбросок смерти ${targetName}`);
+    const targetName = displayCombatantName(target);
+    const snapshot = createSnapshot(get(), t('combatServices.sliceDeathSaveSnap', { name: targetName }));
     const nextUndoStack = [...get().undoStack, snapshot].slice(-30);
 
     const d20 = customRoll ?? (Math.floor(Math.random() * 20) + 1);
     const result = evaluateDeathSave(target.deathSaves || { successes: 0, failures: 0 }, d20);
 
     let outcome = '';
-    if (result.revived) outcome = `Критический успех (20)! Встал с 1 ОЗ!`;
-    else if (result.isDead) outcome = `3 провала! Смерть персонажа.`;
-    else if (result.successesAdded > 0) outcome = `Успех (${d20})! [${result.newSuccesses}/3 успехов]`;
-    else outcome = `Провал (${d20})! [${result.newFailures}/3 провалов]`;
+    if (result.revived) outcome = t('combatServices.sliceDeathCrit20');
+    else if (result.isDead) outcome = t('combatServices.sliceDeath3Fails');
+    else if (result.successesAdded > 0) outcome = t('combatServices.sliceDeathSuccess', { d20, count: result.newSuccesses });
+    else outcome = t('combatServices.sliceDeathFail', { d20, count: result.newFailures });
 
     const dsLog: CombatLogEntry = {
       id: crypto.randomUUID(),
@@ -467,7 +495,7 @@ export const createCombatantSlice: StateCreator<
       round: get().roundCounter,
       type: 'death_save',
       targetName,
-      text: `${targetName}: спасбросок от смерти [d20 = ${d20}] — ${outcome}`,
+      text: t('combatServices.sliceDeathSaveLog', { name: targetName, d20, outcome }),
       value: d20,
       isCritical: d20 === 20 || d20 === 1,
     };
@@ -505,8 +533,8 @@ export const createCombatantSlice: StateCreator<
     const { combatants } = get();
     const target = combatants.find((c) => c.id === id);
     if (!target) return;
-    const targetName = cleanRussianText(target.nameRu || target.name);
-    const snapshot = createSnapshot(get(), `Состояние ${condition.type} для ${targetName}`);
+    const targetName = displayCombatantName(target);
+    const snapshot = createSnapshot(get(), t('combatServices.sliceConditionSnap', { type: condition.type, name: targetName }));
     const nextUndoStack = [...get().undoStack, snapshot].slice(-30);
 
     const condLog: CombatLogEntry = {
@@ -515,8 +543,8 @@ export const createCombatantSlice: StateCreator<
       round: get().roundCounter,
       type: 'condition_add',
       targetName,
-      text: `${targetName} получает состояние: "${condition.type}"`,
-      details: condition.source ? `Источник: ${condition.source}` : undefined,
+      text: t('combatServices.sliceConditionAddedLog', { name: targetName, type: condition.type }),
+      details: condition.source ? t('combatServices.sliceConditionSource', { source: condition.source }) : undefined,
     };
 
     set((state) => {
@@ -546,8 +574,8 @@ export const createCombatantSlice: StateCreator<
     const { combatants } = get();
     const target = combatants.find((c) => c.id === id);
     if (!target) return;
-    const targetName = cleanRussianText(target.nameRu || target.name);
-    const snapshot = createSnapshot(get(), `Снятие ${type} с ${targetName}`);
+    const targetName = displayCombatantName(target);
+    const snapshot = createSnapshot(get(), t('combatServices.sliceConditionRemoveSnap', { type, name: targetName }));
     const nextUndoStack = [...get().undoStack, snapshot].slice(-30);
 
     const condLog: CombatLogEntry = {
@@ -556,7 +584,7 @@ export const createCombatantSlice: StateCreator<
       round: get().roundCounter,
       type: 'condition_remove',
       targetName,
-      text: `Снято состояние "${type}" с ${targetName}`,
+      text: t('combatServices.sliceConditionRemovedLog', { type, name: targetName }),
     };
 
     set((state) => {
@@ -634,8 +662,8 @@ export const createCombatantSlice: StateCreator<
   addEffectToCombatant: (combatantId, effect) => {
     set((state) => {
       const combatant = state.combatants.find((c) => c.id === combatantId);
-      const cName = cleanRussianText(combatant?.nameRu || combatant?.name || 'Боец');
-      const snapshot = createSnapshot(state, `Эффект ${effect.name} наложен на ${cName}`);
+      const cName = displayCombatantName(combatant);
+      const snapshot = createSnapshot(state, t('combatServices.sliceEffectApplySnap', { effect: effect.name, name: cName }));
       const currentList = state.activeEffects[combatantId] || [];
       const updatedList = [...currentList, effect];
       const nextActiveEffects = {
@@ -643,13 +671,17 @@ export const createCombatantSlice: StateCreator<
         [combatantId]: updatedList,
       };
 
+      const durText = effect.durationRounds === 'permanent'
+        ? t('combatServices.sliceEffectPermanent')
+        : t('combatServices.sliceEffectRounds', { rounds: effect.durationRounds });
+
       const logEntry: CombatLogEntry = {
         id: crypto.randomUUID(),
         timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' }),
         round: state.roundCounter,
         type: 'custom',
         actorName: cName,
-        text: `Эффект [${effect.name}] наложен на [${cName}] (${effect.durationRounds === 'permanent' ? 'Постоянно' : `${effect.durationRounds} р.`})`,
+        text: t('combatServices.sliceEffectApplyLog', { effect: effect.name, name: cName, duration: durText }),
       };
 
       const newState = {
@@ -666,11 +698,12 @@ export const createCombatantSlice: StateCreator<
   removeEffectFromCombatant: (combatantId, effectId) => {
     set((state) => {
       const combatant = state.combatants.find((c) => c.id === combatantId);
-      const cName = cleanRussianText(combatant?.nameRu || combatant?.name || 'Боец');
+      const cName = displayCombatantName(combatant);
       const currentList = state.activeEffects[combatantId] || [];
       const removedEffect = currentList.find((e) => e.id === effectId);
       const updatedList = currentList.filter((e) => e.id !== effectId);
-      const snapshot = createSnapshot(state, `Эффект ${removedEffect?.name || ''} снят с ${cName}`);
+      const effName = removedEffect?.name || t('combatServices.sliceEffectDefaultName');
+      const snapshot = createSnapshot(state, t('combatServices.sliceEffectRemoveSnap', { effect: removedEffect?.name || '', name: cName }));
       const nextActiveEffects = {
         ...state.activeEffects,
         [combatantId]: updatedList,
@@ -682,7 +715,7 @@ export const createCombatantSlice: StateCreator<
         round: state.roundCounter,
         type: 'custom',
         actorName: cName,
-        text: `Эффект [${removedEffect?.name || 'Эффект'}] снят с [${cName}]`,
+        text: t('combatServices.sliceEffectRemoveLog', { effect: effName, name: cName }),
       };
 
       const newState = {
@@ -699,8 +732,8 @@ export const createCombatantSlice: StateCreator<
   clearCombatantEffects: (combatantId) => {
     set((state) => {
       const combatant = state.combatants.find((c) => c.id === combatantId);
-      const cName = cleanRussianText(combatant?.nameRu || combatant?.name || 'Боец');
-      const snapshot = createSnapshot(state, `Очищены эффекты у ${cName}`);
+      const cName = displayCombatantName(combatant);
+      const snapshot = createSnapshot(state, t('combatServices.sliceEffectClearSnap', { name: cName }));
       const nextActiveEffects = {
         ...state.activeEffects,
         [combatantId]: [],
@@ -712,7 +745,7 @@ export const createCombatantSlice: StateCreator<
         round: state.roundCounter,
         type: 'custom',
         actorName: cName,
-        text: `Все эффекты сняты с [${cName}]`,
+        text: t('combatServices.sliceEffectClearLog', { name: cName }),
       };
 
       const newState = {

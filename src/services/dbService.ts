@@ -42,6 +42,8 @@ export class DatabaseService {
   private db: Database | null = null;
   private dbPath = 'sqlite:ttrpghelper.db';
   private isConnecting = false;
+  private jsonCache = new Map<string, any[]>();
+  private jsonInflight = new Map<string, Promise<any[]>>();
 
   private constructor() {}
 
@@ -50,6 +52,80 @@ export class DatabaseService {
       DatabaseService.instance = new DatabaseService();
     }
     return DatabaseService.instance;
+  }
+
+  /**
+   * Lazy-loads JSON dataset for web/test fallback without bundling multi-MB JSON into Vite JS chunks.
+   */
+  private async loadJsonFallback(
+    fileName: 'ttrpg_monsters.json' | 'ttrpg_spells.json' | 'ttrpg_items.json'
+  ): Promise<any[]> {
+    const cached = this.jsonCache.get(fileName);
+    if (cached) {
+      return cached;
+    }
+
+    const inflight = this.jsonInflight.get(fileName);
+    if (inflight) {
+      return inflight;
+    }
+
+    const loadPromise = (async () => {
+      const isNode =
+        typeof process !== 'undefined' &&
+        Boolean((process as unknown as { versions?: { node?: string } }).versions?.node);
+
+      if (typeof window !== 'undefined' && typeof fetch === 'function') {
+        try {
+          const response = await fetch(`/data/${fileName}`);
+          if (response.ok) {
+            const parsed = await response.json();
+            const list = Array.isArray(parsed) ? parsed : [];
+            this.jsonCache.set(fileName, list);
+            return list;
+          }
+          if (!isNode) {
+            throw new Error(`HTTP ${response.status} loading /data/${fileName}`);
+          }
+        } catch (err) {
+          if (!isNode) {
+            throw err;
+          }
+        }
+      }
+
+      if (isNode) {
+        const fsModule = ['node', 'fs/promises'].join(':');
+        const pathModule = ['node', 'path'].join(':');
+        const fs = await import(/* @vite-ignore */ fsModule);
+        const path = await import(/* @vite-ignore */ pathModule);
+        const candidates = [
+          path.resolve(process.cwd(), 'public', 'data', fileName),
+          path.resolve(process.cwd(), fileName),
+        ];
+
+        for (const candidate of candidates) {
+          try {
+            const raw = await fs.readFile(candidate, 'utf8');
+            const parsed = JSON.parse(raw);
+            const list = Array.isArray(parsed) ? parsed : [];
+            this.jsonCache.set(fileName, list);
+            return list;
+          } catch {
+            // Try next fallback location
+          }
+        }
+      }
+
+      return [];
+    })();
+
+    this.jsonInflight.set(fileName, loadPromise);
+    try {
+      return await loadPromise;
+    } finally {
+      this.jsonInflight.delete(fileName);
+    }
   }
 
   /**
@@ -162,7 +238,7 @@ export class DatabaseService {
     const db = await this.load();
     if (!db) {
       try {
-        const rawList = (await import('../../ttrpg_monsters.json')).default as any[];
+        const rawList = await this.loadJsonFallback('ttrpg_monsters.json');
         const trimmed = query.trim().toLowerCase();
         let filtered = rawList;
 
@@ -199,13 +275,13 @@ export class DatabaseService {
           filtered = filtered.filter((m) => String(m.cr).trim().toLowerCase() === crStr);
         }
 
-        filtered.sort((a, b) => {
+        const sorted = [...filtered].sort((a, b) => {
           const nameA = a.name_ru || a.name_en || '';
           const nameB = b.name_ru || b.name_en || '';
           return nameA.localeCompare(nameB, 'ru');
         });
 
-        return filtered.slice(0, limit).map((r) => this.parseMonsterRow(r));
+        return sorted.slice(0, limit).map((r) => this.parseMonsterRow(r));
       } catch (e) {
         console.warn('[DatabaseService] Web fallback failed for monsters:', e);
         return [];
@@ -259,7 +335,7 @@ export class DatabaseService {
     const db = await this.load();
     if (!db) {
       try {
-        const rawList = (await import('../../ttrpg_monsters.json')).default as any[];
+        const rawList = await this.loadJsonFallback('ttrpg_monsters.json');
         const found = rawList.find((m) => m.id === id);
         return found ? this.parseMonsterRow(found) : null;
       } catch (e) {
@@ -285,7 +361,7 @@ export class DatabaseService {
     const db = await this.load();
     if (!db) {
       try {
-        const rawList = (await import('../../ttrpg_spells.json')).default as any[];
+        const rawList = await this.loadJsonFallback('ttrpg_spells.json');
         const trimmed = query.trim().toLowerCase();
         let filtered = rawList;
         if (trimmed) {
@@ -355,7 +431,7 @@ export class DatabaseService {
     const db = await this.load();
     if (!db) {
       try {
-        const rawList = (await import('../../ttrpg_spells.json')).default as any[];
+        const rawList = await this.loadJsonFallback('ttrpg_spells.json');
         const found = rawList.find((s) => s.id === id);
         return found ? this.parseSpellRow(found) : null;
       } catch (e) {
@@ -376,7 +452,7 @@ export class DatabaseService {
     const db = await this.load();
     if (!db) {
       try {
-        const rawList = (await import('../../ttrpg_items.json')).default as any[];
+        const rawList = await this.loadJsonFallback('ttrpg_items.json');
         const trimmed = query.trim().toLowerCase();
         let filtered = rawList;
 
@@ -397,13 +473,13 @@ export class DatabaseService {
           );
         }
 
-        filtered.sort((a, b) => {
+        const sorted = [...filtered].sort((a, b) => {
           const nameA = a.name_ru || a.name_en || '';
           const nameB = b.name_ru || b.name_en || '';
           return nameA.localeCompare(nameB, 'ru');
         });
 
-        return filtered.slice(0, limit).map((r) => this.parseItemRow(r));
+        return sorted.slice(0, limit).map((r) => this.parseItemRow(r));
       } catch (e) {
         console.warn('[DatabaseService] Web fallback failed for items:', e);
         return [];
@@ -447,7 +523,7 @@ export class DatabaseService {
     const db = await this.load();
     if (!db) {
       try {
-        const rawList = (await import('../../ttrpg_items.json')).default as any[];
+        const rawList = await this.loadJsonFallback('ttrpg_items.json');
         const found = rawList.find((it) => it.id === id);
         return found ? this.parseItemRow(found) : null;
       } catch (e) {
@@ -472,7 +548,7 @@ export class DatabaseService {
     const db = await this.load();
     if (!db) {
       try {
-        const rawList = (await import('../../ttrpg_items.json')).default as any[];
+        const rawList = await this.loadJsonFallback('ttrpg_items.json');
         let filtered = rawList;
 
         if (rarity && rarity !== 'all' && rarity !== 'Any') {
@@ -542,7 +618,7 @@ export class DatabaseService {
     const db = await this.load();
     if (!db) {
       try {
-        const rawList = (await import('../../ttrpg_items.json')).default as any[];
+        const rawList = await this.loadJsonFallback('ttrpg_items.json');
         let filtered = rawList;
 
         if (filter.query && filter.query.trim()) {
@@ -572,7 +648,7 @@ export class DatabaseService {
           filtered = filtered.filter((it) => Boolean(it.attunement) === Boolean(filter.attunement));
         }
 
-        filtered.sort((a, b) => {
+        const sorted = [...filtered].sort((a, b) => {
           const costDiff = (Number(a.cost_gp) || 0) - (Number(b.cost_gp) || 0);
           if (costDiff !== 0) return costDiff;
           const nameA = a.name_ru || a.name_en || '';
@@ -580,7 +656,7 @@ export class DatabaseService {
           return nameA.localeCompare(nameB, 'ru');
         });
 
-        return filtered.slice(0, limit).map((r) => this.parseItemRow(r));
+        return sorted.slice(0, limit).map((r) => this.parseItemRow(r));
       } catch (e) {
         console.warn('[DatabaseService] Web fallback failed for getItemsByFilter:', e);
         return [];

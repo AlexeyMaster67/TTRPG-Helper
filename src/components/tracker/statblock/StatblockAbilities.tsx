@@ -1,6 +1,6 @@
-
 import { formatMod } from './statblockUtils';
 import { useTranslation } from '../../../i18n';
+import { Button } from '../../ui';
 import {
   StatblockSavingThrows,
   StatblockSavingThrowsProps,
@@ -32,33 +32,33 @@ export function StatblockAbilities({
   saves,
   onRollSavingThrow,
 }: StatblockAbilitiesProps) {
-  const { language } = useTranslation();
-  const isEn = language === 'en';
+  const { t } = useTranslation();
 
   const renderGrid = () => (
-    <div className="grid grid-cols-6 gap-1.5 mt-2.5 text-center w-full">
+    <div className="mt-2.5 grid w-full grid-cols-6 gap-1.5 text-center">
       {stats.map((st) => (
-        <button
+        <Button
           key={st.label}
-          type="button"
+          variant="secondary"
+          size="sm"
           onClick={() => onRollAbilityScore(st)}
-          className="min-h-[58px] flex flex-col items-center justify-between p-1.5 rounded-glass-sm bg-black/40 hover:bg-black/60 border border-white/10 hover:border-gold/60 transition-all cursor-pointer group shadow-sm active:scale-95 select-none"
-          title={
-            isEn
-              ? `Click to roll ${st.fullRu} (${st.label}) check: 1d20 ${formatMod(st.score)}`
-              : `Кликните для броска проверки: ${st.fullRu} (${st.label}) 1d20 ${formatMod(st.score)}`
-          }
+          className="h-auto min-h-[58px] flex-col justify-between px-1 py-1.5 hover:border-border-accent"
+          title={t('statblock.abilityCheckTooltip', {
+            full: st.fullRu,
+            short: st.label,
+            mod: formatMod(st.score),
+          })}
         >
-          <span className="text-xs font-bold uppercase tracking-wider text-gold-light group-hover:text-gold leading-none">
+          <span className="text-[10px] font-bold uppercase tracking-wider leading-none text-accent">
             {st.label}
           </span>
-          <span className="font-mono tabular-nums text-sm font-bold text-white group-hover:text-gold-light leading-tight">
+          <span className="font-mono text-sm font-bold leading-tight tabular-nums text-primary">
             {formatMod(st.score)}
           </span>
-          <div className="font-mono tabular-nums text-xs font-medium text-gray-400 bg-black/60 px-1 rounded border border-white/10 leading-none">
+          <span className="rounded border border-hairline bg-canvas px-1.5 py-0.5 font-mono text-[11px] font-medium leading-none tabular-nums text-muted">
             {st.score}
-          </div>
-        </button>
+          </span>
+        </Button>
       ))}
     </div>
   );

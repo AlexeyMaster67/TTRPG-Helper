@@ -1,6 +1,8 @@
+import { t } from '../i18n';
+
 /**
  * Database Auto-Backup Service for TTRPG Helper
- * Manages daily automatic backups (dnd2024_backup_YYYY-MM-DD.db) and rotation (up to 7 copies).
+ * Manages daily automatic backups (ttrpghelper_backup_YYYY-MM-DD.db) and rotation (up to 7 copies).
  */
 
 export interface BackupEntry {
@@ -19,8 +21,10 @@ export interface BackupResult {
   message: string;
 }
 
-const STORAGE_KEY_LAST_DATE = 'dnd_ait_last_backup_date';
-const STORAGE_KEY_LAST_TIME = 'dnd_ait_last_backup_time';
+const STORAGE_KEY_LAST_DATE = 'ttrpg_helper_last_backup_date';
+const STORAGE_KEY_LAST_TIME = 'ttrpg_helper_last_backup_time';
+const LEGACY_STORAGE_KEY_LAST_DATE = 'dnd_ait_last_backup_date';
+const LEGACY_STORAGE_KEY_LAST_TIME = 'dnd_ait_last_backup_time';
 
 export class BackupService {
   private static instance: BackupService;
@@ -43,16 +47,33 @@ export class BackupService {
   }
 
   /**
-   * Gets date and timestamp of the last recorded backup
+   * Gets date and timestamp of the last recorded backup (with legacy fallback)
    */
   public getLastBackupInfo(): { date: string | null; timestamp: number | null } {
     try {
-      const date = localStorage.getItem(STORAGE_KEY_LAST_DATE);
-      const rawTime = localStorage.getItem(STORAGE_KEY_LAST_TIME);
+      if (typeof localStorage === 'undefined') {
+        return { date: null, timestamp: null };
+      }
+      const date =
+        localStorage.getItem(STORAGE_KEY_LAST_DATE) ||
+        localStorage.getItem(LEGACY_STORAGE_KEY_LAST_DATE);
+      const rawTime =
+        localStorage.getItem(STORAGE_KEY_LAST_TIME) ||
+        localStorage.getItem(LEGACY_STORAGE_KEY_LAST_TIME);
       const timestamp = rawTime ? parseInt(rawTime, 10) : null;
-      return { date, timestamp };
+      return { date, timestamp: timestamp && !isNaN(timestamp) ? timestamp : null };
     } catch {
       return { date: null, timestamp: null };
+    }
+  }
+
+  private persistBackupInfo(today: string): void {
+    try {
+      if (typeof localStorage === 'undefined') return;
+      localStorage.setItem(STORAGE_KEY_LAST_DATE, today);
+      localStorage.setItem(STORAGE_KEY_LAST_TIME, String(Date.now()));
+    } catch {
+      // Ignore storage error
     }
   }
 
@@ -67,7 +88,6 @@ export class BackupService {
     const today = this.getTodayDateString();
     const lastInfo = this.getLastBackupInfo();
 
-    // If today's backup was already created in this session / day, we can skip or verify
     if (lastInfo.date === today) {
       this.isRunning = false;
       return null;
@@ -76,17 +96,18 @@ export class BackupService {
     try {
       const result = await this.createBackup(false);
       if (result && result.success) {
-        localStorage.setItem(STORAGE_KEY_LAST_DATE, today);
-        localStorage.setItem(STORAGE_KEY_LAST_TIME, String(Date.now()));
+        this.persistBackupInfo(today);
         if (result.created) {
-          console.log(`[BackupService] Автоматический бэкап успешно создан: ${result.filename} (хранится копий: ${result.total_backups})`);
+          console.log(
+            `[BackupService] Automatic backup created: ${result.filename} (stored: ${result.total_backups})`
+          );
         } else {
-          console.log(`[BackupService] Бэкап за ${today} уже актуален.`);
+          console.log(`[BackupService] Backup for ${today} is already up to date.`);
         }
       }
       return result;
     } catch (error) {
-      console.warn('[BackupService] Ошибка автоматического бэкапа:', error);
+      console.warn('[BackupService] Automatic backup failed:', error);
       return null;
     } finally {
       this.isRunning = false;
@@ -108,30 +129,21 @@ export class BackupService {
       });
 
       if (result.success) {
-        try {
-          localStorage.setItem(STORAGE_KEY_LAST_DATE, today);
-          localStorage.setItem(STORAGE_KEY_LAST_TIME, String(Date.now()));
-        } catch {
-          // ignore storage error
-        }
+        this.persistBackupInfo(today);
       }
 
       return result;
     } catch (error) {
-      // Browser or test fallback
-      console.warn('[BackupService] Native invoke недоступен (веб-режим):', error);
-      try {
-        localStorage.setItem(STORAGE_KEY_LAST_DATE, today);
-        localStorage.setItem(STORAGE_KEY_LAST_TIME, String(Date.now()));
-      } catch {}
+      console.warn('[BackupService] Native invoke unavailable (web fallback):', error);
+      this.persistBackupInfo(today);
 
       return {
         success: true,
         created: true,
-        filename: `dnd2024_backup_${today}.db`,
-        path: `backups/dnd2024_backup_${today}.db`,
+        filename: `ttrpghelper_backup_${today}.db`,
+        path: `backups/ttrpghelper_backup_${today}.db`,
         total_backups: 1,
-        message: 'Резервная копия зафиксирована (веб-режим)',
+        message: t('toasts.backupCreated'),
       };
     }
   }
@@ -144,13 +156,13 @@ export class BackupService {
       const { invoke } = await import('@tauri-apps/api/core');
       return await invoke<BackupEntry[]>('list_database_backups');
     } catch (error) {
-      console.warn('[BackupService] Ошибка получения списка бэкапов:', error);
+      console.warn('[BackupService] Failed to list backups via native invoke:', error);
       const last = this.getLastBackupInfo();
       if (last.date) {
         return [
           {
-            name: `dnd2024_backup_${last.date}.db`,
-            path: `backups/dnd2024_backup_${last.date}.db`,
+            name: `ttrpghelper_backup_${last.date}.db`,
+            path: `backups/ttrpghelper_backup_${last.date}.db`,
             size_bytes: 3383296,
             modified_ms: last.timestamp || Date.now(),
           },

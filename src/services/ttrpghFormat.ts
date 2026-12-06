@@ -16,6 +16,7 @@ import {
   CharacterWeapon,
   AttunementSlot,
 } from '../types/party';
+import { t } from '../i18n';
 
 export interface TtrpghMeta {
   createdAt: string;
@@ -159,7 +160,7 @@ export function exportCharacterToTtrpgh(
   const now = new Date().toISOString();
 
   // Extract class and optional subclass from format: "Class (Subclass)"
-  let mainClass = member.characterClass || 'Искатель приключений';
+  let mainClass = member.characterClass || t('party.defaultAdventurerClass');
   let subclass: string | undefined;
 
   const subclassMatch = mainClass.match(/^(.*?)\s*\((.*?)\)$/);
@@ -210,11 +211,11 @@ export function exportCharacterToTtrpgh(
       appVersion: TTRPGH_APP_VERSION,
     },
     identity: {
-      name: member.name || 'Безымянный герой',
+      name: member.name || t('party.namelessHero'),
       class: mainClass,
       subclass,
       level,
-      speciesName: member.species || 'Человек',
+      speciesName: member.species || t('party.defaultSpecies'),
       experience: 0,
     },
     token: {
@@ -247,7 +248,7 @@ export function exportCharacterToTtrpgh(
     },
     combat: {
       ac: member.ac || 10,
-      speed: member.speed || '30 фт.',
+      speed: member.speed || t('party.defaultSpeed'),
       initiativeBonus: member.initBonus || 0,
       masteries: masteries.length > 0 ? masteries : undefined,
     },
@@ -282,30 +283,32 @@ export function serializeTtrpgh(file: TtrpghFile): string {
  */
 export function deserializeTtrpgh(jsonStr: string): TtrpghFile {
   if (!jsonStr || typeof jsonStr !== 'string') {
-    throw new Error('Некорректные данные файла .ttrpgh');
+    throw new Error(t('party.ttrpghInvalidData'));
   }
 
   let parsed: any;
   try {
     parsed = JSON.parse(jsonStr);
   } catch (err: any) {
-    throw new Error(`Ошибка разбора JSON .ttrpgh: ${err.message || 'Синтаксическая ошибка'}`);
+    throw new Error(
+      t('party.ttrpghJsonParseError', { error: err.message || t('party.ttrpghSyntaxError') })
+    );
   }
 
   if (!parsed || typeof parsed !== 'object') {
-    throw new Error('Файл не содержит валидный объект .ttrpgh');
+    throw new Error(t('party.ttrpghInvalidObject'));
   }
 
   if (parsed.format !== 'ttrpgh') {
-    throw new Error(`Неподдерживаемый формат: ожидался "ttrpgh", получено "${parsed.format}"`);
+    throw new Error(t('party.ttrpghUnsupportedFormat', { format: String(parsed.format) }));
   }
 
   if (parsed.version !== 1) {
-    throw new Error(`Неподдерживаемая версия формата: ${parsed.version}`);
+    throw new Error(t('party.ttrpghUnsupportedVersion', { version: String(parsed.version) }));
   }
 
   if (!parsed.identity || !parsed.identity.name) {
-    throw new Error('Файл .ttrpgh поврежден: отсутствует имя персонажа (identity.name)');
+    throw new Error(t('party.ttrpghMissingName'));
   }
 
   return parsed as TtrpghFile;
@@ -319,15 +322,19 @@ export function importCharacterFromTtrpgh(fileData: string | object): PartyMembe
     typeof fileData === 'string' ? deserializeTtrpgh(fileData) : (fileData as TtrpghFile);
 
   if (file.format !== 'ttrpgh') {
-    throw new Error('Неверный формат файла .ttrpgh');
+    throw new Error(t('party.ttrpghWrongFileFormat'));
   }
 
   const id = crypto.randomUUID();
-  const identity = file.identity || { name: 'Герой', class: 'Воин', level: 1 };
+  const identity = file.identity || {
+    name: t('party.defaultCrLabel'),
+    class: t('party.defaultClass'),
+    level: 1,
+  };
 
   const fullClassName = identity.subclass
     ? `${identity.class} (${identity.subclass})`
-    : identity.class || 'Искатель приключений';
+    : identity.class || t('party.defaultAdventurerClass');
 
   const attrs = file.attributes || { str: 10, dex: 10, con: 10, int: 10, wis: 10, cha: 10 };
   const vitals = file.vitals || {
@@ -337,21 +344,25 @@ export function importCharacterFromTtrpgh(fileData: string | object): PartyMembe
     hitDice: { current: 1, max: 1, type: 'd8' },
     exhaustion: 0,
   };
-  const combat = file.combat || { ac: 10, speed: '30 фт.', initiativeBonus: 0 };
+  const combat = file.combat || {
+    ac: 10,
+    speed: t('party.defaultSpeed'),
+    initiativeBonus: 0,
+  };
   const token = file.token || { hasCustomToken: false };
 
   const member: PartyMember = {
     id,
-    name: identity.name || 'Импортированный персонаж',
+    name: identity.name || t('party.importedCharacterName'),
     characterClass: fullClassName,
     level: identity.level || 1,
-    species: identity.speciesName || identity.speciesId || 'Человек',
+    species: identity.speciesName || identity.speciesId || t('party.defaultSpecies'),
     ac: combat.ac ?? 10,
     maxHp: vitals.hpMax ?? 10,
     currentHp: vitals.hpCurrent !== undefined ? vitals.hpCurrent : vitals.hpMax ?? 10,
     tempHp: vitals.hpTemp ?? 0,
     initBonus: combat.initiativeBonus ?? 0,
-    speed: combat.speed || '30 фт.',
+    speed: combat.speed || t('party.defaultSpeed'),
     avatarUrl: token.hasCustomToken && token.base64 ? token.base64 : undefined,
     color: token.ringColor || '#10B981',
     hitDiceCurrent: vitals.hitDice?.current ?? identity.level ?? 1,
@@ -477,7 +488,7 @@ export function compressForQr(source: TtrpghFile | PartyMember): string {
  */
 export function decompressFromQr(qrPayload: string): TtrpghFile {
   if (!qrPayload || !qrPayload.startsWith(QR_PREFIX)) {
-    throw new Error('Некорректный QR код: отсутствует префикс формата TTRPGH:1:');
+    throw new Error(t('party.qrMissingPrefix'));
   }
 
   const b64 = qrPayload.slice(QR_PREFIX.length);
@@ -496,11 +507,11 @@ export function decompressFromQr(qrPayload: string): TtrpghFile {
       appVersion: TTRPGH_APP_VERSION,
     },
     identity: {
-      name: compact.n || 'Безымянный герой',
-      class: compact.c || 'Воин',
+      name: compact.n || t('party.namelessHero'),
+      class: compact.c || t('party.defaultClass'),
       subclass: compact.sub,
       level: compact.l || 1,
-      speciesName: compact.spc || 'Человек',
+      speciesName: compact.spc || t('party.defaultSpecies'),
     },
     token: {
       hasCustomToken: false,
@@ -531,7 +542,7 @@ export function decompressFromQr(qrPayload: string): TtrpghFile {
     },
     combat: {
       ac: compact.ac ?? 10,
-      speed: compact.spd || '30 фт.',
+      speed: compact.spd || t('party.defaultSpeed'),
       initiativeBonus: compact.ini ?? 0,
     },
     skills: {},

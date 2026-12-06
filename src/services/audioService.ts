@@ -12,6 +12,7 @@ export interface AmbientTrackInfo {
   nameEn: string;
   icon: string;
   desc: string;
+  descEn: string;
 }
 
 export const AMBIENT_TRACKS: AmbientTrackInfo[] = [
@@ -21,6 +22,7 @@ export const AMBIENT_TRACKS: AmbientTrackInfo[] = [
     nameEn: 'Tavern Ambience',
     icon: 'tavern',
     desc: 'Теплый гул голосов, звон кружек и треск очага',
+    descEn: 'Warm chatter, clinking mugs, and hearth crackle',
   },
   {
     id: 'dungeon',
@@ -28,6 +30,7 @@ export const AMBIENT_TRACKS: AmbientTrackInfo[] = [
     nameEn: 'Dungeon Ambience',
     icon: 'dungeon',
     desc: 'Низкий мрачный гул, эхо и падающие капли',
+    descEn: 'Deep eerie drone, distant echoes, and dripping water',
   },
   {
     id: 'rain',
@@ -35,6 +38,7 @@ export const AMBIENT_TRACKS: AmbientTrackInfo[] = [
     nameEn: 'Rain & Thunder',
     icon: 'rain',
     desc: 'Шум проливного дождя и периодические раскаты грома',
+    descEn: 'Heavy downpour hiss and occasional rolling thunder',
   },
   {
     id: 'campfire',
@@ -42,6 +46,7 @@ export const AMBIENT_TRACKS: AmbientTrackInfo[] = [
     nameEn: 'Campfire Night',
     icon: 'campfire',
     desc: 'Потрескивание углей, ночной шелест и сверчки',
+    descEn: 'Crackling embers, night breeze, and crickets',
   },
   {
     id: 'drums',
@@ -49,6 +54,7 @@ export const AMBIENT_TRACKS: AmbientTrackInfo[] = [
     nameEn: 'Combat War-Drums',
     icon: 'drums',
     desc: 'Ритмичный пульс военных барабанов и напряжение',
+    descEn: 'Rhythmic war-drum pulse and rising tension',
   },
 ];
 

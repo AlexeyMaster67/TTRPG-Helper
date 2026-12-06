@@ -2,7 +2,6 @@ import { useState, useEffect, useMemo, useRef } from 'react';
 import {
   Search,
   Plus,
-  X,
   Sparkles,
   BookOpen,
   FileText,
@@ -31,8 +30,8 @@ import { useTranslation } from '../../i18n';
 import { homebrewService } from '../../services/homebrewService';
 import { HomebrewMonsterModal } from './HomebrewMonsterModal';
 import { CreatureSize, CREATURE_SIZE_SCALE } from '../../types/dnd5e';
+import { Badge, Button, Chip, EmptyState, Input, Modal } from '../ui';
 
-// Fallback sample monsters when offline or DB not yet connected
 const FALLBACK_MONSTERS: Partial<ParsedMonster>[] = [
   {
     id: 'vampire',
@@ -128,8 +127,7 @@ const FALLBACK_MONSTERS: Partial<ParsedMonster>[] = [
 ];
 
 export function BestiaryLibrary() {
-  const { language } = useTranslation();
-  const isEn = language === 'en';
+  const { t, language } = useTranslation();
   const [query, setQuery] = useState('');
   const [monsters, setMonsters] = useState<ParsedMonster[]>([]);
   const [customMonsters, setCustomMonsters] = useState<ParsedMonster[]>(() =>
@@ -141,7 +139,6 @@ export function BestiaryLibrary() {
   const [isDbReady, setIsDbReady] = useState(false);
   const addCombatant = useCombatStore((s) => s.addCombatant);
 
-  // User folders & creature assignments
   const [selectedFolder, setSelectedFolder] = useState<string>('all');
   const [customFolders, setCustomFolders] = useState<{ id: string; label: string }[]>(() => {
     try {
@@ -166,6 +163,7 @@ export function BestiaryLibrary() {
   const foldersRef = useRef<HTMLDivElement>(null);
   const categoriesRef = useRef<HTMLDivElement>(null);
   const [isCategoriesExpanded, setIsCategoriesExpanded] = useState(false);
+  const lssFileRef = useRef<HTMLInputElement>(null);
 
   const handleCreateFolder = () => {
     const clean = newFolderName.trim();
@@ -194,24 +192,28 @@ export function BestiaryLibrary() {
   const handleCloneMonster = (monster: ParsedMonster, e: React.MouseEvent) => {
     e.stopPropagation();
     const rawName = cleanRussianText(localizeMonsterName(monster.name_ru || monster.name_en));
+    const suffix = t('bestiary.copySuffix');
     setEditingMonsterData({
       ...monster,
       id: `custom-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
-      name_ru: `${rawName} (Копия)`,
-      name_en: monster.name_en ? `${monster.name_en} (Copy)` : `${rawName} (Копия)`,
+      name_ru: `${rawName} ${suffix}`,
+      name_en: monster.name_en ? `${monster.name_en} ${suffix}` : `${rawName} ${suffix}`,
       is_custom: true,
     });
     setIsHomebrewModalOpen(true);
   };
 
-  const FOLDERS: { id: string; label: string }[] = useMemo(() => [
-    { id: 'all', label: isEn ? 'All Folders' : 'Все папки' },
-    { id: 'dungeon', label: isEn ? 'Dungeon' : 'Подземелье' },
-    { id: 'forest', label: isEn ? 'Forest' : 'Лес' },
-    { id: 'bosses', label: isEn ? 'Bosses' : 'Боссы' },
-    { id: 'custom', label: isEn ? 'Custom' : 'Свои' },
-    ...customFolders,
-  ], [customFolders, isEn]);
+  const FOLDERS: { id: string; label: string }[] = useMemo(
+    () => [
+      { id: 'all', label: t('bestiary.allFoldersExact') },
+      { id: 'dungeon', label: t('bestiary.folderDungeon') },
+      { id: 'forest', label: t('bestiary.folderForest') },
+      { id: 'bosses', label: t('bestiary.folderBosses') },
+      { id: 'custom', label: t('bestiary.folderCustom') },
+      ...customFolders,
+    ],
+    [customFolders, t]
+  );
 
   useEffect(() => {
     let isMounted = true;
@@ -264,7 +266,6 @@ export function BestiaryLibrary() {
     };
   }, []);
 
-  // Live filter when search query changes
   useEffect(() => {
     let isMounted = true;
     const timer = setTimeout(async () => {
@@ -288,31 +289,37 @@ export function BestiaryLibrary() {
   const [selectedType, setSelectedType] = useState<string>('all');
   const [selectedCrRange, setSelectedCrRange] = useState<string>('all');
 
-  const CATEGORIES: { id: string; label: string; keywords: string[] }[] = useMemo(() => [
-    { id: 'all', label: isEn ? 'All Types' : 'Все типы', keywords: [] },
-    { id: 'humanoid', label: isEn ? 'Humanoids' : 'Гуманоиды', keywords: ['гуманоид', 'humanoid'] },
-    { id: 'undead', label: isEn ? 'Undead' : 'Нежить', keywords: ['нежить', 'undead'] },
-    { id: 'beast', label: isEn ? 'Beasts' : 'Звери', keywords: ['зверь', 'beast'] },
-    { id: 'monstrosity', label: isEn ? 'Monstrosities' : 'Монстры', keywords: ['чудовище', 'монстр', 'monstrosity', 'monster'] },
-    { id: 'fiend', label: isEn ? 'Fiends' : 'Исчадия', keywords: ['исчадие', 'fiend'] },
-    { id: 'dragon', label: isEn ? 'Dragons' : 'Драконы', keywords: ['дракон', 'dragon'] },
-    { id: 'elemental', label: isEn ? 'Elementals' : 'Элементали', keywords: ['элементаль', 'elemental'] },
-    { id: 'construct', label: isEn ? 'Constructs' : 'Конструкты', keywords: ['конструкт', 'construct'] },
-    { id: 'aberration', label: isEn ? 'Aberrations' : 'Аберрации', keywords: ['аберрация', 'aberration'] },
-    { id: 'fey', label: isEn ? 'Fey' : 'Феи', keywords: ['фея', 'fey'] },
-    { id: 'giant', label: isEn ? 'Giants' : 'Великаны', keywords: ['великан', 'giant'] },
-    { id: 'celestial', label: isEn ? 'Celestials' : 'Небожители', keywords: ['небожитель', 'celestial'] },
-    { id: 'ooze', label: isEn ? 'Oozes' : 'Слизи', keywords: ['слизь', 'ooze'] },
-    { id: 'plant', label: isEn ? 'Plants' : 'Растения', keywords: ['растение', 'plant'] },
-  ], [isEn]);
+  const CATEGORIES: { id: string; label: string; keywords: string[] }[] = useMemo(
+    () => [
+      { id: 'all', label: t('bestiary.typeAll'), keywords: [] },
+      { id: 'humanoid', label: t('bestiary.typeHumanoid'), keywords: ['гуманоид', 'humanoid'] },
+      { id: 'undead', label: t('bestiary.typeUndead'), keywords: ['нежить', 'undead'] },
+      { id: 'beast', label: t('bestiary.typeBeast'), keywords: ['зверь', 'beast'] },
+      { id: 'monstrosity', label: t('bestiary.typeMonstrosity'), keywords: ['чудовище', 'монстр', 'monstrosity', 'monster'] },
+      { id: 'fiend', label: t('bestiary.typeFiend'), keywords: ['исчадие', 'fiend'] },
+      { id: 'dragon', label: t('bestiary.typeDragon'), keywords: ['дракон', 'dragon'] },
+      { id: 'elemental', label: t('bestiary.typeElemental'), keywords: ['элементаль', 'elemental'] },
+      { id: 'construct', label: t('bestiary.typeConstruct'), keywords: ['конструкт', 'construct'] },
+      { id: 'aberration', label: t('bestiary.typeAberration'), keywords: ['аберрация', 'aberration'] },
+      { id: 'fey', label: t('bestiary.typeFey'), keywords: ['фея', 'fey'] },
+      { id: 'giant', label: t('bestiary.typeGiant'), keywords: ['великан', 'giant'] },
+      { id: 'celestial', label: t('bestiary.typeCelestial'), keywords: ['небожитель', 'celestial'] },
+      { id: 'ooze', label: t('bestiary.typeOoze'), keywords: ['слизь', 'ooze'] },
+      { id: 'plant', label: t('bestiary.typePlant'), keywords: ['растение', 'plant'] },
+    ],
+    [t]
+  );
 
-  const CR_RANGES = useMemo(() => [
-    { id: 'all', label: isEn ? 'ALL CR' : 'ВСЕ ПО' },
-    { id: '0-1', label: isEn ? 'CR 0-1' : 'ПО 0–1' },
-    { id: '2-4', label: isEn ? 'CR 2-4' : 'ПО 2–4' },
-    { id: '5-10', label: isEn ? 'CR 5-10' : 'ПО 5–10' },
-    { id: '11+', label: isEn ? 'CR 11+' : 'ПО 11+' },
-  ], [isEn]);
+  const CR_RANGES = useMemo(
+    () => [
+      { id: 'all', label: t('bestiary.crAll') },
+      { id: '0-1', label: t('bestiary.cr01') },
+      { id: '2-4', label: t('bestiary.cr24') },
+      { id: '5-10', label: t('bestiary.cr510') },
+      { id: '11+', label: t('bestiary.cr11') },
+    ],
+    [t]
+  );
 
   const parseCr = (crStr?: string | number): number => {
     if (crStr === undefined || crStr === null) return 0;
@@ -328,14 +335,12 @@ export function BestiaryLibrary() {
     return isNaN(n) ? 0 : n;
   };
 
-  // Merge custom monsters with DB monsters, prioritizing custom creatures
   const combinedMonsters = useMemo(() => {
     const customIds = new Set(customMonsters.map((c) => c.id));
     const filteredDb = monsters.filter((m) => !customIds.has(m.id));
     return [...customMonsters, ...filteredDb];
   }, [customMonsters, monsters]);
 
-  // Filter with query, folder, category, and CR range
   const filteredList = useMemo(() => {
     let list = combinedMonsters;
     const lower = query.trim().toLowerCase();
@@ -350,14 +355,11 @@ export function BestiaryLibrary() {
       );
     }
 
-    // Filter by campaign folder
     if (selectedFolder !== 'all') {
       list = list.filter((m) => {
-        // Explicit assignment in user map
         const assigned = creatureFolderMap[m.id];
         if (assigned && assigned.includes(selectedFolder)) return true;
 
-        // Fallback heuristics for default folders
         if (selectedFolder === 'custom') {
           return !!m.is_custom;
         }
@@ -369,16 +371,27 @@ export function BestiaryLibrary() {
           const name = (m.name_ru || m.name_en || '').toLowerCase();
           return (
             type.includes('аберрация') ||
+            type.includes('aberration') ||
             type.includes('слизь') ||
+            type.includes('ooze') ||
             type.includes('конструкт') ||
+            type.includes('construct') ||
             type.includes('нежить') ||
+            type.includes('undead') ||
             type.includes('чудовище') ||
+            type.includes('monstrosity') ||
             name.includes('гоблин') ||
+            name.includes('goblin') ||
             name.includes('скелет') ||
+            name.includes('skeleton') ||
             name.includes('паук') ||
+            name.includes('spider') ||
             name.includes('зомби') ||
+            name.includes('zombie') ||
             name.includes('кобольд') ||
-            name.includes('мимик')
+            name.includes('kobold') ||
+            name.includes('мимик') ||
+            name.includes('mimic')
           );
         }
         if (selectedFolder === 'forest') {
@@ -386,12 +399,19 @@ export function BestiaryLibrary() {
           const name = (m.name_ru || m.name_en || '').toLowerCase();
           return (
             type.includes('зверь') ||
+            type.includes('beast') ||
             type.includes('фея') ||
+            type.includes('fey') ||
             type.includes('растение') ||
+            type.includes('plant') ||
             name.includes('волк') ||
+            name.includes('wolf') ||
             name.includes('медведь') ||
+            name.includes('bear') ||
             name.includes('друид') ||
-            name.includes('эльф')
+            name.includes('druid') ||
+            name.includes('эльф') ||
+            name.includes('elf')
           );
         }
         return false;
@@ -420,10 +440,9 @@ export function BestiaryLibrary() {
     }
 
     return list;
-  }, [combinedMonsters, query, selectedFolder, selectedType, selectedCrRange, creatureFolderMap]);
+  }, [combinedMonsters, query, selectedFolder, selectedType, selectedCrRange, creatureFolderMap, CATEGORIES]);
 
   const handleAddMonster = (monster: ParsedMonster) => {
-    // Automated initiative roll: d20 + init_bonus
     const d20 = Math.floor(Math.random() * 20) + 1;
     const initBonus = monster.init_bonus || 0;
     const rolledInitiative = d20 + initBonus;
@@ -431,8 +450,11 @@ export function BestiaryLibrary() {
 
     const monsterNameEn = monster.name_en || localizeMonsterName(monster.name_ru, 'en') || monster.name_ru || '';
     const monsterNameRu = cleanRussianText(monster.name_ru || localizeMonsterName(monster.name_en, 'ru') || monster.name_en || '');
-    const activeName = isEn ? monsterNameEn : monsterNameRu;
-    const activeType = localizeCreatureType(isEn ? (monster.creature_type || monster.creature_type_ru) : (monster.creature_type_ru || monster.creature_type), language);
+    const activeName = language === 'en' ? monsterNameEn : monsterNameRu;
+    const activeType = localizeCreatureType(
+      language === 'en' ? (monster.creature_type || monster.creature_type_ru) : (monster.creature_type_ru || monster.creature_type),
+      language
+    );
     const speed = formatSpeed(monster.speed, language);
 
     addCombatant({
@@ -448,14 +470,12 @@ export function BestiaryLibrary() {
       maxHp: monster.hp_average || 10,
       ac: monster.ac || 10,
       initiative: rolledInitiative,
-      initBonus: initBonus,
-      speed: speed,
+      initBonus,
+      speed,
       color: '#C5A059',
       statblock: monster,
     });
   };
-
-  const lssFileRef = useRef<HTMLInputElement>(null);
 
   const handleImportLss = async (e: React.ChangeEvent<HTMLInputElement>) => {
     if (!e.target.files || e.target.files.length === 0) return;
@@ -474,36 +494,41 @@ export function BestiaryLibrary() {
   };
 
   return (
-    <div className="h-full flex flex-col select-none overflow-hidden">
-      {/* Верхний заголовок панели Бестиария */}
-      <div className="p-3 border-b border-[rgba(255,255,255,0.08)] bg-[rgba(14,18,25,0.5)] flex flex-col gap-2.5">
+    <div className="flex h-full flex-col overflow-hidden select-none">
+      {/* Header & Filters */}
+      <div className="flex flex-col gap-2 border-b border-hairline bg-surface/60 p-3">
         <div className="flex items-center justify-between gap-1.5">
-          <div className="flex items-center gap-1.5 min-w-0">
-            <BookOpen className="h-4 w-4 text-[#f5b920] shrink-0" />
-            <span className="text-xs font-bold uppercase tracking-wider text-white whitespace-nowrap">
-              {isEn ? 'BESTIARY' : 'БЕСТИАРИЙ'}
+          <div className="flex min-w-0 items-center gap-1.5">
+            <BookOpen className="h-4 w-4 shrink-0 text-accent" />
+            <span className="whitespace-nowrap text-xs font-bold uppercase tracking-wider text-primary">
+              {t('bestiary.headerTitle')}
             </span>
-            <span className="text-[10px] font-mono font-bold text-amber-300/90 bg-amber-950/50 px-1.5 py-0.5 rounded-full border border-amber-500/30 shrink-0">
+            <Badge variant="neutral" size="sm" className="font-mono tabular-nums">
               {filteredList.length}
-            </span>
+            </Badge>
           </div>
-          <div className="flex items-center gap-1 shrink-0">
-            <button
+
+          <div className="flex shrink-0 items-center gap-1">
+            <Button
+              variant="outline"
+              size="xs"
+              icon={<Sparkles className="h-3 w-3 text-accent" />}
               onClick={() => setIsHomebrewModalOpen(true)}
-              title={isEn ? 'Create custom creature' : 'Создать своё существо'}
-              className="min-h-[28px] px-2 py-0.5 rounded-full bg-gradient-to-r from-[#7a2016] to-[#991b1b] hover:from-[#94271c] hover:to-[#b91c1c] border border-red-500/50 text-white font-sans text-xs font-semibold flex items-center gap-1 transition-all shadow-sm active:scale-95 cursor-pointer whitespace-nowrap"
+              title={t('bestiary.createCustomTooltip')}
+              className="whitespace-nowrap"
             >
-              <Sparkles className="h-3.5 w-3.5 text-[#f5b920]" />
-              <span>{isEn ? '+ Custom' : '+ Свой'}</span>
-            </button>
-            <button
+              {t('bestiary.customShort')}
+            </Button>
+            <Button
+              variant="outline"
+              size="xs"
+              icon={<FileText className="h-3 w-3 text-semantic-heal" />}
               onClick={() => lssFileRef.current?.click()}
-              title={isEn ? 'Import character from Long Story Short (.json) directly into combat' : 'Импортировать персонажа из Long Story Short (.json) прямо в бой'}
-              className="min-h-[28px] px-2 py-0.5 rounded-full bg-emerald-950/70 hover:bg-emerald-900/80 border border-emerald-600/60 hover:border-emerald-500 text-emerald-200 font-sans text-xs font-semibold flex items-center gap-1 transition-all cursor-pointer whitespace-nowrap"
+              title={t('bestiary.lssImportTooltip')}
+              className="whitespace-nowrap"
             >
-              <FileText className="h-3.5 w-3.5 text-emerald-400" />
-              <span>+ LSS</span>
-            </button>
+              {t('bestiary.lssShort')}
+            </Button>
             <input
               ref={lssFileRef}
               type="file"
@@ -515,427 +540,434 @@ export function BestiaryLibrary() {
           </div>
         </div>
 
-        {/* Поисковая строка с изоляцией фокуса */}
-        <div className="relative">
-          <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-gray-400 pointer-events-none" />
-          <input
-            type="text"
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            placeholder={isEn ? "Search bestiary (Name, type, CR)..." : "Поиск по бестиарию (имя, тип, ПО)..."}
-            className="w-full min-h-[34px] pl-9 pr-8 bg-[rgba(20,25,35,0.7)] hover:bg-[rgba(24,30,42,0.85)] border border-[rgba(255,255,255,0.08)] focus:border-[#f5b920]/70 rounded-glass text-xs text-gray-100 placeholder:text-gray-500 focus:outline-none focus:ring-1 focus:ring-[#f5b920]/40 focus:shadow-[0_0_12px_rgba(245,185,32,0.2)] transition-all font-sans"
-          />
-          {query && (
-            <button
-              onClick={() => setQuery('')}
-              className="absolute right-2.5 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-200 p-1 cursor-pointer"
-              title={isEn ? "Clear search" : "Очистить поиск"}
-            >
-              <X className="h-3.5 w-3.5" />
-            </button>
-          )}
-        </div>
+        <Input
+          type="text"
+          icon={<Search className="h-3.5 w-3.5" />}
+          value={query}
+          onChange={(e) => setQuery(e.target.value)}
+          onClear={query ? () => setQuery('') : undefined}
+          placeholder={t('bestiary.searchPlaceholderExact')}
+        />
 
-        {/* Папки кампании (Кастомные папки Бестиария) */}
-        <div className="relative group/folders w-full min-w-0 flex items-center">
-          <button
-            type="button"
+        {/* Folders row */}
+        <div className="flex w-full min-w-0 items-center gap-0.5">
+          <Button
+            variant="icon"
+            size="xs"
             onClick={() => foldersRef.current?.scrollBy({ left: -140, behavior: 'smooth' })}
-            className="w-5 h-6 rounded flex items-center justify-center text-gray-400 hover:text-amber-300 hover:bg-white/5 shrink-0 transition-colors cursor-pointer mr-0.5"
-            title={isEn ? "Scroll folders left" : "Прокрутить папки назад"}
+            title={t('bestiary.scrollLeftTooltip')}
+            className="h-6 w-5 shrink-0"
           >
             <ChevronLeft className="h-3.5 w-3.5" />
-          </button>
+          </Button>
 
           <div
             ref={foldersRef}
             onWheel={(e) => {
-              if (e.deltaY !== 0) {
-                e.currentTarget.scrollLeft += e.deltaY;
-              }
+              if (e.deltaY !== 0) e.currentTarget.scrollLeft += e.deltaY;
             }}
-            className="flex-1 flex items-center gap-1.5 overflow-x-auto scrollbar-thin scrollbar-thumb-white/10 hover:scrollbar-thumb-amber-500/30 scrollbar-track-transparent scroll-smooth py-1 px-0.5"
+            className="flex flex-1 items-center gap-1.5 overflow-x-auto px-0.5 py-0.5 scroll-smooth scrollbar-thin"
           >
-            <div className="flex items-center gap-1 text-[11px] font-bold text-amber-400 uppercase tracking-wider shrink-0 mr-0.5">
-              <Folder className="h-3.5 w-3.5 text-[#f5b920]" />
-              <span>{isEn ? "FOLDERS:" : "ПАПКИ:"}</span>
+            <div className="mr-0.5 flex shrink-0 items-center gap-1 text-[11px] font-bold uppercase tracking-wider text-accent">
+              <Folder className="h-3.5 w-3.5 text-accent" />
+              <span>{t('bestiary.foldersBanner')}</span>
             </div>
             {FOLDERS.map((folder) => {
               const isSelected = selectedFolder === folder.id;
               return (
-                <button
+                <Chip
                   key={folder.id}
+                  role="button"
+                  tabIndex={0}
+                  active={isSelected}
                   onClick={() => setSelectedFolder(folder.id)}
-                  className={`min-h-[26px] px-2.5 py-0.5 rounded-full text-xs font-medium whitespace-nowrap transition-all border cursor-pointer shrink-0 flex items-center gap-1.5 ${
-                    isSelected
-                      ? 'bg-amber-500/25 text-amber-200 border-amber-400/80 shadow-[0_0_12px_rgba(245,185,32,0.3)] font-semibold'
-                      : 'bg-[rgba(255,255,255,0.03)] border-[rgba(255,255,255,0.08)] text-gray-400 hover:text-gray-200 hover:bg-[rgba(255,255,255,0.06)]'
-                  }`}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' || e.key === ' ') {
+                      e.preventDefault();
+                      setSelectedFolder(folder.id);
+                    }
+                  }}
+                  className="shrink-0 cursor-pointer whitespace-nowrap"
                 >
-                  <span>{folder.label}</span>
-                </button>
+                  {folder.label}
+                </Chip>
               );
             })}
-            <button
+            <Chip
+              role="button"
+              tabIndex={0}
+              variant="accent"
+              icon={<FolderPlus className="h-3 w-3" />}
               onClick={() => setIsNewFolderOpen(true)}
-              title={isEn ? "Create new bestiary folder" : "Создать новую папку для монстров"}
-              className="min-h-[26px] px-2 py-0.5 rounded-full text-xs font-semibold whitespace-nowrap transition-all border border-dashed border-amber-500/40 text-amber-300 hover:bg-amber-950/40 hover:border-amber-400 cursor-pointer shrink-0 flex items-center gap-1"
-            >
-              <FolderPlus className="h-3 w-3" />
-              <span>{isEn ? "+ Folder" : "+ Папка"}</span>
-            </button>
-          </div>
-
-          <button
-            type="button"
-            onClick={() => foldersRef.current?.scrollBy({ left: 140, behavior: 'smooth' })}
-            className="w-5 h-6 rounded flex items-center justify-center text-gray-400 hover:text-amber-300 hover:bg-white/5 shrink-0 transition-colors cursor-pointer ml-0.5"
-            title={isEn ? "Scroll folders right" : "Прокрутить папки вперёд"}
-          >
-            <ChevronRight className="h-3.5 w-3.5" />
-          </button>
-        </div>
-
-        {/* Чипы категорий (Pill-табы) с поддержкой разворачивания в сетку */}
-        <div className="relative group/pills w-full min-w-0">
-          <div className="flex items-center">
-            {!isCategoriesExpanded && (
-              <button
-                type="button"
-                onClick={() => categoriesRef.current?.scrollBy({ left: -140, behavior: 'smooth' })}
-                className="w-5 h-6 rounded flex items-center justify-center text-gray-400 hover:text-[#fce79f] hover:bg-white/5 shrink-0 transition-colors cursor-pointer mr-0.5"
-                title={isEn ? "Scroll left" : "Прокрутить назад"}
-              >
-                <ChevronLeft className="h-3.5 w-3.5" />
-              </button>
-            )}
-
-            <div
-              ref={categoriesRef}
-              onWheel={(e) => {
-                if (!isCategoriesExpanded && e.deltaY !== 0) {
-                  e.currentTarget.scrollLeft += e.deltaY;
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' || e.key === ' ') {
+                  e.preventDefault();
+                  setIsNewFolderOpen(true);
                 }
               }}
-              className={`flex-1 ${
-                isCategoriesExpanded
-                  ? 'flex flex-wrap gap-1.5 py-1 px-0.5 max-h-[140px] overflow-y-auto scrollbar-thin'
-                  : 'flex items-center gap-1.5 overflow-x-auto scrollbar-thin scrollbar-thumb-white/10 hover:scrollbar-thumb-amber-500/30 scrollbar-track-transparent scroll-smooth py-1 px-0.5'
-              }`}
+              title={t('bestiary.createFolderTooltip')}
+              className="shrink-0 cursor-pointer whitespace-nowrap border-dashed"
             >
-              {CATEGORIES.map((cat) => (
-                <button
-                  key={cat.id}
-                  onClick={() => setSelectedType(cat.id)}
-                  className={`min-h-[26px] px-2.5 py-0.5 rounded-full text-xs font-medium whitespace-nowrap transition-all border cursor-pointer shrink-0 ${
-                    selectedType === cat.id
-                      ? 'bg-[#f5b920]/20 text-[#fce79f] border-[#f5b920]/60 shadow-[0_0_10px_rgba(245,185,32,0.25)] font-semibold'
-                      : 'bg-[rgba(255,255,255,0.03)] border-[rgba(255,255,255,0.08)] text-gray-400 hover:text-gray-200 hover:bg-[rgba(255,255,255,0.06)]'
-                  }`}
-                >
-                  {cat.label}
-                </button>
-              ))}
-            </div>
-
-            {!isCategoriesExpanded && (
-              <button
-                type="button"
-                onClick={() => categoriesRef.current?.scrollBy({ left: 140, behavior: 'smooth' })}
-                className="w-5 h-6 rounded flex items-center justify-center text-gray-400 hover:text-[#fce79f] hover:bg-white/5 shrink-0 transition-colors cursor-pointer ml-0.5"
-                title={isEn ? "Scroll right" : "Прокрутить вперёд"}
-              >
-                <ChevronRight className="h-3.5 w-3.5" />
-              </button>
-            )}
-
-            <button
-              type="button"
-              onClick={() => setIsCategoriesExpanded((prev) => !prev)}
-              className={`w-6 h-6 rounded flex items-center justify-center transition-colors cursor-pointer ml-1 shrink-0 ${
-                isCategoriesExpanded
-                  ? 'bg-amber-500/25 text-amber-300 border border-amber-500/50 shadow-[0_0_8px_rgba(245,185,32,0.3)]'
-                  : 'text-gray-400 hover:text-amber-300 hover:bg-white/5'
-              }`}
-              title={isCategoriesExpanded ? (isEn ? 'Collapse categories to one row' : 'Свернуть категории в одну строку') : (isEn ? 'Expand all categories' : 'Развернуть все категории')}
-            >
-              <LayoutGrid className="h-3 w-3" />
-            </button>
+              {t('bestiary.addFolder')}
+            </Chip>
           </div>
+
+          <Button
+            variant="icon"
+            size="xs"
+            onClick={() => foldersRef.current?.scrollBy({ left: 140, behavior: 'smooth' })}
+            title={t('bestiary.scrollRightTooltip')}
+            className="h-6 w-5 shrink-0"
+          >
+            <ChevronRight className="h-3.5 w-3.5" />
+          </Button>
         </div>
 
-        {/* Фильтры класса опасности (ПО) */}
-        <div className="relative group/cr w-full min-w-0">
+        {/* Category pills */}
+        <div className="flex w-full min-w-0 items-center gap-0.5">
+          {!isCategoriesExpanded && (
+            <Button
+              variant="icon"
+              size="xs"
+              onClick={() => categoriesRef.current?.scrollBy({ left: -140, behavior: 'smooth' })}
+              title={t('bestiary.scrollLeftTooltip')}
+              className="h-6 w-5 shrink-0"
+            >
+              <ChevronLeft className="h-3.5 w-3.5" />
+            </Button>
+          )}
+
           <div
+            ref={categoriesRef}
             onWheel={(e) => {
-              if (e.deltaY !== 0) {
+              if (!isCategoriesExpanded && e.deltaY !== 0) {
                 e.currentTarget.scrollLeft += e.deltaY;
               }
             }}
-            className="flex items-center gap-1 overflow-x-auto scrollbar-thin scrollbar-thumb-white/10 hover:scrollbar-thumb-amber-500/30 scroll-smooth py-0.5 px-0.5"
+            className={`flex-1 px-0.5 py-0.5 ${
+              isCategoriesExpanded
+                ? 'flex max-h-[140px] flex-wrap gap-1.5 overflow-y-auto scrollbar-thin'
+                : 'flex items-center gap-1.5 overflow-x-auto scroll-smooth scrollbar-thin'
+            }`}
           >
-            {CR_RANGES.map((cr) => (
-              <button
-                key={cr.id}
-                onClick={() => setSelectedCrRange(cr.id)}
-                className={`min-h-[24px] px-2 py-0.5 rounded-full font-mono text-xs font-bold whitespace-nowrap transition-all border cursor-pointer shrink-0 ${
-                  selectedCrRange === cr.id
-                    ? 'bg-amber-950/70 text-amber-300 border-amber-500/60 shadow-[0_0_8px_rgba(245,158,11,0.25)]'
-                    : 'bg-[rgba(255,255,255,0.03)] border-[rgba(255,255,255,0.06)] text-gray-400 hover:text-gray-200'
-                }`}
+            {CATEGORIES.map((cat) => (
+              <Chip
+                key={cat.id}
+                role="button"
+                tabIndex={0}
+                active={selectedType === cat.id}
+                onClick={() => setSelectedType(cat.id)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' || e.key === ' ') {
+                    e.preventDefault();
+                    setSelectedType(cat.id);
+                  }
+                }}
+                className="shrink-0 cursor-pointer whitespace-nowrap"
               >
-                {cr.label}
-              </button>
+                {cat.label}
+              </Chip>
             ))}
           </div>
+
+          {!isCategoriesExpanded && (
+            <Button
+              variant="icon"
+              size="xs"
+              onClick={() => categoriesRef.current?.scrollBy({ left: 140, behavior: 'smooth' })}
+              title={t('bestiary.scrollRightTooltip')}
+              className="h-6 w-5 shrink-0"
+            >
+              <ChevronRight className="h-3.5 w-3.5" />
+            </Button>
+          )}
+
+          <Button
+            variant="icon"
+            size="xs"
+            active={isCategoriesExpanded}
+            onClick={() => setIsCategoriesExpanded((prev) => !prev)}
+            title={
+              isCategoriesExpanded
+                ? t('bestiary.collapseCategoriesTooltip')
+                : t('bestiary.expandCategoriesTooltip')
+            }
+            className="ml-0.5 h-6 w-6 shrink-0"
+          >
+            <LayoutGrid className="h-3 w-3" />
+          </Button>
+        </div>
+
+        {/* CR range chips */}
+        <div className="flex flex-wrap items-center gap-1 px-0.5 py-0.5">
+          {CR_RANGES.map((cr) => (
+            <Chip
+              key={cr.id}
+              role="button"
+              tabIndex={0}
+              size="sm"
+              active={selectedCrRange === cr.id}
+              onClick={() => setSelectedCrRange(cr.id)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' || e.key === ' ') {
+                  e.preventDefault();
+                  setSelectedCrRange(cr.id);
+                }
+              }}
+              className="shrink-0 cursor-pointer whitespace-nowrap font-mono font-bold"
+            >
+              {cr.label}
+            </Chip>
+          ))}
         </div>
       </div>
 
-      {/* Список существ в виде аккуратных glass-карточек */}
-      <div className="flex-1 overflow-y-auto overflow-x-hidden p-2 space-y-1.5">
+      {/* Monster list (2-line crisp rows with divide-y divide-hairline) */}
+      <div className="flex-1 overflow-y-auto overflow-x-hidden">
         {loading && monsters.length === 0 ? (
-          <div className="p-6 text-center text-xs text-gray-400">
-            {isEn ? 'Loading creatures catalog...' : 'Загрузка каталога существ...'}
-          </div>
+          <div className="p-6 text-center text-xs text-muted">{t('bestiary.loadingCatalog')}</div>
         ) : filteredList.length === 0 ? (
-          <div className="p-6 text-center text-xs text-gray-400">
-            {isEn ? 'No creatures found' : 'Существ не найдено'}
-          </div>
+          <EmptyState
+            compact
+            icon={<BookOpen className="h-6 w-6 text-muted" />}
+            title={t('bestiary.noCreaturesFound')}
+            description={t('bestiary.noMonstersFound')}
+          />
         ) : (
-          filteredList.map((monster) => {
-            const monsterNameEn = monster.name_en || localizeMonsterName(monster.name_ru, 'en') || monster.name_ru || '';
-            const monsterNameRu = cleanRussianText(monster.name_ru || localizeMonsterName(monster.name_en, 'ru') || monster.name_en || '');
-            const activeDisplayName = isEn ? monsterNameEn : monsterNameRu;
-            const creatureType = localizeCreatureType(isEn ? (monster.creature_type || monster.creature_type_ru) : (monster.creature_type_ru || monster.creature_type), language);
-            const senses = localizeSenses(monster.senses, language);
-            const speed = formatSpeed(monster.speed, language);
-            const crLabel = isEn ? `CR ${monster.cr}` : `ПО ${monster.cr}`;
-            const acLabel = isEn ? `${monster.ac} AC` : `${monster.ac} КД`;
-            const hpLabel = isEn ? `${monster.hp_average} HP` : `${monster.hp_average} ОЗ`;
-            const assignedFolders = creatureFolderMap[monster.id] || [];
+          <div className="divide-y divide-hairline">
+            {filteredList.map((monster) => {
+              const monsterNameEn =
+                monster.name_en || localizeMonsterName(monster.name_ru, 'en') || monster.name_ru || '';
+              const monsterNameRu = cleanRussianText(
+                monster.name_ru || localizeMonsterName(monster.name_en, 'ru') || monster.name_en || ''
+              );
+              const activeDisplayName = language === 'en' ? monsterNameEn : monsterNameRu;
+              const creatureType = localizeCreatureType(
+                language === 'en'
+                  ? monster.creature_type || monster.creature_type_ru
+                  : monster.creature_type_ru || monster.creature_type,
+                language
+              );
+              const senses = localizeSenses(monster.senses, language);
+              const speed = formatSpeed(monster.speed, language);
+              const crLabel = t('bestiary.crBadge', { cr: monster.cr || '0' });
+              const acLabel = t('bestiary.acBadge', { ac: monster.ac ?? 10 });
+              const hpLabel = t('bestiary.hpBadge', { hp: monster.hp_average ?? 10 });
+              const assignedFolders = creatureFolderMap[monster.id] || [];
+              const folderNames = assignedFolders
+                .map((fId) => FOLDERS.find((f) => f.id === fId)?.label || fId)
+                .join(', ');
 
-            return (
-              <div
-                key={monster.id}
-                className="group flex items-center justify-between p-2 rounded-glass bg-[rgba(255,255,255,0.02)] hover:bg-[rgba(255,255,255,0.07)] border border-[rgba(255,255,255,0.06)] hover:border-[#f5b920]/40 transition-all duration-200 shadow-sm"
-              >
-                {/* Информация о существе - гарантированная изоляция от кнопок действий */}
-                <div className="flex flex-col justify-center min-w-0 flex-1 pr-1.5 overflow-hidden">
-                  <div className="flex items-center gap-1.5 min-w-0">
-                    <span
-                      className="text-xs font-bold text-gray-100 truncate group-hover:text-gold-light transition-colors min-w-0 flex-1"
-                      title={activeDisplayName}
-                    >
-                      {activeDisplayName}
-                    </span>
-                    {monster.is_custom && (
-                      <span className="text-[10px] font-bold px-1.5 py-0.5 rounded-full bg-amber-950/80 text-amber-300 border border-[#f5b920]/60 shrink-0 whitespace-nowrap shadow-sm inline-flex items-center gap-1">
-                        <Sparkles className="h-2.5 w-2.5 inline" />
-                        <span>{isEn ? 'Custom' : 'Свой'}</span>
-                      </span>
-                    )}
-                    {assignedFolders.length > 0 && (
+              return (
+                <div
+                  key={monster.id}
+                  className="group flex items-center justify-between gap-2 px-3 py-2 transition-colors hover:bg-hover"
+                >
+                  <div className="flex min-w-0 flex-1 flex-col justify-center overflow-hidden">
+                    <div className="flex min-w-0 items-center gap-1.5">
                       <span
-                        className="text-[10px] font-medium px-1.5 py-0.5 rounded-full bg-amber-500/15 border border-amber-500/30 text-amber-300 shrink-0 whitespace-nowrap inline-flex items-center gap-1"
-                        title={isEn ? `Folders: ${assignedFolders.map((fId) => FOLDERS.find((f) => f.id === fId)?.label || fId).join(', ')}` : `Папки: ${assignedFolders.map((fId) => FOLDERS.find((f) => f.id === fId)?.label || fId).join(', ')}`}
+                        className="min-w-0 flex-1 truncate text-xs font-semibold text-primary transition-colors group-hover:text-accent"
+                        title={activeDisplayName}
                       >
-                        <Folder className="h-2.5 w-2.5 inline" />
-                        <span>{assignedFolders.length}</span>
+                        {activeDisplayName}
                       </span>
-                    )}
-                    {monster.cr && (
-                      <span className="text-[11px] font-mono font-bold px-1.5 py-0.5 rounded-full bg-black/50 border border-[#f5b920]/30 text-amber-300 shrink-0 whitespace-nowrap leading-none">
-                        {crLabel}
+                      {monster.is_custom && (
+                        <Badge
+                          variant="accent"
+                          size="sm"
+                          icon={<Sparkles className="h-2.5 w-2.5" />}
+                          className="shrink-0 whitespace-nowrap"
+                        >
+                          {t('bestiary.customTag')}
+                        </Badge>
+                      )}
+                      {assignedFolders.length > 0 && (
+                        <Badge
+                          variant="neutral"
+                          size="sm"
+                          icon={<Folder className="h-2.5 w-2.5" />}
+                          title={t('bestiary.foldersListTooltip', { folders: folderNames })}
+                          className="shrink-0 whitespace-nowrap"
+                        >
+                          {assignedFolders.length}
+                        </Badge>
+                      )}
+                      {monster.cr && (
+                        <Badge variant="accent" size="sm" className="shrink-0 font-mono font-bold">
+                          {crLabel}
+                        </Badge>
+                      )}
+                    </div>
+
+                    <div className="mt-1 flex min-w-0 items-center gap-1.5 overflow-hidden text-[11px] text-muted">
+                      <span
+                        className="min-w-0 flex-1 truncate text-secondary"
+                        title={t('bestiary.typeTitle', { type: creatureType })}
+                      >
+                        {creatureType}
                       </span>
-                    )}
+                      <span className="text-dim">•</span>
+                      <span
+                        className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap font-mono text-[11px] font-semibold text-primary tabular-nums"
+                        title={t('bestiary.acTitle', { ac: acLabel })}
+                      >
+                        <Shield className="h-2.5 w-2.5 text-accent" />
+                        <span>{acLabel}</span>
+                      </span>
+                      <span className="text-dim">•</span>
+                      <span
+                        className="inline-flex shrink-0 items-center whitespace-nowrap font-mono text-[11px] font-semibold text-semantic-heal tabular-nums"
+                        title={t('bestiary.hpTitle', {
+                          hp: hpLabel,
+                          speed,
+                          senses: monster.senses ? ` • ${senses}` : '',
+                        })}
+                      >
+                        {hpLabel}
+                      </span>
+                    </div>
                   </div>
-                  
-                  {/* Строка 2: Тип существа (плавно сжимается с многоточием), КД и ОЗ (никогда не перекрывают кнопки) */}
-                  <div className="flex items-center gap-1 text-[11px] text-gray-400 font-sans min-w-0 mt-1 overflow-hidden">
-                    <span
-                      className="truncate flex-1 min-w-0 text-gray-300 text-[11px]"
-                      title={isEn ? `Type: ${creatureType}` : `Тип: ${creatureType}`}
-                    >
-                      {creatureType}
-                    </span>
-                    <span className="text-gray-600 shrink-0 text-[10px]">•</span>
-                    <span
-                      className="inline-flex items-center gap-0.5 text-[10.5px] font-mono font-bold text-gray-200 shrink-0 whitespace-nowrap bg-black/50 px-1.5 py-0.5 rounded border border-[rgba(255,255,255,0.08)] leading-none"
-                      title={isEn ? `Armor Class: ${acLabel}` : `Класс доспеха: ${acLabel}`}
-                    >
-                      <Shield className="h-2.5 w-2.5 text-[#f5b920] shrink-0" />
-                      <span>{acLabel}</span>
-                    </span>
-                    <span className="text-gray-600 shrink-0 text-[10px]">•</span>
-                    <span
-                      className="inline-flex items-center gap-0.5 text-[10.5px] font-mono font-bold text-emerald-300 shrink-0 whitespace-nowrap bg-emerald-950/60 px-1.5 py-0.5 rounded border border-emerald-800/60 leading-none"
-                      title={isEn ? `Hit Points: ${hpLabel} • Speed: ${speed}${monster.senses ? ` • Senses: ${senses}` : ''}` : `Хиты: ${hpLabel} • Скорость: ${speed}${monster.senses ? ` • Чувства: ${senses}` : ''}`}
-                    >
-                      <span>{hpLabel}</span>
-                    </span>
-                  </div>
-                </div>
 
-                {/* Кнопки действий: Папка, Клонировать, Удалить (если своё), Добавить в бой */}
-                <div className="flex items-center gap-1 flex-shrink-0 z-10 pl-1">
-                  <button
-                    type="button"
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      setFolderAssignMonster(monster);
-                    }}
-                    title={isEn ? `Assign folder for "${activeDisplayName}"` : `Назначить папку для «${activeDisplayName}»`}
-                    className="flex items-center justify-center w-6 h-6 rounded-full bg-[rgba(255,255,255,0.04)] hover:bg-amber-500/20 border border-[rgba(255,255,255,0.08)] hover:border-amber-400 text-gray-400 hover:text-amber-300 opacity-60 group-hover:opacity-100 transition-all cursor-pointer"
-                  >
-                    <Folder className="h-3 w-3" />
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={(e) => handleCloneMonster(monster, e)}
-                    title={isEn ? `Clone and edit "${activeDisplayName}"` : `Клонировать и изменить «${activeDisplayName}»`}
-                    className="flex items-center justify-center w-6 h-6 rounded-full bg-[rgba(255,255,255,0.04)] hover:bg-[#f5b920]/20 border border-[rgba(255,255,255,0.08)] hover:border-[#f5b920] text-gray-400 hover:text-[#f5b920] opacity-60 group-hover:opacity-100 transition-all cursor-pointer"
-                  >
-                    <Copy className="h-3 w-3" />
-                  </button>
-
-                  {monster.is_custom && (
-                    <button
-                      type="button"
+                  <div className="flex shrink-0 items-center gap-1">
+                    <Button
+                      variant="icon"
+                      size="xs"
                       onClick={(e) => {
                         e.stopPropagation();
-                        homebrewService.deleteCustomMonster(monster.id);
+                        setFolderAssignMonster(monster);
                       }}
-                      title={isEn ? `Delete "${activeDisplayName}"` : `Удалить «${activeDisplayName}»`}
-                      className="flex items-center justify-center w-6 h-6 rounded-full bg-red-950/40 border border-red-800/50 hover:border-red-500 hover:bg-red-900 text-gray-300 hover:text-white transition-all opacity-0 group-hover:opacity-100 cursor-pointer"
+                      title={t('bestiary.assignFolderBtnTitle', { name: activeDisplayName })}
+                      className="opacity-70 group-hover:opacity-100"
                     >
-                      <Trash2 className="h-3 w-3" />
-                    </button>
-                  )}
+                      <Folder className="h-3 w-3" />
+                    </Button>
 
-                  <button
-                    type="button"
-                    onClick={() => handleAddMonster(monster)}
-                    title={isEn ? `Add "${activeDisplayName}" to combat (auto-rolls initiative)` : `Добавить «${activeDisplayName}» в бой (автобросок инициативы)`}
-                    className="flex items-center justify-center w-6.5 h-6.5 rounded-full bg-[rgba(255,255,255,0.06)] hover:bg-[#f5b920] border border-[rgba(255,255,255,0.12)] hover:border-[#f5b920] text-gray-200 hover:text-[#0c0d12] hover:shadow-[0_0_12px_rgba(245,185,32,0.4)] transition-all flex-shrink-0 group/btn cursor-pointer"
-                  >
-                    <Plus className="h-3.5 w-3.5 group-hover/btn:scale-110 transition-transform flex-shrink-0" />
-                  </button>
+                    <Button
+                      variant="icon"
+                      size="xs"
+                      onClick={(e) => handleCloneMonster(monster, e)}
+                      title={t('bestiary.cloneBtnTitle', { name: activeDisplayName })}
+                      className="opacity-70 group-hover:opacity-100"
+                    >
+                      <Copy className="h-3 w-3" />
+                    </Button>
+
+                    {monster.is_custom && (
+                      <Button
+                        variant="icon"
+                        size="xs"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          homebrewService.deleteCustomMonster(monster.id);
+                        }}
+                        title={t('bestiary.deleteBtnTitle', { name: activeDisplayName })}
+                        className="text-semantic-damage opacity-0 group-hover:opacity-100"
+                      >
+                        <Trash2 className="h-3 w-3" />
+                      </Button>
+                    )}
+
+                    <Button
+                      variant="secondary"
+                      size="xs"
+                      onClick={() => handleAddMonster(monster)}
+                      title={t('bestiary.addToCombatBtnTitle', { name: activeDisplayName })}
+                      className="h-7 w-7 px-0"
+                    >
+                      <Plus className="h-3.5 w-3.5" />
+                    </Button>
+                  </div>
                 </div>
-              </div>
-            );
-          })
+              );
+            })}
+          </div>
         )}
       </div>
 
-      {/* Нижняя информационная строка */}
-      <div className="p-2.5 border-t border-[rgba(255,255,255,0.08)] bg-[rgba(14,18,25,0.6)] text-xs text-gray-400 flex items-center justify-between font-sans">
+      {/* Footer hint */}
+      <div className="flex items-center justify-between border-t border-hairline bg-surface/60 px-3 py-2 text-xs text-muted">
         <span className="flex items-center gap-1.5">
-          <Sparkles className="h-3.5 w-3.5 text-[#f5b920]" />
-          <span>{isEn ? 'Click [+] rolls initiative (d20)' : 'Клик [+] бросает инициативу (d20)'}</span>
+          <Sparkles className="h-3.5 w-3.5 text-accent" />
+          <span>{t('bestiary.rollInitiativeHint')}</span>
         </span>
       </div>
 
-      {/* Диалог создания новой папки */}
-      {isNewFolderOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 backdrop-blur-sm p-4 animate-in fade-in select-none">
-          <div className="w-full max-w-sm bg-[rgba(18,22,30,0.95)] border border-[#f5b920]/60 rounded-glass-xl p-4 shadow-glass space-y-3">
-            <div className="flex items-center justify-between border-b border-white/10 pb-2">
-              <span className="text-xs font-bold text-white flex items-center gap-1.5">
-                <FolderPlus className="h-4 w-4 text-[#f5b920]" />
-                <span>{isEn ? 'New Bestiary Folder' : 'Новая папка бестиария'}</span>
-              </span>
-              <button
-                onClick={() => setIsNewFolderOpen(false)}
-                className="text-gray-400 hover:text-white p-1"
-              >
-                <X className="h-3.5 w-3.5" />
-              </button>
-            </div>
-            <input
-              type="text"
-              value={newFolderName}
-              onChange={(e) => setNewFolderName(e.target.value)}
-              placeholder={isEn ? "Name (e.g. 'Castle', 'Chapter 1')..." : "Название (напр. «Замок», «Глава 1»)..."}
-              autoFocus
-              onKeyDown={(e) => {
-                if (e.key === 'Enter') handleCreateFolder();
-                if (e.key === 'Escape') setIsNewFolderOpen(false);
-              }}
-              className="w-full px-3 py-2 bg-black/60 border border-white/15 focus:border-[#f5b920] rounded-glass-sm text-xs text-white outline-none"
-            />
-            <div className="flex justify-end gap-2 pt-1">
-              <button
-                onClick={() => setIsNewFolderOpen(false)}
-                className="px-3 py-1.5 rounded-glass-sm text-xs text-gray-300 hover:bg-white/10"
-              >
-                {isEn ? 'Cancel' : 'Отмена'}
-              </button>
-              <button
-                onClick={handleCreateFolder}
-                className="px-3.5 py-1.5 rounded-glass-sm bg-[#f5b920] hover:bg-[#fac742] text-black font-bold text-xs shadow-sm"
-              >
-                {isEn ? 'Create' : 'Создать'}
-              </button>
-            </div>
+      {/* New Folder Modal */}
+      <Modal
+        isOpen={isNewFolderOpen}
+        onClose={() => setIsNewFolderOpen(false)}
+        size="sm"
+        title={t('bestiary.newFolderTitle')}
+        icon={<FolderPlus className="h-4 w-4 text-accent" />}
+        footer={
+          <>
+            <Button variant="secondary" size="sm" onClick={() => setIsNewFolderOpen(false)}>
+              {t('bestiary.cancel')}
+            </Button>
+            <Button variant="primary" size="sm" onClick={handleCreateFolder}>
+              {t('bestiary.create')}
+            </Button>
+          </>
+        }
+      >
+        <Input
+          type="text"
+          value={newFolderName}
+          onChange={(e) => setNewFolderName(e.target.value)}
+          placeholder={t('bestiary.newFolderPlaceholderExample')}
+          autoFocus
+          onKeyDown={(e) => {
+            if (e.key === 'Enter') handleCreateFolder();
+          }}
+        />
+      </Modal>
+
+      {/* Assign Monster to Folders Modal */}
+      <Modal
+        isOpen={Boolean(folderAssignMonster)}
+        onClose={() => setFolderAssignMonster(null)}
+        size="sm"
+        title={
+          folderAssignMonster
+            ? t('bestiary.foldersForMonsterTitle', {
+                name:
+                  language === 'en'
+                    ? folderAssignMonster.name_en || folderAssignMonster.name_ru || ''
+                    : cleanRussianText(
+                        folderAssignMonster.name_ru || folderAssignMonster.name_en || ''
+                      ),
+              })
+            : ''
+        }
+        icon={<Folder className="h-4 w-4 text-accent" />}
+        footer={
+          <Button variant="primary" size="sm" onClick={() => setFolderAssignMonster(null)}>
+            {t('bestiary.done')}
+          </Button>
+        }
+      >
+        {folderAssignMonster && (
+          <div className="flex max-h-56 flex-col gap-1.5 overflow-y-auto pr-1">
+            {FOLDERS.filter((f) => f.id !== 'all').map((folder) => {
+              const assigned = (creatureFolderMap[folderAssignMonster.id] || []).includes(folder.id);
+              return (
+                <Button
+                  key={folder.id}
+                  variant={assigned ? 'outline' : 'secondary'}
+                  size="sm"
+                  active={assigned}
+                  onClick={() => handleToggleMonsterFolder(folderAssignMonster.id, folder.id)}
+                  className="w-full justify-between"
+                >
+                  <span>{folder.label}</span>
+                  {assigned && <Check className="h-3.5 w-3.5 text-accent" />}
+                </Button>
+              );
+            })}
           </div>
-        </div>
-      )}
+        )}
+      </Modal>
 
-      {/* Диалог назначения существа в папки */}
-      {folderAssignMonster && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 backdrop-blur-sm p-4 animate-in fade-in select-none">
-          <div className="w-full max-w-sm bg-[rgba(18,22,30,0.95)] border border-amber-500/50 rounded-glass-xl p-4 shadow-glass space-y-3">
-            <div className="flex items-center justify-between border-b border-white/10 pb-2">
-              <span className="text-xs font-bold text-white flex items-center gap-1.5 truncate">
-                <Folder className="h-4 w-4 text-[#f5b920]" />
-                <span className="truncate">
-                  {isEn
-                    ? `Folders for "${folderAssignMonster.name_en || folderAssignMonster.name_ru}"`
-                    : `Папки для «${cleanRussianText(folderAssignMonster.name_ru || folderAssignMonster.name_en)}»`}
-                </span>
-              </span>
-              <button
-                onClick={() => setFolderAssignMonster(null)}
-                className="text-gray-400 hover:text-white p-1"
-              >
-                <X className="h-3.5 w-3.5" />
-              </button>
-            </div>
-
-            <div className="space-y-1.5 max-h-56 overflow-y-auto pr-1">
-              {FOLDERS.filter((f) => f.id !== 'all').map((folder) => {
-                const assigned = (creatureFolderMap[folderAssignMonster.id] || []).includes(folder.id);
-                return (
-                  <button
-                    key={folder.id}
-                    onClick={() => handleToggleMonsterFolder(folderAssignMonster.id, folder.id)}
-                    className={`w-full flex items-center justify-between p-2 rounded-glass-sm border text-xs transition-colors cursor-pointer ${
-                      assigned
-                        ? 'bg-amber-500/20 border-amber-400 text-amber-200'
-                        : 'bg-black/30 border-white/10 text-gray-300 hover:bg-white/5'
-                    }`}
-                  >
-                    <span>{folder.label}</span>
-                    {assigned && <Check className="h-3.5 w-3.5 text-amber-400" />}
-                  </button>
-                );
-              })}
-            </div>
-
-            <div className="flex justify-end pt-2 border-t border-white/10">
-              <button
-                onClick={() => setFolderAssignMonster(null)}
-                className="px-4 py-1.5 rounded-glass-sm bg-[#f5b920] hover:bg-[#fac742] text-black font-bold text-xs"
-              >
-                {isEn ? 'Done' : 'Готово'}
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* Модальное окно создания своего существа */}
       <HomebrewMonsterModal
         isOpen={isHomebrewModalOpen}
         onClose={() => {

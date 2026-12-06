@@ -6,6 +6,7 @@
 
 import { SystemMetadata, UniversalCreature, SystemRuleEngine } from '../types/system';
 import { Combatant } from '../types/combat';
+import { t } from '../i18n';
 
 export const RULE_ENGINES: Record<string, SystemRuleEngine> = {};
 
@@ -32,8 +33,8 @@ export const SYSTEM_REGISTRY: Record<string, SystemMetadata> = {
     version: '1.0.0',
     status: 'stable',
     themeId: 'dnd5e',
-    description: 'Официальный открытый свод правил System Reference Document 5.2 под лицензией Creative Commons.',
-    shortDescription: 'Открытый контент, правила редакции 2024',
+    description: 'Official System Reference Document 5.2 open ruleset under Creative Commons.',
+    shortDescription: 'Open content, 2024 revised rules',
     author: 'Wizards of the Coast / Open Gaming Foundation',
     supportedFeatures: {
       spellSlots: true,
@@ -54,8 +55,8 @@ export const SYSTEM_REGISTRY: Record<string, SystemMetadata> = {
     version: '1.0.0',
     status: 'stable',
     themeId: 'dnd5e',
-    description: 'Классическая пятая редакция: базовые классы, слоты заклинаний и классические правила истощения.',
-    shortDescription: 'Классическая редакция и бестиарий 2014',
+    description: 'Classic 5th edition ruleset with core classes, spell slots, and 6-level exhaustion.',
+    shortDescription: 'Classic 2014 edition & bestiary',
     author: 'Wizards of the Coast',
     supportedFeatures: {
       spellSlots: true,
@@ -76,8 +77,8 @@ export const SYSTEM_REGISTRY: Record<string, SystemMetadata> = {
     version: '2.0.0',
     status: 'beta',
     themeId: 'dnd5e',
-    description: 'Обновлённая редакция 2024 года: свойства оружия (Mastery), состояние Ошеломлён (Dazed) и числовое истощение (-2/ур).',
-    shortDescription: 'Обновлённые правила, мастерство оружия',
+    description: 'Revised 2024 edition featuring Weapon Mastery properties, Dazed condition, and numeric exhaustion (-2/level).',
+    shortDescription: 'Revised rules, Weapon Mastery',
     author: 'Wizards of the Coast',
     supportedFeatures: {
       spellSlots: true,
@@ -100,8 +101,8 @@ export const SYSTEM_REGISTRY: Record<string, SystemMetadata> = {
     version: '1.0.0',
     status: 'beta',
     themeId: 'pathfinder2e',
-    description: 'Тактическая система с 3 действиями за ход, четырьмя степенями успеха (±10) и инициативой по Восприятию.',
-    shortDescription: 'Три действия за ход, степени успеха',
+    description: 'Tactical system with 3-action turns, 4 degrees of success (±10), and Perception initiative.',
+    shortDescription: '3-action economy, degrees of success',
     author: 'Paizo / ORC License',
     supportedFeatures: {
       spellSlots: true,
@@ -122,8 +123,8 @@ export const SYSTEM_REGISTRY: Record<string, SystemMetadata> = {
     version: '0.1.0',
     status: 'planned',
     themeId: 'pathfinder2e',
-    description: 'Классическая модульная ролевая система на базе d20 3.5 с расширенной кастомизацией классов.',
-    shortDescription: 'Классическая редакция',
+    description: 'Classic modular d20 3.5-based roleplaying system with deep character customization.',
+    shortDescription: 'Classic edition',
     author: 'Paizo Inc.',
     supportedFeatures: {
       spellSlots: true,
@@ -146,8 +147,8 @@ export const SYSTEM_REGISTRY: Record<string, SystemMetadata> = {
     version: '1.0.0',
     status: 'wip',
     themeId: 'cyberpunk-red',
-    description: 'Мрачное киберпанк-будущее: REF+1d10, броня SP по зонам тела с износом при пробитии, Humanity и пороги ранений.',
-    shortDescription: 'REF+1d10, броня SP по зонам, Humanity',
+    description: 'Dark future mechanics: REF+1d10 initiative, ablative head/body armor SP, Humanity, and wound thresholds.',
+    shortDescription: 'REF+1d10, zoned SP armor, Humanity',
     author: 'R. Talsorian Games Mechanics Engine',
     supportedFeatures: {
       spellSlots: false,
@@ -163,16 +164,16 @@ export const SYSTEM_REGISTRY: Record<string, SystemMetadata> = {
   // Custom / Other
   custom_system: {
     id: 'custom_system',
-    name: 'Своя система (Homebrew Engine)',
-    shortName: 'Своя система',
+    name: 'Custom System (Homebrew Engine)',
+    shortName: 'Custom System',
     family: 'custom',
-    edition: 'Пользовательская',
+    edition: 'User Defined',
     version: '0.1.0',
     status: 'planned',
     themeId: 'dnd5e',
-    description: 'Конструктор собственных правил: произвольные кости инициативы, настраиваемые шкалы брони и трекеры ресурсов.',
-    shortDescription: 'Подключение через плагины',
-    author: 'Пользовательский шаблон',
+    description: 'Configurable custom ruleset builder: arbitrary initiative dice, armor scales, and resource tracks.',
+    shortDescription: 'Plugin-based ruleset',
+    author: 'Custom Template',
     supportedFeatures: {
       spellSlots: false,
       weaponMastery: false,
@@ -238,13 +239,13 @@ export function combatantToUniversal(combatant: Combatant, systemId: string = 'd
 
     tracks: {
       deathSaves: {
-        name: 'Спасброски от смерти',
+        name: t('combatServices.sysDeathSavesTitle'),
         current: combatant.deathSaves?.successes || 0,
         max: 3,
         steps: [
-          { index: 1, label: 'Успех 1' },
-          { index: 2, label: 'Успех 2' },
-          { index: 3, label: 'Стабилен' },
+          { index: 1, label: t('combatServices.sysDeathSuccess1') },
+          { index: 2, label: t('combatServices.sysDeathSuccess2') },
+          { index: 3, label: t('combatServices.sysDeathStabilized') },
         ],
       },
     },
@@ -305,7 +306,7 @@ export function universalToCombatant(u: UniversalCreature): Combatant {
     initiative: u.stats.initiative || 0,
     initBonus: u.stats.initBonus || 0,
     passiveInit: u.stats.passiveInit || 10,
-    speed: `${u.speeds.walk ?? u.stats.speed ?? 30} фт.`,
+    speed: `${u.speeds.walk ?? u.stats.speed ?? 30} ${t('combatServices.lssSpeedUnit')}`,
     conditions: u.conditions.map((c) => ({
       type: c.name as any,
       level: c.level,

@@ -1,9 +1,8 @@
 import React, { useState, useMemo, useEffect } from 'react';
-import clsx from 'clsx';
 import {
   Swords,
   Heart,
-  Zap,
+  Activity,
   Check,
   Crosshair,
   ChevronRight,
@@ -27,10 +26,23 @@ import { computeDamageWithDefenses } from '../../utils/attackParser';
 import { broadcastService } from '../../services/broadcastService';
 import { resolveTokenUrl } from '../../services/tokenResolver';
 import { useTranslation } from '../../i18n';
+import {
+  Badge,
+  Button,
+  Card,
+  EmptyState,
+  Input,
+  Select,
+  Switch,
+  Tabs,
+  TabItem,
+} from '../ui';
 
 interface PlayerActionResultPanelProps {
   player: Combatant;
 }
+
+type ActionTab = 'damage' | 'heal' | 'condition';
 
 const COMMON_DAMAGE_TYPES: DamageType[] = [
   'slashing',
@@ -49,8 +61,7 @@ const COMMON_DAMAGE_TYPES: DamageType[] = [
 ];
 
 export function PlayerActionResultPanel({ player }: PlayerActionResultPanelProps) {
-  const { language } = useTranslation();
-  const isEn = language === 'en';
+  const { t, language } = useTranslation();
 
   const {
     combatants,
@@ -63,28 +74,27 @@ export function PlayerActionResultPanel({ player }: PlayerActionResultPanelProps
     nextTurn,
   } = useCombatStore();
 
-  const [activeTab, setActiveTab] = useState<'damage' | 'heal' | 'condition'>('damage');
+  const [activeTab, setActiveTab] = useState<ActionTab>('damage');
   const [feedback, setFeedback] = useState<string | null>(null);
 
   const getCombatantDisplayName = (c?: Combatant | null) => {
     if (!c) return '';
-    if (isEn) {
+    if (language === 'en') {
       return c.name_en || localizeMonsterName(c.name, 'en') || c.name;
     }
     return cleanRussianText(c.nameRu || c.name);
   };
 
-  // Living enemies (non-players)
-  const livingEnemies = useMemo(() => {
-    return combatants.filter((c) => !c.isPlayer && !c.isDead && c.hp > 0);
-  }, [combatants]);
+  const livingEnemies = useMemo(
+    () => combatants.filter((c) => !c.isPlayer && !c.isDead && c.hp > 0),
+    [combatants]
+  );
 
-  // Living allies (including self)
-  const livingAllies = useMemo(() => {
-    return combatants.filter((c) => c.isPlayer && !c.isDead);
-  }, [combatants]);
+  const livingAllies = useMemo(
+    () => combatants.filter((c) => c.isPlayer && !c.isDead),
+    [combatants]
+  );
 
-  // Target for damage
   const [selectedTargetId, setSelectedTargetId] = useState<string>(() => {
     if (currentTargetId && livingEnemies.some((e) => e.id === currentTargetId)) {
       return currentTargetId;
@@ -92,7 +102,6 @@ export function PlayerActionResultPanel({ player }: PlayerActionResultPanelProps
     return livingEnemies[0]?.id || '';
   });
 
-  // Keep target in sync if currentTargetId changes from map or roster
   useEffect(() => {
     if (currentTargetId && livingEnemies.some((e) => e.id === currentTargetId)) {
       setSelectedTargetId(currentTargetId);
@@ -101,29 +110,68 @@ export function PlayerActionResultPanel({ player }: PlayerActionResultPanelProps
     }
   }, [currentTargetId, livingEnemies, selectedTargetId]);
 
-  // Damage form state
   const [damageInput, setDamageInput] = useState<string>('0');
   const [damageType, setDamageType] = useState<DamageType>('slashing');
   const [isCrit, setIsCrit] = useState<boolean>(false);
   const [attackRollNote, setAttackRollNote] = useState<string>('');
 
-  // Heal form state
   const [healingTargetId, setHealingTargetId] = useState<string>(() => player.id);
   const [healInput, setHealInput] = useState<string>('8');
 
-  // Condition form state
   const [conditionTargetId, setConditionTargetId] = useState<string>(() => {
     return selectedTargetId || livingEnemies[0]?.id || '';
   });
   const [selectedCondition, setSelectedCondition] = useState<ConditionType>('Prone');
-
-  // Expandable character reference sheet
   const [isRefExpanded, setIsRefExpanded] = useState<boolean>(false);
 
   const selectedTarget = combatants.find((c) => c.id === selectedTargetId);
   const selectedAlly = combatants.find((c) => c.id === healingTargetId);
 
-  // Quick increment helper
+  const tabItems: TabItem<ActionTab>[] = useMemo(
+    () => [
+      {
+        id: 'damage',
+        label: t('playerAction.tabDamage'),
+        icon: <Swords className="h-3.5 w-3.5 text-semantic-damage" />,
+        title: t('playerAction.tabDamageTitle'),
+      },
+      {
+        id: 'heal',
+        label: t('playerAction.tabHeal'),
+        icon: <Heart className="h-3.5 w-3.5 text-semantic-heal" />,
+        title: t('playerAction.tabHealTitle'),
+      },
+      {
+        id: 'condition',
+        label: t('playerAction.tabCondition'),
+        icon: <Activity className="h-3.5 w-3.5 text-semantic-save" />,
+        title: t('playerAction.tabCondTitle'),
+      },
+    ],
+    [t]
+  );
+
+  const damageTypeOptions = useMemo(
+    () =>
+      COMMON_DAMAGE_TYPES.map((dt) => ({
+        value: dt,
+        label: localizeDamageType(dt, language),
+      })),
+    [language]
+  );
+
+  const conditionOptions = useMemo(
+    () =>
+      Object.entries(CONDITIONS_2024_DATA).map(([key, info]) => ({
+        value: key,
+        label:
+          language === 'en'
+            ? `${info.nameEn} (${info.nameRu})`
+            : `${info.nameRu} (${info.nameEn})`,
+      })),
+    [language]
+  );
+
   const addDamageDelta = (delta: number) => {
     const current = parseInt(damageInput, 10) || 0;
     const next = Math.max(0, current + delta);
@@ -135,28 +183,24 @@ export function PlayerActionResultPanel({ player }: PlayerActionResultPanelProps
     setDamageInput(String(Math.floor(current / 2)));
   };
 
-  // 1. Submit Damage
   const handleApplyDamage = (e?: React.FormEvent) => {
     if (e) e.preventDefault();
     if (!selectedTarget) {
-      setFeedback(isEn ? 'Select a target (monster) to deal damage to' : 'Выберите цель (монстра) для нанесения урона');
+      setFeedback(t('playerAction.errSelectTarget'));
       return;
     }
 
     const dmgAmount = parseInt(damageInput, 10);
     if (isNaN(dmgAmount) || dmgAmount <= 0) {
-      setFeedback(isEn ? 'Enter damage dealt (greater than 0)' : 'Введите количество нанесённого урона (больше 0)');
+      setFeedback(t('playerAction.errEnterDamage'));
       return;
     }
 
-    // Check target defenses (resistance/immunity/vulnerability)
     const defense = computeDamageWithDefenses(dmgAmount, damageType, selectedTarget);
     const effectiveDmg = defense.finalDmg;
 
-    // Apply damage to target
     applyDamage(selectedTarget.id, [{ amount: effectiveDmg, type: damageType }], isCrit, true);
 
-    // Concentration check prompt if target was concentrating
     let concPrompt: any = undefined;
     if (selectedTarget.isConcentrating) {
       const dc = Math.max(10, Math.floor(effectiveDmg / 2));
@@ -171,55 +215,66 @@ export function PlayerActionResultPanel({ player }: PlayerActionResultPanelProps
     const targetName = getCombatantDisplayName(selectedTarget);
     const dmgTypeLocalized = localizeDamageType(damageType, language);
 
-    // Log action
     addDiceLog({
       id: crypto.randomUUID(),
-      timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' }),
+      timestamp: new Date().toLocaleTimeString([], {
+        hour: '2-digit',
+        minute: '2-digit',
+        second: '2-digit',
+      }),
       combatantName: playerName,
-      actionName: isCrit
-        ? (isEn ? 'Player Critical Hit (Table)' : 'Критический удар игрока (за столом)')
-        : (isEn ? 'Player Attack (Table)' : 'Атака игрока (за столом)'),
-      targetName: targetName,
+      actionName: isCrit ? t('playerAction.logCritHit') : t('playerAction.logAttackHit'),
+      targetName,
       targetId: selectedTarget.id,
       isHit: true,
       effectiveDamage: effectiveDmg,
-      attackRoll: attackRollNote.trim() ? {
-        d20: isCrit ? 20 : 10,
-        modifier: 0,
-        total: parseInt(attackRollNote, 10) || 20,
-        isNat20: isCrit,
-        isNat1: false,
-      } : undefined,
+      attackRoll: attackRollNote.trim()
+        ? {
+            d20: isCrit ? 20 : 10,
+            modifier: 0,
+            total: parseInt(attackRollNote, 10) || 20,
+            isNat20: isCrit,
+            isNat1: false,
+          }
+        : undefined,
       damageRoll: {
-        formula: isEn ? `${dmgAmount} (table entry)` : `${dmgAmount} (ввод со стола)`,
+        formula: t('playerAction.tableEntryFormula', { amount: dmgAmount }),
         total: effectiveDmg,
         damageType: dmgTypeLocalized,
-        details: isEn ? `${effectiveDmg} ${dmgTypeLocalized} damage` : `${effectiveDmg} ${dmgTypeLocalized} урона`,
+        details: t('playerAction.tableDamageDetails', {
+          amount: effectiveDmg,
+          type: dmgTypeLocalized,
+        }),
       },
-      note: defense.notice || (isCrit ? (isEn ? 'TABLE CRITICAL HIT!' : 'КРИТ ЗА СТОЛОМ!') : undefined),
+      note: defense.notice || (isCrit ? t('playerAction.tableCritNote') : undefined),
       concentrationPrompt: concPrompt,
     });
 
-    // Broadcast to players screen
     broadcastService.send({
       type: 'BROADCAST_ROLL',
       payload: {
         id: crypto.randomUUID(),
-        title: isEn ? `${playerName}: Table Strike` : `${playerName}: Удар за столом`,
+        title: t('playerAction.broadcastStrikeTitle', { player: playerName }),
         formula: `${effectiveDmg} ${dmgTypeLocalized}`,
         total: effectiveDmg,
-        resultDisplay: isEn
-          ? `${playerName} deals ${effectiveDmg} ${dmgTypeLocalized} damage to ${targetName}!${isCrit ? ' [CRIT!]' : ''}`
-          : `${playerName} наносит ${effectiveDmg} ${dmgTypeLocalized} урона по ${targetName}!${isCrit ? ' [КРИТ!]' : ''}`,
+        resultDisplay: t('playerAction.broadcastStrikeResult', {
+          player: playerName,
+          amount: effectiveDmg,
+          type: dmgTypeLocalized,
+          target: targetName,
+          crit: isCrit ? t('combatServices.sliceCritTag') : '',
+        }),
         isCritical: isCrit,
         timestamp: Date.now(),
       },
     });
 
     setFeedback(
-      isEn
-        ? `Dealt ${effectiveDmg} ${dmgTypeLocalized} damage to ${targetName}!`
-        : `Нанесено ${effectiveDmg} ${dmgTypeLocalized} урона по ${targetName}!`
+      t('playerAction.feedbackDealtDamage', {
+        amount: effectiveDmg,
+        type: dmgTypeLocalized,
+        target: targetName,
+      })
     );
     setDamageInput('0');
     setIsCrit(false);
@@ -228,17 +283,16 @@ export function PlayerActionResultPanel({ player }: PlayerActionResultPanelProps
     setTimeout(() => setFeedback(null), 3500);
   };
 
-  // 2. Submit Healing
   const handleApplyHealing = (e?: React.FormEvent) => {
     if (e) e.preventDefault();
     if (!selectedAlly) {
-      setFeedback(isEn ? 'Select a healing recipient' : 'Выберите получателя лечения');
+      setFeedback(t('playerAction.errSelectAlly'));
       return;
     }
 
     const amount = parseInt(healInput, 10);
     if (isNaN(amount) || amount <= 0) {
-      setFeedback(isEn ? 'Enter healing amount' : 'Введите значение лечения');
+      setFeedback(t('playerAction.errEnterHeal'));
       return;
     }
 
@@ -246,13 +300,17 @@ export function PlayerActionResultPanel({ player }: PlayerActionResultPanelProps
 
     const playerName = getCombatantDisplayName(player);
     const allyName = getCombatantDisplayName(selectedAlly);
-    const hpUnit = isEn ? 'HP' : 'ОЗ';
+    const hpUnit = t('combat.hpShort');
 
     addDiceLog({
       id: crypto.randomUUID(),
-      timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' }),
+      timestamp: new Date().toLocaleTimeString([], {
+        hour: '2-digit',
+        minute: '2-digit',
+        second: '2-digit',
+      }),
       combatantName: playerName,
-      actionName: isEn ? 'Healing (Table)' : 'Лечение (за столом)',
+      actionName: t('playerAction.logHealingAction'),
       targetName: allyName,
       targetId: selectedAlly.id,
       isHit: true,
@@ -260,8 +318,8 @@ export function PlayerActionResultPanel({ player }: PlayerActionResultPanelProps
       damageRoll: {
         formula: `${amount} ${hpUnit}`,
         total: amount,
-        damageType: isEn ? 'Healing' : 'Лечение',
-        details: isEn ? `Restored ${amount} HP` : `Восстановлено ${amount} ОЗ`,
+        damageType: t('playerAction.tabHeal'),
+        details: t('playerAction.restoredDetails', { amount }),
       },
     });
 
@@ -269,29 +327,28 @@ export function PlayerActionResultPanel({ player }: PlayerActionResultPanelProps
       type: 'BROADCAST_ROLL',
       payload: {
         id: crypto.randomUUID(),
-        title: isEn ? `${playerName}: Healing` : `${playerName}: Лечение`,
+        title: t('playerAction.broadcastHealTitle', { player: playerName }),
         formula: `+${amount} ${hpUnit}`,
         total: amount,
-        resultDisplay: isEn
-          ? `${playerName} restores ${amount} HP to ${allyName}!`
-          : `${playerName} восстанавливает ${amount} ОЗ для ${allyName}!`,
+        resultDisplay: t('playerAction.broadcastHealResult', {
+          player: playerName,
+          amount,
+          target: allyName,
+        }),
         timestamp: Date.now(),
       },
     });
 
     setFeedback(
-      isEn
-        ? `Restored ${amount} HP to ${allyName}!`
-        : `Восстановлено ${amount} ОЗ для ${allyName}!`
+      t('playerAction.feedbackHealed', { amount, target: allyName })
     );
     setTimeout(() => setFeedback(null), 3500);
   };
 
-  // 3. Submit Condition
   const handleApplyCondition = () => {
     const tgt = combatants.find((c) => c.id === conditionTargetId);
     if (!tgt) {
-      setFeedback(isEn ? 'Select a target for condition' : 'Выберите цель для наложения эффекта');
+      setFeedback(t('playerAction.errSelectCondTarget'));
       return;
     }
 
@@ -299,176 +356,142 @@ export function PlayerActionResultPanel({ player }: PlayerActionResultPanelProps
 
     const playerName = getCombatantDisplayName(player);
     const tgtName = getCombatantDisplayName(tgt);
-    const condName = isEn
-      ? (CONDITIONS_2024_DATA[selectedCondition]?.nameEn || selectedCondition)
-      : (CONDITIONS_2024_DATA[selectedCondition]?.nameRu || selectedCondition);
+    const condName =
+      language === 'en'
+        ? CONDITIONS_2024_DATA[selectedCondition]?.nameEn || selectedCondition
+        : CONDITIONS_2024_DATA[selectedCondition]?.nameRu || selectedCondition;
 
     addDiceLog({
       id: crypto.randomUUID(),
-      timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' }),
+      timestamp: new Date().toLocaleTimeString([], {
+        hour: '2-digit',
+        minute: '2-digit',
+        second: '2-digit',
+      }),
       combatantName: playerName,
-      actionName: isEn ? 'Apply Condition (Table)' : 'Наложение эффекта (за столом)',
+      actionName: t('playerAction.logCondAction'),
       targetName: tgtName,
       targetId: tgt.id,
       isHit: true,
       effectiveDamage: 0,
-      note: isEn ? `Applied condition: ${condName}` : `Наложено состояние: ${condName}`,
+      note: t('playerAction.logCondNote', { cond: condName }),
     });
 
     broadcastService.send({
       type: 'BROADCAST_ROLL',
       payload: {
         id: crypto.randomUUID(),
-        title: isEn ? `${playerName}: Apply Condition` : `${playerName}: Наложение эффекта`,
+        title: t('playerAction.broadcastCondTitle', { player: playerName }),
         formula: condName,
         total: 0,
-        resultDisplay: isEn
-          ? `${playerName} applies [${condName}] to ${tgtName}!`
-          : `${playerName} накладывает [${condName}] на ${tgtName}!`,
+        resultDisplay: t('playerAction.broadcastCondResult', {
+          player: playerName,
+          cond: condName,
+          target: tgtName,
+        }),
         timestamp: Date.now(),
       },
     });
 
     setFeedback(
-      isEn
-        ? `Condition "${condName}" applied to ${tgtName}!`
-        : `Состояние «${condName}» наложено на ${tgtName}!`
+      t('playerAction.feedbackCondApplied', { cond: condName, target: tgtName })
     );
     setTimeout(() => setFeedback(null), 3500);
   };
 
   const playerNameDisplay = getCombatantDisplayName(player);
+  const selectedCondLabel =
+    language === 'en'
+      ? CONDITIONS_2024_DATA[selectedCondition]?.nameEn || selectedCondition
+      : CONDITIONS_2024_DATA[selectedCondition]?.nameRu || selectedCondition;
 
   return (
-    <div className="flex flex-col space-y-4 pt-3">
-      {/* Informative Header Banner */}
-      <div className="bg-emerald-950/30 border border-emerald-700/40 rounded-sm p-3 flex flex-col gap-1.5">
-        <div className="flex items-center justify-between gap-1.5 min-w-0">
-          <div className="flex items-center gap-2 min-w-0 flex-1">
-            <span className="p-1 rounded bg-emerald-500/20 text-emerald-300 flex-shrink-0">
+    <div className="flex flex-col space-y-4 pt-2">
+      <Card variant="subtle" className="flex flex-col gap-1.5 border-semantic-heal/35 bg-semantic-heal/10 p-3">
+        <div className="flex min-w-0 items-center justify-between gap-1.5">
+          <div className="flex min-w-0 flex-1 items-center gap-2">
+            <span className="shrink-0 rounded bg-semantic-heal/20 p-1 text-semantic-heal">
               <Sparkles className="h-4 w-4" />
             </span>
             <span
-              className="text-xs font-bold text-emerald-200 truncate min-w-0"
-              title={isEn ? `Player Turn: ${playerNameDisplay}` : `Ход игрока: ${playerNameDisplay}`}
+              className="min-w-0 truncate text-xs font-bold text-primary"
+              title={t('playerAction.playerTurnBanner', { name: playerNameDisplay })}
             >
-              {isEn ? `Player Turn: ${playerNameDisplay}` : `Ход игрока: ${playerNameDisplay}`}
+              {t('playerAction.playerTurnBanner', { name: playerNameDisplay })}
             </span>
           </div>
-          <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-emerald-950 text-emerald-300 border border-emerald-800 flex-shrink-0 whitespace-nowrap">
-            {isEn ? 'Table Rolls' : 'Броски за столом'}
-          </span>
+          <Badge variant="heal" size="sm" className="shrink-0 whitespace-nowrap font-mono">
+            {t('playerAction.tableRollsTag')}
+          </Badge>
         </div>
-        <p className="text-[11px] text-gray-300 leading-snug break-words [overflow-wrap:anywhere]">
-          {isEn
-            ? 'The player rolls dice at the table. Enter their dealt damage, healing, or apply a condition to a target.'
-            : 'Игрок совершает броски самостоятельно. Внесите нанесённый им урон, лечение или наложите состояние на цель.'}
+        <p className="text-[11px] leading-snug text-secondary break-words [overflow-wrap:anywhere]">
+          {t('playerAction.tableRollsHint')}
         </p>
-      </div>
+      </Card>
 
-      {/* Success / Warning Feedback Alert */}
       {feedback && (
-        <div className="p-2.5 rounded-sm bg-emerald-900/40 border border-emerald-500 text-emerald-200 text-xs flex items-center gap-2 animate-in fade-in duration-150">
-          <Check className="h-4 w-4 text-emerald-400 flex-shrink-0" />
+        <Card
+          variant="elevated"
+          className="flex items-center gap-2 border-semantic-heal/60 bg-semantic-heal/10 p-2.5 text-xs text-semantic-heal"
+        >
+          <Check className="h-4 w-4 shrink-0" />
           <span className="break-words [overflow-wrap:anywhere]">{feedback}</span>
-        </div>
+        </Card>
       )}
 
-      {/* Action Sub-Tabs - Equal 3-Column Grid for Zero Overflow */}
-      <div className="grid grid-cols-3 border-b border-border-subtle gap-1 text-xs">
-        <button
-          type="button"
-          onClick={() => setActiveTab('damage')}
-          className={clsx(
-            'flex items-center justify-center gap-1.5 px-1 py-1.5 font-bold transition-all border-b-2 text-center min-w-0 cursor-pointer',
-            activeTab === 'damage'
-              ? 'border-gold text-gold-light bg-card'
-              : 'border-transparent text-gray-400 hover:text-gray-200 hover:bg-card/50'
-          )}
-          title={isEn ? "Deal damage to target" : "Нанести урон цели"}
-        >
-          <Swords className="h-3.5 w-3.5 text-crimson flex-shrink-0" />
-          <span className="truncate">{isEn ? 'Damage' : 'Урон'}</span>
-        </button>
+      <Tabs
+        variant="underline"
+        fullWidth
+        items={tabItems}
+        activeId={activeTab}
+        onChange={setActiveTab}
+      />
 
-        <button
-          type="button"
-          onClick={() => setActiveTab('heal')}
-          className={clsx(
-            'flex items-center justify-center gap-1.5 px-1 py-1.5 font-bold transition-all border-b-2 text-center min-w-0 cursor-pointer',
-            activeTab === 'heal'
-              ? 'border-emerald-500 text-emerald-300 bg-card'
-              : 'border-transparent text-gray-400 hover:text-gray-200 hover:bg-card/50'
-          )}
-          title={isEn ? "Restore health to ally" : "Восстановить здоровье союзнику"}
-        >
-          <Heart className="h-3.5 w-3.5 text-emerald-400 flex-shrink-0" />
-          <span className="truncate">{isEn ? 'Healing' : 'Лечение'}</span>
-        </button>
-
-        <button
-          type="button"
-          onClick={() => setActiveTab('condition')}
-          className={clsx(
-            'flex items-center justify-center gap-1.5 px-1 py-1.5 font-bold transition-all border-b-2 text-center min-w-0 cursor-pointer',
-            activeTab === 'condition'
-              ? 'border-sapphire text-blue-300 bg-card'
-              : 'border-transparent text-gray-400 hover:text-gray-200 hover:bg-card/50'
-          )}
-          title={isEn ? "Apply D&D 2024 condition" : "Наложить состояние D&D 2024"}
-        >
-          <Zap className="h-3.5 w-3.5 text-sapphire flex-shrink-0" />
-          <span className="truncate">{isEn ? 'Condition' : 'Состояние'}</span>
-        </button>
-      </div>
-
-      {/* TAB 1: DAMAGE ENTRY */}
       {activeTab === 'damage' && (
         <form onSubmit={handleApplyDamage} className="space-y-3.5">
-          {/* 1. Target Selector */}
           <div>
-            <label className="block text-[11px] font-semibold text-gray-300 mb-1.5 flex items-center justify-between gap-1 min-w-0">
-              <span className="flex items-center gap-1 min-w-0 truncate">
-                <Crosshair className="h-3.5 w-3.5 text-gold flex-shrink-0" />
-                <span className="truncate">{isEn ? '1. Select target (monster):' : '1. Выберите цель (монстра):'}</span>
+            <label className="mb-1.5 flex min-w-0 items-center justify-between gap-1 text-[11px] font-semibold text-secondary">
+              <span className="flex min-w-0 items-center gap-1 truncate">
+                <Crosshair className="h-3.5 w-3.5 shrink-0 text-accent" />
+                <span className="truncate">{t('playerAction.stepSelectMonster')}</span>
               </span>
               {selectedTarget && (
-                <span className="text-[10px] font-mono text-gold-light flex-shrink-0 whitespace-nowrap">
-                  {isEn ? `AC ${selectedTarget.ac} • ${selectedTarget.hp}/${selectedTarget.maxHp} HP` : `КД ${selectedTarget.ac} • ${selectedTarget.hp}/${selectedTarget.maxHp} ОЗ`}
+                <span className="shrink-0 whitespace-nowrap font-mono text-[10px] text-accent">
+                  {t('combat.ac')} {selectedTarget.ac} • {selectedTarget.hp}/{selectedTarget.maxHp}{' '}
+                  {t('combat.hpShort')}
                 </span>
               )}
             </label>
 
             {livingEnemies.length === 0 ? (
-              <div className="p-3 text-center text-xs text-gray-500 border border-dashed border-border-subtle rounded-sm">
-                {isEn ? 'No active enemies in combat' : 'В бою нет активных противников'}
-              </div>
+              <EmptyState
+                compact
+                icon={<Crosshair className="h-5 w-5 text-muted" />}
+                title={t('playerAction.noActiveEnemies')}
+              />
             ) : (
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5 max-h-36 overflow-y-auto p-1 bg-canvas/60 rounded border border-border-subtle">
+              <div className="grid max-h-36 grid-cols-1 gap-1.5 overflow-y-auto rounded-md border border-hairline bg-canvas p-1.5 sm:grid-cols-2">
                 {livingEnemies.map((enemy) => {
                   const isSelected = enemy.id === selectedTargetId;
                   const token = resolveTokenUrl(enemy.name, enemy.nameRu, enemy.tokenUrl);
                   const enemyDisplayName = getCombatantDisplayName(enemy);
 
                   return (
-                    <button
+                    <Button
                       key={enemy.id}
-                      type="button"
+                      variant={isSelected ? 'danger' : 'secondary'}
+                      size="sm"
+                      active={isSelected}
                       onClick={() => {
                         setSelectedTargetId(enemy.id);
                         setCurrentTargetId(enemy.id);
                       }}
-                      className={clsx(
-                        'flex items-center gap-2 p-1.5 rounded text-left transition-all border select-none min-w-0 cursor-pointer',
-                        isSelected
-                          ? 'bg-red-950/60 border-red-500 text-white shadow-sm ring-1 ring-red-500/40'
-                          : 'bg-card border-border-subtle/80 text-gray-300 hover:border-gold/50'
-                      )}
+                      className="h-auto justify-start gap-2 px-2 py-1.5 text-left"
                       title={enemyDisplayName}
                     >
-                      <div className="w-5 h-5 rounded-full overflow-hidden bg-surface flex-shrink-0 flex items-center justify-center border border-border-subtle">
+                      <div className="flex h-5 w-5 shrink-0 items-center justify-center overflow-hidden rounded-full border border-hairline bg-surface">
                         {token ? (
-                          <img src={token} alt="" className="w-full h-full object-cover" />
+                          <img src={token} alt="" className="h-full w-full object-cover" />
                         ) : (
                           <span className="text-[9px] font-bold">
                             {(enemy.nameRu || enemy.name).slice(0, 2).toUpperCase()}
@@ -476,388 +499,377 @@ export function PlayerActionResultPanel({ player }: PlayerActionResultPanelProps
                         )}
                       </div>
                       <div className="min-w-0 flex-1">
-                        <div
-                          className="text-xs font-semibold truncate leading-tight"
-                          title={enemyDisplayName}
-                        >
+                        <div className="truncate text-xs font-semibold leading-tight">
                           {enemyDisplayName}
                         </div>
-                        <div className="text-[10px] text-gray-400 font-mono truncate">
-                          {isEn ? `AC ${enemy.ac} • ${enemy.hp} HP` : `КД ${enemy.ac} • ${enemy.hp} ОЗ`}
+                        <div className="truncate font-mono text-[10px] text-muted">
+                          {t('combat.ac')} {enemy.ac} • {enemy.hp} {t('combat.hpShort')}
                         </div>
                       </div>
-                    </button>
+                    </Button>
                   );
                 })}
               </div>
             )}
           </div>
 
-          {/* 2. Damage Value & Quick Modifiers */}
-          <div className="bg-card p-3 rounded-sm border border-border-subtle space-y-2.5">
-            <div className="flex items-center justify-between gap-1">
-              <label className="text-xs font-semibold text-gray-200 truncate">
-                {isEn ? '2. Damage dealt according to player:' : '2. Нанесённый урон со слов игрока:'}
+          <Card variant="subtle" className="space-y-3 p-3.5">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <label className="truncate text-xs font-semibold text-primary">
+                {t('playerAction.stepDamageDealt')}
               </label>
-              <label className="flex items-center gap-1.5 text-xs text-amber-300 cursor-pointer font-bold select-none flex-shrink-0 whitespace-nowrap">
-                <input
-                  type="checkbox"
-                  checked={isCrit}
-                  onChange={(e) => setIsCrit(e.target.checked)}
-                  className="rounded border-border-subtle text-amber-500 focus:ring-0 bg-surface"
-                />
-                <span className="inline-flex items-center gap-1">
-                  <Zap className="h-3 w-3 text-amber-400 inline" />
-                  <span>{isEn ? 'Nat 20 (Crit)' : 'Нат. 20 (Крит)'}</span>
-                </span>
-              </label>
+              <Switch
+                size="sm"
+                checked={isCrit}
+                onChange={setIsCrit}
+                label={
+                  <span className="inline-flex items-center gap-1 text-xs font-bold text-accent">
+                    <Sparkles className="h-3 w-3" />
+                    <span>{t('playerAction.nat20Crit')}</span>
+                  </span>
+                }
+              />
             </div>
 
-            <div className="flex items-center gap-2 min-w-0">
-              <div className="relative flex-1 min-w-0">
-                <input
+            <div className="flex min-w-0 items-center gap-2">
+              <div className="relative min-w-0 flex-1">
+                <Input
                   type="number"
-                  min="0"
+                  numeric
+                  min={0}
                   value={damageInput}
                   onChange={(e) => setDamageInput(e.target.value)}
                   placeholder="0"
-                  className="w-full bg-surface border-2 border-gold/40 focus:border-gold text-lg font-bold font-mono px-3 pr-9 py-1.5 rounded-sm text-gold-light outline-none"
+                  className="min-h-[38px] pr-10 text-base font-bold text-accent"
                 />
-                <span className="absolute right-3 top-1/2 -translate-y-1/2 text-xs font-bold font-mono text-gray-400 pointer-events-none">
-                  {isEn ? 'HP' : 'ОЗ'}
+                <span className="pointer-events-none absolute top-1/2 right-3 -translate-y-1/2 font-mono text-xs font-bold text-muted">
+                  {t('combat.hpShort')}
                 </span>
               </div>
 
-              {/* Quick increment buttons */}
-              <div className="flex items-center gap-1 flex-shrink-0">
-                <button
-                  type="button"
+              <div className="flex shrink-0 items-center gap-1">
+                <Button
+                  variant="secondary"
+                  size="sm"
                   onClick={() => addDamageDelta(1)}
-                  className="min-w-[28px] px-2 py-1.5 bg-surface border border-border-subtle hover:border-gold rounded font-mono text-xs text-gray-200 font-bold text-center cursor-pointer"
-                  title={isEn ? "+1 damage" : "+1 к урону"}
+                  title={t('playerAction.plus1DmgTitle')}
+                  className="font-mono font-bold"
                 >
                   +1
-                </button>
-                <button
-                  type="button"
+                </Button>
+                <Button
+                  variant="secondary"
+                  size="sm"
                   onClick={() => addDamageDelta(5)}
-                  className="min-w-[28px] px-2 py-1.5 bg-surface border border-border-subtle hover:border-gold rounded font-mono text-xs text-gray-200 font-bold text-center cursor-pointer"
-                  title={isEn ? "+5 damage" : "+5 к урону"}
+                  title={t('playerAction.plus5DmgTitle')}
+                  className="font-mono font-bold"
                 >
                   +5
-                </button>
-                <button
-                  type="button"
+                </Button>
+                <Button
+                  variant="secondary"
+                  size="sm"
                   onClick={() => addDamageDelta(10)}
-                  className="min-w-[28px] px-2 py-1.5 bg-surface border border-border-subtle hover:border-gold rounded font-mono text-xs text-gray-200 font-bold text-center cursor-pointer"
-                  title={isEn ? "+10 damage" : "+10 к урону"}
+                  title={t('playerAction.plus10DmgTitle')}
+                  className="font-mono font-bold"
                 >
                   +10
-                </button>
-                <button
-                  type="button"
+                </Button>
+                <Button
+                  variant="outline"
+                  size="sm"
                   onClick={halveDamage}
-                  className="min-w-[28px] px-2 py-1.5 bg-surface border border-border-subtle hover:border-amber rounded font-mono text-xs text-amber-300 font-bold text-center cursor-pointer"
-                  title={isEn ? "Half damage (on successful save)" : "Половина урона (при успешном спасброске)"}
+                  title={t('playerAction.halfDmgTitle')}
+                  className="font-mono font-bold text-accent"
                 >
                   ½
-                </button>
-                <button
-                  type="button"
+                </Button>
+                <Button
+                  variant="ghost"
+                  size="sm"
                   onClick={() => setDamageInput('0')}
-                  className="min-w-[28px] px-2 py-1.5 bg-surface border border-border-subtle hover:border-red-500 rounded font-mono text-xs text-gray-400 hover:text-red-300 text-center cursor-pointer"
-                  title={isEn ? "Reset damage to 0" : "Сбросить урон в 0"}
+                  title={t('playerAction.resetDmgTitle')}
+                  className="font-mono text-muted hover:text-semantic-damage"
                 >
                   C
-                </button>
+                </Button>
               </div>
             </div>
 
-            {/* Damage Type & Optional Roll Note */}
             <div className="grid grid-cols-2 gap-2 pt-1">
               <div>
-                <span className="text-[10px] text-gray-400 block mb-1 leading-none">{isEn ? 'Damage type:' : 'Тип урона:'}</span>
-                <select
+                <span className="mb-1 block text-[10px] leading-none text-muted">
+                  {t('playerAction.damageTypeColon')}
+                </span>
+                <Select
                   value={damageType}
                   onChange={(e) => setDamageType(e.target.value as DamageType)}
-                  className="w-full bg-surface border border-border-subtle text-xs rounded-sm px-2 py-1 text-gray-200 outline-none truncate"
-                >
-                  {COMMON_DAMAGE_TYPES.map((dt) => (
-                    <option key={dt} value={dt}>
-                      {localizeDamageType(dt, language)}
-                    </option>
-                  ))}
-                </select>
+                  options={damageTypeOptions}
+                />
               </div>
 
               <div>
-                <span className="text-[10px] text-gray-400 block mb-1 leading-none">{isEn ? 'Attack total (for log):' : 'Итог атаки (для лога):'}</span>
-                <input
+                <span className="mb-1 block text-[10px] leading-none text-muted">
+                  {t('playerAction.attackTotalColon')}
+                </span>
+                <Input
                   type="text"
                   value={attackRollNote}
                   onChange={(e) => setAttackRollNote(e.target.value)}
-                  placeholder={isEn ? "e.g. 21" : "напр. 21"}
-                  className="w-full bg-surface border border-border-subtle text-xs rounded-sm px-2 py-1 text-gray-200 outline-none font-mono"
+                  placeholder={t('playerAction.attackTotalPlaceholder')}
+                  className="font-mono"
                 />
               </div>
             </div>
-          </div>
+          </Card>
 
-          {/* Action CTA Button */}
-          <button
+          <Button
             type="submit"
+            variant="danger"
+            size="md"
+            icon={<Crosshair className="h-4 w-4 shrink-0" />}
             disabled={!selectedTarget || (parseInt(damageInput, 10) || 0) <= 0}
-            className="w-full py-2.5 px-3 rounded-sm bg-crimson hover:bg-red-600 disabled:opacity-40 disabled:cursor-not-allowed text-white font-bold text-xs shadow-md transition-all flex items-center justify-center gap-2 group min-w-0 cursor-pointer"
+            className="w-full"
             title={
               selectedTarget
-                ? (isEn
-                    ? `Deduct ${damageInput} damage from ${getCombatantDisplayName(selectedTarget)}`
-                    : `Списать ${damageInput} урона с ${getCombatantDisplayName(selectedTarget)}`)
-                : (isEn ? 'Select target and enter damage' : 'Выберите цель и введите урон')
+                ? t('playerAction.deductDamageCta', {
+                    amount: damageInput,
+                    target: getCombatantDisplayName(selectedTarget),
+                  })
+                : t('playerAction.selectTargetAndDamage')
             }
           >
-            <Crosshair className="h-4 w-4 group-hover:scale-110 transition-transform flex-shrink-0" />
-            <span className="truncate min-w-0">
+            <span className="truncate">
               {selectedTarget
-                ? (isEn
-                    ? `Deduct ${damageInput} damage from ${getCombatantDisplayName(selectedTarget)}`
-                    : `Списать ${damageInput} урона с ${getCombatantDisplayName(selectedTarget)}`)
-                : (isEn ? 'Select target and enter damage' : 'Выберите цель и введите урон')}
+                ? t('playerAction.deductDamageCta', {
+                    amount: damageInput,
+                    target: getCombatantDisplayName(selectedTarget),
+                  })
+                : t('playerAction.selectTargetAndDamage')}
             </span>
-          </button>
+          </Button>
         </form>
       )}
 
-      {/* TAB 2: HEALING ENTRY */}
       {activeTab === 'heal' && (
         <form onSubmit={handleApplyHealing} className="space-y-3.5">
           <div>
-            <label className="block text-[11px] font-semibold text-gray-300 mb-1.5 flex items-center justify-between gap-1 min-w-0">
-              <span className="truncate">{isEn ? 'Healing recipient (Ally):' : 'Получатель лечения (Союзник):'}</span>
+            <label className="mb-1.5 flex min-w-0 items-center justify-between gap-1 text-[11px] font-semibold text-secondary">
+              <span className="truncate">{t('playerAction.healingRecipientLabel')}</span>
               {selectedAlly && (
-                <span className="text-[10px] font-mono text-emerald-400 flex-shrink-0 whitespace-nowrap">
-                  {selectedAlly.hp}/{selectedAlly.maxHp} {isEn ? 'HP' : 'ОЗ'}
+                <span className="shrink-0 whitespace-nowrap font-mono text-[10px] text-semantic-heal">
+                  {selectedAlly.hp}/{selectedAlly.maxHp} {t('combat.hpShort')}
                 </span>
               )}
             </label>
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5 max-h-36 overflow-y-auto p-1 bg-canvas/60 rounded border border-border-subtle">
+            <div className="grid max-h-36 grid-cols-1 gap-1.5 overflow-y-auto rounded-md border border-hairline bg-canvas p-1.5 sm:grid-cols-2">
               {livingAllies.map((ally) => {
                 const isSelected = ally.id === healingTargetId;
                 const allyDisplayName = getCombatantDisplayName(ally);
                 return (
-                  <button
+                  <Button
                     key={ally.id}
-                    type="button"
+                    variant={isSelected ? 'success' : 'secondary'}
+                    size="sm"
+                    active={isSelected}
                     onClick={() => setHealingTargetId(ally.id)}
-                    className={clsx(
-                      'flex items-center justify-between p-1.5 rounded text-left transition-all border select-none min-w-0 cursor-pointer',
-                      isSelected
-                        ? 'bg-emerald-950/70 border-emerald-500 text-emerald-200 font-bold shadow-sm'
-                        : 'bg-card border-border-subtle text-gray-300 hover:border-emerald-700/50'
-                    )}
+                    className="h-auto justify-between px-2.5 py-1.5 text-left"
                     title={allyDisplayName}
                   >
-                    <span className="text-xs truncate min-w-0 flex-1">{allyDisplayName}</span>
-                    <span className="text-[10px] font-mono text-gray-400 flex-shrink-0 whitespace-nowrap ml-1">{ally.hp}/{ally.maxHp}</span>
-                  </button>
+                    <span className="min-w-0 flex-1 truncate text-xs">{allyDisplayName}</span>
+                    <span className="ml-1 shrink-0 whitespace-nowrap font-mono text-[10px] text-muted">
+                      {ally.hp}/{ally.maxHp}
+                    </span>
+                  </Button>
                 );
               })}
             </div>
           </div>
 
-          <div className="bg-card p-3 rounded-sm border border-border-subtle space-y-2">
-            <label className="text-xs font-semibold text-gray-200 block truncate">
-              {isEn ? 'Health to restore:' : 'Восстанавливаемое здоровье:'}
+          <Card variant="subtle" className="space-y-2 p-3">
+            <label className="block truncate text-xs font-semibold text-primary">
+              {t('playerAction.healthToRestoreLabel')}
             </label>
-            <div className="flex items-center gap-2 min-w-0">
-              <div className="relative flex-1 min-w-0">
-                <input
+            <div className="flex min-w-0 items-center gap-2">
+              <div className="relative min-w-0 flex-1">
+                <Input
                   type="number"
-                  min="1"
+                  numeric
+                  min={1}
                   value={healInput}
                   onChange={(e) => setHealInput(e.target.value)}
-                  className="w-full bg-surface border-2 border-emerald-600/50 focus:border-emerald-500 text-lg font-bold font-mono px-3 pr-9 py-1.5 rounded-sm text-emerald-300 outline-none"
+                  className="min-h-[38px] pr-10 text-lg font-bold text-semantic-heal"
                 />
-                <span className="absolute right-3 top-1/2 -translate-y-1/2 text-xs font-bold font-mono text-gray-400 pointer-events-none">
-                  {isEn ? 'HP' : 'ОЗ'}
+                <span className="pointer-events-none absolute top-1/2 right-3 -translate-y-1/2 font-mono text-xs font-bold text-muted">
+                  {t('combat.hpShort')}
                 </span>
               </div>
-              <div className="flex items-center gap-1 flex-shrink-0">
-                <button
-                  type="button"
+              <div className="flex shrink-0 items-center gap-1">
+                <Button
+                  variant="outline"
+                  size="sm"
                   onClick={() => setHealInput(String((parseInt(healInput, 10) || 0) + 5))}
-                  className="min-w-[28px] px-2.5 py-1.5 bg-surface border border-border-subtle hover:border-emerald-500 rounded font-mono text-xs text-emerald-300 font-bold flex-shrink-0 whitespace-nowrap text-center cursor-pointer"
-                  title={isEn ? "+5 HP" : "+5 ОЗ"}
+                  title={`+5 ${t('combat.hpShort')}`}
+                  className="font-mono font-bold text-semantic-heal"
                 >
                   +5
-                </button>
-                <button
-                  type="button"
+                </Button>
+                <Button
+                  variant="outline"
+                  size="sm"
                   onClick={() => setHealInput(String((parseInt(healInput, 10) || 0) + 10))}
-                  className="min-w-[28px] px-2.5 py-1.5 bg-surface border border-border-subtle hover:border-emerald-500 rounded font-mono text-xs text-emerald-300 font-bold flex-shrink-0 whitespace-nowrap text-center cursor-pointer"
-                  title={isEn ? "+10 HP" : "+10 ОЗ"}
+                  title={`+10 ${t('combat.hpShort')}`}
+                  className="font-mono font-bold text-semantic-heal"
                 >
                   +10
-                </button>
+                </Button>
               </div>
             </div>
-          </div>
+          </Card>
 
-          <button
+          <Button
             type="submit"
+            variant="success"
+            size="md"
+            icon={<Heart className="h-4 w-4 shrink-0" />}
             disabled={!selectedAlly || (parseInt(healInput, 10) || 0) <= 0}
-            className="w-full py-2.5 px-3 rounded-sm bg-emerald-600 hover:bg-emerald-500 disabled:opacity-40 text-white font-bold text-xs shadow-md transition-all flex items-center justify-center gap-2 min-w-0 cursor-pointer"
-            title={
-              selectedAlly
-                ? (isEn
-                    ? `Restore ${healInput} HP to ${getCombatantDisplayName(selectedAlly)}`
-                    : `Восстановить ${healInput} ОЗ для ${getCombatantDisplayName(selectedAlly)}`)
-                : (isEn ? `Restore ${healInput} HP` : `Восстановить ${healInput} ОЗ`)
-            }
+            className="w-full"
           >
-            <Heart className="h-4 w-4 flex-shrink-0" />
-            <span className="truncate min-w-0">
+            <span className="truncate">
               {selectedAlly
-                ? (isEn
-                    ? `Restore ${healInput} HP to ${getCombatantDisplayName(selectedAlly)}`
-                    : `Восстановить ${healInput} ОЗ для ${getCombatantDisplayName(selectedAlly)}`)
-                : (isEn ? `Restore ${healInput} HP` : `Восстановить ${healInput} ОЗ`)}
+                ? t('playerAction.restoreTargetCta', {
+                    amount: healInput,
+                    target: getCombatantDisplayName(selectedAlly),
+                  })
+                : t('playerAction.restoreFallbackCta', { amount: healInput })}
             </span>
-          </button>
+          </Button>
         </form>
       )}
 
-      {/* TAB 3: CONDITION ENTRY */}
       {activeTab === 'condition' && (
         <div className="space-y-3.5">
           <div>
-            <label className="block text-[11px] font-semibold text-gray-300 mb-1.5 truncate">
-              {isEn ? 'Target for condition:' : 'Цель для наложения эффекта:'}
+            <label className="mb-1.5 block truncate text-[11px] font-semibold text-secondary">
+              {t('playerAction.condTargetLabel')}
             </label>
-            <select
+            <Select
               value={conditionTargetId}
               onChange={(e) => setConditionTargetId(e.target.value)}
-              className="w-full bg-surface border border-border-subtle text-xs rounded-sm px-2.5 py-1.5 text-gray-100 outline-none truncate"
             >
-              <optgroup label={isEn ? "Monsters / Enemies" : "Монстры / Противники"}>
+              <optgroup label={t('playerAction.groupMonsters')}>
                 {livingEnemies.map((e) => (
-                  <option key={e.id} value={e.id}>
-                    {getCombatantDisplayName(e)} ({isEn ? 'AC' : 'КД'} {e.ac})
+                  <option key={e.id} value={e.id} className="bg-surface text-primary">
+                    {getCombatantDisplayName(e)} ({t('combat.ac')} {e.ac})
                   </option>
                 ))}
               </optgroup>
-              <optgroup label={isEn ? "Player Characters" : "Персонажи игроков"}>
+              <optgroup label={t('playerAction.groupPlayers')}>
                 {livingAllies.map((a) => (
-                  <option key={a.id} value={a.id}>
+                  <option key={a.id} value={a.id} className="bg-surface text-primary">
                     {getCombatantDisplayName(a)}
                   </option>
                 ))}
               </optgroup>
-            </select>
+            </Select>
           </div>
 
-          <div className="bg-card p-3 rounded-sm border border-border-subtle space-y-2">
-            <label className="text-xs font-semibold text-gray-200 block truncate">
-              {isEn ? 'D&D 2024 Condition:' : 'Состояние D&D 2024:'}
+          <Card variant="subtle" className="space-y-2 p-3">
+            <label className="block truncate text-xs font-semibold text-primary">
+              {t('playerAction.dnd2024CondLabel')}
             </label>
-            <select
+            <Select
               value={selectedCondition}
               onChange={(e) => setSelectedCondition(e.target.value as ConditionType)}
-              className="w-full bg-surface border border-border-subtle text-xs rounded-sm px-2.5 py-1.5 text-gray-100 outline-none truncate"
-            >
-              {Object.entries(CONDITIONS_2024_DATA).map(([key, info]) => (
-                <option key={key} value={key}>
-                  {isEn ? `${info.nameEn} (${info.nameRu})` : `${info.nameRu} (${info.nameEn})`}
-                </option>
-              ))}
-            </select>
-            <p className="text-[11px] text-gray-400 mt-1 leading-relaxed break-words [overflow-wrap:anywhere]">
-              {isEn
-                ? (CONDITIONS_2024_DATA[selectedCondition]?.descriptionEn || CONDITIONS_2024_DATA[selectedCondition]?.descriptionRu)
+              options={conditionOptions}
+            />
+            <p className="mt-1 text-[11px] leading-relaxed text-muted break-words [overflow-wrap:anywhere]">
+              {language === 'en'
+                ? CONDITIONS_2024_DATA[selectedCondition]?.descriptionEn ||
+                  CONDITIONS_2024_DATA[selectedCondition]?.descriptionRu
                 : CONDITIONS_2024_DATA[selectedCondition]?.descriptionRu}
             </p>
-          </div>
+          </Card>
 
-          <button
-            type="button"
+          <Button
+            variant="info"
+            size="md"
+            icon={<Check className="h-4 w-4 shrink-0" />}
             onClick={handleApplyCondition}
-            className="w-full py-2.5 px-3 rounded-sm bg-sapphire hover:bg-blue-600 text-white font-bold text-xs shadow-md transition-all flex items-center justify-center gap-2 min-w-0 cursor-pointer"
-            title={
-              isEn
-                ? `Apply "${CONDITIONS_2024_DATA[selectedCondition]?.nameEn || selectedCondition}"`
-                : `Наложить «${CONDITIONS_2024_DATA[selectedCondition]?.nameRu || selectedCondition}»`
-            }
+            className="w-full"
           >
-            <Zap className="h-4 w-4 flex-shrink-0" />
-            <span className="truncate min-w-0">
-              {isEn
-                ? `Apply "${CONDITIONS_2024_DATA[selectedCondition]?.nameEn || selectedCondition}"`
-                : `Наложить «${CONDITIONS_2024_DATA[selectedCondition]?.nameRu || selectedCondition}»`}
+            <span className="truncate">
+              {t('playerAction.applyNamedCondition', { cond: selectedCondLabel })}
             </span>
-          </button>
+          </Button>
         </div>
       )}
 
-      {/* End Player Turn Button */}
-      <div className="pt-2 border-t border-border-subtle flex items-center justify-between gap-2">
-        <span className="text-[11px] text-gray-400 truncate">
-          {isEn ? 'Finished action?' : 'Закончил действие?'}
+      <div className="flex items-center justify-between gap-2 border-t border-hairline pt-2.5">
+        <span className="truncate text-[11px] text-muted">
+          {t('playerAction.finishedActionPrompt')}
         </span>
-        <button
-          type="button"
+        <Button
+          variant="outline"
+          size="sm"
           onClick={() => nextTurn()}
-          className="px-3.5 py-1.5 rounded-sm bg-gold/15 hover:bg-gold hover:text-black border border-gold/40 text-gold-light text-xs font-bold transition-all shadow-sm flex items-center gap-1.5 flex-shrink-0 whitespace-nowrap cursor-pointer"
-          title={
-            isEn
-              ? "End current player turn and pass to next combatant (Space)"
-              : "Завершить ход текущего игрока и передать очередь следующему (Space)"
-          }
+          title={t('playerAction.endPlayerTurnTitle')}
+          className="shrink-0 whitespace-nowrap"
         >
-          <span>{isEn ? 'End player turn' : 'Завершить ход игрока'}</span>
-          <ChevronRight className="h-3.5 w-3.5 flex-shrink-0" />
-        </button>
+          <span>{t('playerAction.endPlayerTurnBtn')}</span>
+          <ChevronRight className="h-3.5 w-3.5 shrink-0" />
+        </Button>
       </div>
 
-      {/* Expandable Character Reference Sheet (Read-Only) */}
       {(player.statblock?.traits || player.statblock?.actions) && (
-        <div className="pt-2 border-t border-border-subtle/50">
-          <button
-            type="button"
+        <div className="border-t border-hairline pt-2">
+          <Button
+            variant="ghost"
+            size="xs"
             onClick={() => setIsRefExpanded(!isRefExpanded)}
-            className="w-full flex items-center justify-between text-[11px] text-gray-400 hover:text-gray-200 py-1 cursor-pointer"
+            className="w-full justify-between px-1 text-[11px]"
           >
-            <span className="flex items-center gap-1 font-semibold truncate min-w-0">
-              <BookOpen className="h-3.5 w-3.5 text-gold/70 flex-shrink-0" />
-              <span className="truncate">
-                {isEn ? 'Ability Reference (rolls made by player)' : 'Справочник способностей (броски выполняет игрок)'}
-              </span>
+            <span className="flex min-w-0 items-center gap-1 font-semibold">
+              <BookOpen className="h-3.5 w-3.5 shrink-0 text-accent" />
+              <span className="truncate">{t('playerAction.abilityRefTitle')}</span>
             </span>
-            <span className="flex-shrink-0 ml-1 text-gray-400">
-              {isRefExpanded ? <ChevronUp className="h-3.5 w-3.5" /> : <ChevronDown className="h-3.5 w-3.5" />}
+            <span className="ml-1 shrink-0 text-muted">
+              {isRefExpanded ? (
+                <ChevronUp className="h-3.5 w-3.5" />
+              ) : (
+                <ChevronDown className="h-3.5 w-3.5" />
+              )}
             </span>
-          </button>
+          </Button>
 
           {isRefExpanded && (
-            <div className="space-y-2 mt-2 p-2 bg-canvas/40 rounded border border-border-subtle/60 text-xs">
+            <div className="mt-2 space-y-2 rounded-md border border-hairline bg-canvas p-2.5 text-xs">
               {player.statblock?.actions?.map((act: any, i: number) => {
-                const actionTitle = isEn
-                  ? (act.name_en || localizeActionName(act.name, 'en'))
-                  : cleanRussianText(act.name);
-                const actionDesc = isEn
-                  ? (act.desc_en || cleanEnglishText(act.desc))
-                  : cleanRussianText(act.desc);
+                const actionTitle =
+                  language === 'en'
+                    ? act.name_en || localizeActionName(act.name, 'en')
+                    : cleanRussianText(act.name);
+                const actionDesc =
+                  language === 'en'
+                    ? act.desc_en || cleanEnglishText(act.desc)
+                    : cleanRussianText(act.desc);
                 return (
-                  <div key={i} className="text-gray-300 border-b border-border-subtle/30 pb-1.5 last:border-b-0">
-                    <div className="font-bold text-gray-100 flex items-center justify-between gap-1.5 min-w-0">
-                      <span className="truncate min-w-0 flex-1" title={actionTitle}>{actionTitle}</span>
+                  <div
+                    key={i}
+                    className="border-b border-hairline pb-1.5 text-secondary last:border-b-0 last:pb-0"
+                  >
+                    <div className="flex min-w-0 items-center justify-between gap-1.5 font-bold text-primary">
+                      <span className="min-w-0 flex-1 truncate" title={actionTitle}>
+                        {actionTitle}
+                      </span>
                       {act.damage_type && (
-                        <span className="text-[10px] font-mono text-gray-400 flex-shrink-0 whitespace-nowrap">
+                        <span className="shrink-0 whitespace-nowrap font-mono text-[10px] text-muted">
                           {localizeDamageType(act.damage_type, language)}
                         </span>
                       )}
                     </div>
                     {actionDesc && (
-                      <div className="text-[11px] text-gray-400 mt-0.5 leading-relaxed break-words [overflow-wrap:anywhere]">
+                      <div className="mt-0.5 text-[11px] leading-relaxed text-muted break-words [overflow-wrap:anywhere]">
                         {actionDesc}
                       </div>
                     )}

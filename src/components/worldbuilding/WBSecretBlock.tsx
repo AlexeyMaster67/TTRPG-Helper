@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
+import { Lock, ChevronDown, ChevronRight } from 'lucide-react';
 import { useTranslation } from '../../i18n';
-import { ShieldAlert, ChevronDown, ChevronRight } from 'lucide-react';
+import { Button, Card } from '../ui';
 
 interface WBSecretBlockProps {
   title?: string;
@@ -13,25 +14,27 @@ export const WBSecretBlock: React.FC<WBSecretBlockProps> = ({ title, children })
   const displayTitle = title || t('wb.gmSecretDefault');
 
   return (
-    <div className="my-3 border border-amber-500/40 bg-amber-950/20 rounded-lg overflow-hidden shadow-sm">
-      <div
+    <Card variant="surface" className="my-3 border-border-accent overflow-hidden">
+      <Button
+        variant="ghost"
+        size="sm"
         onClick={() => setIsOpen((prev) => !prev)}
-        className="flex items-center justify-between px-3 py-1.5 bg-amber-900/30 border-b border-amber-500/30 cursor-pointer select-none text-xs font-semibold text-amber-300 hover:bg-amber-900/40 transition-colors"
+        className="w-full justify-between rounded-none bg-accent-subtle hover:bg-accent-subtle/80 border-b border-border-accent text-accent px-3"
       >
-        <div className="flex items-center gap-2">
-          <ShieldAlert className="w-4 h-4 text-amber-400" />
-          <span>🔒 {displayTitle}</span>
-        </div>
-        <div className="flex items-center gap-2 text-[10px] text-amber-400/80">
+        <span className="flex items-center gap-2 min-w-0">
+          <Lock className="w-3.5 h-3.5 text-accent shrink-0" />
+          <span className="truncate font-semibold">{displayTitle}</span>
+        </span>
+        <span className="flex items-center gap-2 text-[10px] text-accent/80 shrink-0">
           <span>{t('wb.hiddenFromPlayers')}</span>
           {isOpen ? <ChevronDown className="w-3.5 h-3.5" /> : <ChevronRight className="w-3.5 h-3.5" />}
-        </div>
-      </div>
+        </span>
+      </Button>
       {isOpen && (
-        <div className="p-3 text-sm text-zinc-300 bg-zinc-950/40 leading-relaxed font-sans">
+        <div className="p-3 text-sm text-secondary bg-canvas leading-relaxed font-sans">
           {children}
         </div>
       )}
-    </div>
+    </Card>
   );
 };

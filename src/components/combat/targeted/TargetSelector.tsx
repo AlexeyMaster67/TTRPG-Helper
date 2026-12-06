@@ -1,6 +1,8 @@
-import { Shield, Swords, Skull } from 'lucide-react';
+import { Shield, Swords, Skull, Check } from 'lucide-react';
 import { Combatant } from '../../../types/combat';
-import { useTranslation } from '../../../i18n';
+import { getLocalizedName, useTranslation } from '../../../i18n';
+import { Card, Select, Switch, Button, Badge } from '../../ui';
+import clsx from 'clsx';
 
 export interface TargetSelectorProps {
   availableTargets: Combatant[];
@@ -29,173 +31,175 @@ export function TargetSelector({
   cover = 'none',
   onCoverChange,
 }: TargetSelectorProps) {
-  const { language } = useTranslation();
-  const isEn = language === 'en';
+  const { t, language } = useTranslation();
 
-  const getName = (c?: Combatant | null): string => {
-    if (!c) return '';
-    return (isEn ? (c.name || c.nameRu) : (c.nameRu || c.name)) || '';
+  const targetOptions = availableTargets.map((item) => ({
+    value: item.id,
+    label: `${item.isPlayer ? t('targetedAttack.playerTag') : t('targetedAttack.monsterTag')} ${getLocalizedName(item, language)} — ${t('mobCombat.acShort')}: ${item.ac} | ${t('mobCombat.hpShort')}: ${item.hp}/${item.maxHp}`,
+  }));
+
+  const coverOptions = [
+    { value: 'none', label: t('targetedAttack.coverNoneLabel') },
+    { value: 'half', label: t('targetedAttack.coverHalfLabel') },
+    { value: 'threeQuarters', label: t('targetedAttack.coverThreeQuartersLabel') },
+    { value: 'total', label: t('targetedAttack.coverTotalLabel') },
+  ];
+
+  const toggleAoETarget = (id: string) => {
+    if (selectedAoETargetIds.includes(id)) {
+      onSelectAoETargetIds(selectedAoETargetIds.filter((existing) => existing !== id));
+    } else {
+      onSelectAoETargetIds([...selectedAoETargetIds, id]);
+    }
   };
 
   return (
-    <div className="space-y-2 bg-card p-3.5 rounded-sm border border-border-subtle">
-      <div className="flex items-center justify-between">
-        <label className="text-xs font-semibold text-gray-300 flex items-center gap-1.5">
-          <Shield className="h-3.5 w-3.5 text-blue-400" />
-          {isEn ? '1. Select Attack Target:' : '1. Выбор цели атаки:'}
-        </label>
-        <label className="flex items-center gap-1.5 text-xs text-gray-400 cursor-pointer hover:text-gray-200">
-          <input
-            type="checkbox"
-            checked={isAoEMode}
-            onChange={(e) => onToggleAoEMode(e.target.checked)}
-            className="rounded border-border-subtle text-gold focus:ring-0 bg-surface"
-          />
-          <span>{isEn ? 'Multi-target / AoE' : 'Несколько целей / AoE'}</span>
-        </label>
+    <Card variant="subtle" className="p-3.5 space-y-2.5">
+      <div className="flex items-center justify-between gap-2 flex-wrap">
+        <span className="text-xs font-semibold text-primary flex items-center gap-1.5">
+          <Shield className="h-3.5 w-3.5 text-semantic-save" />
+          <span>{t('targetedAttack.selectTargetStep')}</span>
+        </span>
+        <Switch
+          size="sm"
+          checked={isAoEMode}
+          onChange={onToggleAoEMode}
+          label={t('targetedAttack.multiTargetAoe')}
+        />
       </div>
 
       {!isAoEMode ? (
         <div className="space-y-2">
           <div className="flex items-center gap-2 sm:gap-3 flex-wrap sm:flex-nowrap">
-            <select
-              value={selectedTargetId}
-              onChange={(e) => onSelectTarget(e.target.value)}
-              className="flex-1 min-w-0 max-w-full bg-surface border border-border-subtle text-xs rounded-sm px-3 py-2 text-gray-100 focus:border-gold outline-none"
-            >
-              {availableTargets.map((t) => (
-                <option key={t.id} value={t.id}>
-                  {t.isPlayer ? (isEn ? '[Player] ' : '[Игрок] ') : (isEn ? '[Monster] ' : '[Монстр] ')}
-                  {getName(t)} — {isEn ? `AC: ${t.ac} | HP: ${t.hp}/${t.maxHp}` : `КД: ${t.ac} | ОЗ: ${t.hp}/${t.maxHp}`}
-                </option>
-              ))}
-            </select>
+            <div className="flex-1 min-w-0">
+              <Select
+                value={selectedTargetId}
+                onChange={(e) => onSelectTarget(e.target.value)}
+                options={targetOptions}
+              />
+            </div>
             {target && (
-              <div className="text-[11px] font-mono px-3 py-1.5 bg-surface border border-border-subtle rounded-sm text-gray-300 shrink-0">
-                {isEn ? 'Target AC:' : 'КД цели:'}{' '}
-                <strong className="text-gold font-bold text-sm">{target.ac}</strong>
-              </div>
+              <Badge variant="accent" size="md" className="shrink-0 font-mono tabular-nums">
+                <span>{t('targetedAttack.targetAcLabel')}</span>
+                <strong className="font-bold text-primary ml-1">{target.ac}</strong>
+              </Badge>
             )}
           </div>
 
           {onCoverChange && target && (
-            <div className="flex items-center gap-2 pt-1 border-t border-border-subtle/40 text-xs">
-              <span className="text-[11px] text-gray-400">
-                {isEn ? 'Cover:' : 'Укрытие:'}
+            <div className="flex items-center gap-2.5 pt-2 border-t border-hairline text-xs">
+              <span className="text-[11px] text-muted shrink-0">
+                {t('targetedAttack.coverLabel')}
               </span>
-              <select
-                value={cover}
-                onChange={(e) => onCoverChange(e.target.value as any)}
-                className="bg-surface border border-border-subtle text-xs rounded-sm px-2.5 py-1 text-gray-100 focus:border-gold outline-none"
-              >
-                <option value="none">{isEn ? 'No Cover (+0 AC)' : 'Без укрытия (+0 КД)'}</option>
-                <option value="half">{isEn ? 'Half Cover (+2 AC)' : 'Половинное укрытие (+2 КД)'}</option>
-                <option value="threeQuarters">{isEn ? 'Three-Quarters Cover (+5 AC)' : 'Укрытие на 3/4 (+5 КД)'}</option>
-                <option value="total">{isEn ? 'Total Cover' : 'Полное укрытие'}</option>
-              </select>
+              <div className="w-64 max-w-full">
+                <Select
+                  value={cover}
+                  onChange={(e) => onCoverChange(e.target.value as 'none' | 'half' | 'threeQuarters' | 'total')}
+                  options={coverOptions}
+                  className="h-7 min-h-[28px] text-xs"
+                />
+              </div>
             </div>
           )}
         </div>
       ) : (
         <div className="space-y-2">
-          <div className="flex items-center gap-1.5 text-[11px] text-gray-400 flex-wrap">
-            <span className="text-[10px] text-gray-500 mr-1">
-              {isEn ? 'Quick Select:' : 'Быстрый выбор:'}
-            </span>
-            <button
-              type="button"
+          <div className="flex items-center gap-1.5 text-[11px] text-muted flex-wrap">
+            <span className="text-[10px] text-dim mr-0.5">{t('targetedAttack.quickSelectLabel')}</span>
+            <Button
+              variant="secondary"
+              size="xs"
+              icon={<Swords className="h-3 w-3" />}
               onClick={() =>
                 onSelectAoETargetIds(
                   availableTargets
-                    .filter((t) => (attacker.isPlayer ? !t.isPlayer : t.isPlayer))
-                    .map((t) => t.id)
+                    .filter((item) => (attacker.isPlayer ? !item.isPlayer : item.isPlayer))
+                    .map((item) => item.id)
                 )
               }
-              className="px-2 py-0.5 rounded bg-surface border border-border-subtle hover:text-white hover:border-gold/40 transition-colors inline-flex items-center gap-1"
             >
-              <Swords className="h-3 w-3" />
-              <span>{isEn ? 'All Enemies' : 'Все враги'}</span>
-            </button>
-            <button
-              type="button"
+              {t('targetedAttack.allEnemiesBtn')}
+            </Button>
+            <Button
+              variant="secondary"
+              size="xs"
+              icon={<Shield className="h-3 w-3" />}
               onClick={() =>
-                onSelectAoETargetIds(availableTargets.filter((t) => t.isPlayer).map((t) => t.id))
+                onSelectAoETargetIds(availableTargets.filter((item) => item.isPlayer).map((item) => item.id))
               }
-              className="px-2 py-0.5 rounded bg-surface border border-border-subtle hover:text-white hover:border-gold/40 transition-colors inline-flex items-center gap-1"
             >
-              <Shield className="h-3 w-3" />
-              <span>{isEn ? 'All Players' : 'Все игроки'}</span>
-            </button>
-            <button
-              type="button"
+              {t('targetedAttack.allPlayersBtn')}
+            </Button>
+            <Button
+              variant="secondary"
+              size="xs"
+              icon={<Skull className="h-3 w-3" />}
               onClick={() =>
-                onSelectAoETargetIds(availableTargets.filter((t) => !t.isPlayer).map((t) => t.id))
+                onSelectAoETargetIds(availableTargets.filter((item) => !item.isPlayer).map((item) => item.id))
               }
-              className="px-2 py-0.5 rounded bg-surface border border-border-subtle hover:text-white hover:border-gold/40 transition-colors inline-flex items-center gap-1"
             >
-              <Skull className="h-3 w-3" />
-              <span>{isEn ? 'All Monsters' : 'Все монстры'}</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => onSelectAoETargetIds(availableTargets.map((t) => t.id))}
-              className="px-2 py-0.5 rounded bg-surface border border-border-subtle hover:text-white hover:border-gold/40 transition-colors"
+              {t('targetedAttack.allMonstersBtn')}
+            </Button>
+            <Button
+              variant="secondary"
+              size="xs"
+              onClick={() => onSelectAoETargetIds(availableTargets.map((item) => item.id))}
             >
-              {isEn ? `All (${availableTargets.length})` : `Все (${availableTargets.length})`}
-            </button>
-            <button
-              type="button"
+              {t('targetedAttack.allCountBtn', { count: availableTargets.length })}
+            </Button>
+            <Button
+              variant="danger"
+              size="xs"
               onClick={() => onSelectAoETargetIds([])}
-              className="px-2 py-0.5 rounded bg-surface border border-border-subtle hover:text-white transition-colors text-red-400 hover:text-red-300"
             >
-              {isEn ? 'Reset' : 'Сбросить'}
-            </button>
+              {t('targetedAttack.resetBtn')}
+            </Button>
           </div>
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 max-h-36 overflow-y-auto p-1 bg-surface rounded-sm border border-border-subtle">
-            {availableTargets.map((t) => {
-              const isChecked = selectedAoETargetIds.includes(t.id);
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5 max-h-36 overflow-y-auto p-1.5 bg-surface rounded-md border border-hairline">
+            {availableTargets.map((item) => {
+              const isChecked = selectedAoETargetIds.includes(item.id);
               return (
-                <label
-                  key={t.id}
-                  className={`flex items-center justify-between gap-2 p-1.5 rounded text-xs cursor-pointer border transition-all ${
+                <Button
+                  key={item.id}
+                  variant="ghost"
+                  size="xs"
+                  onClick={() => toggleAoETarget(item.id)}
+                  aria-pressed={isChecked}
+                  className={clsx(
+                    'w-full justify-between px-2 py-1.5 h-auto min-h-[30px] border rounded-sm',
                     isChecked
-                      ? 'bg-gold/10 border-gold/40 text-gold-light'
-                      : 'border-transparent text-gray-400 hover:bg-card'
-                  }`}
+                      ? 'bg-active border-border-accent text-primary'
+                      : 'border-transparent text-secondary hover:bg-hover'
+                  )}
                 >
-                  <div className="flex items-center gap-2 min-w-0">
-                    <input
-                      type="checkbox"
-                      checked={isChecked}
-                      onChange={(e) => {
-                        if (e.target.checked) {
-                          onSelectAoETargetIds([...selectedAoETargetIds, t.id]);
-                        } else {
-                          onSelectAoETargetIds(
-                            selectedAoETargetIds.filter((id) => id !== t.id)
-                          );
-                        }
-                      }}
-                      className="rounded border-border-subtle text-gold focus:ring-0 bg-canvas"
-                    />
-                    <span className="truncate flex items-center gap-1.5">
-                      {t.isPlayer ? (
-                        <Shield className="h-3 w-3 text-blue-400 shrink-0 inline" />
-                      ) : (
-                        <Skull className="h-3 w-3 text-red-400 shrink-0 inline" />
+                  <span className="flex items-center gap-2 min-w-0">
+                    <span
+                      className={clsx(
+                        'w-3.5 h-3.5 rounded-sm border flex items-center justify-center shrink-0',
+                        isChecked
+                          ? 'bg-accent border-accent text-accent-text'
+                          : 'bg-canvas border-border-strong'
                       )}
-                      <span>{getName(t)}</span>
+                    >
+                      {isChecked && <Check className="w-2.5 h-2.5" />}
                     </span>
-                  </div>
-                  <span className="text-[10px] font-mono text-gray-400 shrink-0">
-                    {isEn ? `AC ${t.ac} | ${t.hp}/${t.maxHp} HP` : `КД ${t.ac} | ${t.hp}/${t.maxHp} ОЗ`}
+                    {item.isPlayer ? (
+                      <Shield className="h-3 w-3 text-semantic-save shrink-0" />
+                    ) : (
+                      <Skull className="h-3 w-3 text-semantic-damage shrink-0" />
+                    )}
+                    <span className="truncate font-medium">{getLocalizedName(item, language)}</span>
                   </span>
-                </label>
+                  <span className="text-[10px] font-mono tabular-nums text-muted shrink-0 ml-1">
+                    {t('mobCombat.acShort')} {item.ac} | {item.hp}/{item.maxHp} {t('mobCombat.hpShort')}
+                  </span>
+                </Button>
               );
             })}
           </div>
         </div>
       )}
-    </div>
+    </Card>
   );
 }

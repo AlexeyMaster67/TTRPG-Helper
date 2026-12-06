@@ -7,7 +7,6 @@ import {
   Upload,
   Copy,
   Check,
-  X,
   Download,
   AlertCircle,
   Shield,
@@ -17,7 +16,7 @@ import {
   FileText,
 } from 'lucide-react';
 import { usePartyStore } from '../../store/partyStore';
-import { useSettingsStore } from '../../store/settingsStore';
+import { useTranslation } from '../../i18n';
 import { audioService } from '../../services/audioService';
 import {
   compressForQr,
@@ -25,10 +24,12 @@ import {
   importCharacterFromTtrpgh,
 } from '../../services/ttrpghFormat';
 import { PartyMember } from '../../types/party';
+import { Button, Card, Modal, Select, Tabs, Textarea } from '../ui';
+
+type QrModalTab = 'show' | 'camera' | 'upload' | 'paste';
 
 export function QrCharacterModal() {
-  const language = useSettingsStore((s) => s.language);
-  const isEn = language === 'en';
+  const { t } = useTranslation();
 
   const {
     members,
@@ -39,7 +40,7 @@ export function QrCharacterModal() {
     showToast,
   } = usePartyStore();
 
-  const [activeTab, setActiveTab] = useState<'show' | 'scan'>('show');
+  const [activeTab, setActiveTab] = useState<QrModalTab>('show');
   const [selectedMemberId, setSelectedMemberId] = useState<string>('');
   const [copied, setCopied] = useState(false);
   const [qrError, setQrError] = useState<string | null>(null);
@@ -47,7 +48,6 @@ export function QrCharacterModal() {
   const [cameraActive, setCameraActive] = useState(false);
   const [cameraError, setCameraError] = useState<string | null>(null);
 
-  // Canvas refs
   const qrCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const scanCanvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -55,7 +55,18 @@ export function QrCharacterModal() {
   const animationFrameRef = useRef<number | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
-  // Initialize selected member when opening
+  const stopCamera = useCallback(() => {
+    if (animationFrameRef.current) {
+      cancelAnimationFrame(animationFrameRef.current);
+      animationFrameRef.current = null;
+    }
+    if (streamRef.current) {
+      streamRef.current.getTracks().forEach((track) => track.stop());
+      streamRef.current = null;
+    }
+    setCameraActive(false);
+  }, []);
+
   useEffect(() => {
     if (isQrModalOpen) {
       if (qrTargetMemberId && members.some((m) => m.id === qrTargetMemberId)) {
@@ -63,20 +74,19 @@ export function QrCharacterModal() {
         setActiveTab('show');
       } else if (members.length > 0) {
         setSelectedMemberId(members[0].id);
+        setActiveTab('show');
       } else {
-        setActiveTab('scan');
+        setActiveTab('camera');
       }
       setQrError(null);
       setCameraError(null);
     } else {
       stopCamera();
     }
-  }, [isQrModalOpen, qrTargetMemberId, members]);
+  }, [isQrModalOpen, qrTargetMemberId, members, stopCamera]);
 
-  // Selected member object
   const currentMember = members.find((m) => m.id === selectedMemberId) || members[0] || null;
 
-  // Generate QR code on canvas whenever currentMember changes in 'show' tab
   useEffect(() => {
     if (!isQrModalOpen || activeTab !== 'show' || !currentMember || !qrCanvasRef.current) {
       return;
@@ -101,17 +111,17 @@ export function QrCharacterModal() {
         (error) => {
           if (error) {
             console.error('QR rendering error:', error);
-            setQrError(isEn ? 'QR code generation error: ' + error.message : 'Ошибка формирования QR-кода: ' + error.message);
+            setQrError(t('party.qrGenError', { msg: error.message }));
           }
         }
       );
-    } catch (err: any) {
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : t('party.qrGenFailed');
       console.error('Failed to compress character for QR:', err);
-      setQrError(err?.message || (isEn ? 'Failed to generate QR' : 'Не удалось сгенерировать QR'));
+      setQrError(msg);
     }
-  }, [isQrModalOpen, activeTab, currentMember, isEn]);
+  }, [isQrModalOpen, activeTab, currentMember, t]);
 
-  // Copy raw QR payload string to clipboard
   const handleCopyCode = async () => {
     if (!currentMember) return;
     try {
@@ -119,13 +129,12 @@ export function QrCharacterModal() {
       await navigator.clipboard.writeText(payload);
       setCopied(true);
       setTimeout(() => setCopied(false), 2500);
-      showToast(isEn ? `Character ${currentMember.name} QR code copied to clipboard.` : `QR-код персонажа ${currentMember.name} скопирован в буфер обмена.`);
+      showToast(t('party.qrCopiedToast', { name: currentMember.name }));
     } catch (e) {
       console.error('Clipboard write error:', e);
     }
   };
 
-  // Download QR image as PNG
   const handleDownloadQrPng = () => {
     if (!qrCanvasRef.current || !currentMember) return;
     const url = qrCanvasRef.current.toDataURL('image/png');
@@ -138,12 +147,11 @@ export function QrCharacterModal() {
     document.body.removeChild(link);
   };
 
-  // Process a decoded QR string
   const handleImportDecodedString = useCallback(
     (codeStr: string) => {
       const trimmed = codeStr.trim();
       if (!trimmed) {
-        setCameraError(isEn ? 'Empty string to import' : 'Пустая строка для импорта');
+        setCameraError(t('party.qrEmptyStringError'));
         return;
       }
 
@@ -153,68 +161,23 @@ export function QrCharacterModal() {
           const ttrpgh = decompressFromQr(trimmed);
           imported = importCharacterFromTtrpgh(ttrpgh);
         } else {
-          // Fallback if full JSON was pasted
           imported = importCharacterFromTtrpgh(trimmed);
         }
 
         addMember(imported);
         audioService.playCriticalHit();
-        showToast(isEn ? `Hero ${imported.name} successfully imported via QR!` : `Герой ${imported.name} успешно импортирован через QR-код!`);
+        showToast(t('party.qrImportSuccessToast', { name: imported.name }));
         stopCamera();
         closeQrModal();
-      } catch (err: any) {
+      } catch (err: unknown) {
+        const msg = err instanceof Error ? err.message : t('party.qrRecognizeError');
         console.error('Failed to decompress QR:', err);
-        setCameraError(err?.message || (isEn ? 'Failed to recognize character QR code.' : 'Не удалось распознать QR-код персонажа.'));
+        setCameraError(msg);
       }
     },
-    [addMember, showToast, closeQrModal, isEn]
+    [addMember, showToast, closeQrModal, stopCamera, t]
   );
 
-  // Stop webcam stream
-  const stopCamera = () => {
-    if (animationFrameRef.current) {
-      cancelAnimationFrame(animationFrameRef.current);
-      animationFrameRef.current = null;
-    }
-    if (streamRef.current) {
-      streamRef.current.getTracks().forEach((track) => track.stop());
-      streamRef.current = null;
-    }
-    setCameraActive(false);
-  };
-
-  // Start webcam stream for real-time QR scanning
-  const startCamera = async () => {
-    stopCamera();
-    setCameraError(null);
-
-    try {
-      if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
-        setCameraError(isEn ? 'Webcam is not available in the current environment.' : 'Веб-камера недоступна в текущем окружении.');
-        return;
-      }
-
-      const stream = await navigator.mediaDevices.getUserMedia({
-        video: { facingMode: 'environment', width: { ideal: 640 }, height: { ideal: 480 } },
-      });
-
-      streamRef.current = stream;
-      setCameraActive(true);
-
-      if (videoRef.current) {
-        videoRef.current.srcObject = stream;
-        videoRef.current.setAttribute('playsinline', 'true');
-        await videoRef.current.play();
-        scanVideoFrame();
-      }
-    } catch (err: any) {
-      console.error('Camera access error:', err);
-      setCameraError(isEn ? 'Failed to access camera: ' + (err?.message || 'Permission denied') : 'Не удалось запустить камеру: ' + (err?.message || 'Доступ запрещен'));
-      setCameraActive(false);
-    }
-  };
-
-  // Loop scanning video frames with jsQR
   const scanVideoFrame = () => {
     if (!videoRef.current || !scanCanvasRef.current || !streamRef.current) {
       return;
@@ -247,7 +210,37 @@ export function QrCharacterModal() {
     animationFrameRef.current = requestAnimationFrame(scanVideoFrame);
   };
 
-  // Scan QR from an uploaded file image
+  const startCamera = async () => {
+    stopCamera();
+    setCameraError(null);
+
+    try {
+      if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+        setCameraError(t('party.qrCameraUnavailable'));
+        return;
+      }
+
+      const stream = await navigator.mediaDevices.getUserMedia({
+        video: { facingMode: 'environment', width: { ideal: 640 }, height: { ideal: 480 } },
+      });
+
+      streamRef.current = stream;
+      setCameraActive(true);
+
+      if (videoRef.current) {
+        videoRef.current.srcObject = stream;
+        videoRef.current.setAttribute('playsinline', 'true');
+        await videoRef.current.play();
+        scanVideoFrame();
+      }
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : t('party.qrPermissionDenied');
+      console.error('Camera access error:', err);
+      setCameraError(t('party.qrCameraError', { msg }));
+      setCameraActive(false);
+    }
+  };
+
   const handleScanImageFile = (file: File) => {
     setCameraError(null);
     const reader = new FileReader();
@@ -268,7 +261,7 @@ export function QrCharacterModal() {
         if (code && code.data) {
           handleImportDecodedString(code.data);
         } else {
-          setCameraError(isEn ? 'QR code was not detected in the uploaded image.' : 'QR-код не обнаружен на загруженном изображении.');
+          setCameraError(t('party.qrNotFoundInImage'));
         }
       };
       img.src = e.target?.result as string;
@@ -277,7 +270,6 @@ export function QrCharacterModal() {
     reader.readAsDataURL(file);
   };
 
-  // Drop image on scan zone
   const handleDropScan = (e: React.DragEvent) => {
     e.preventDefault();
     if (e.dataTransfer.files && e.dataTransfer.files.length > 0) {
@@ -287,245 +279,232 @@ export function QrCharacterModal() {
 
   if (!isQrModalOpen) return null;
 
+  const handleTabChange = (nextTab: QrModalTab) => {
+    if (nextTab !== 'camera') {
+      stopCamera();
+    }
+    setCameraError(null);
+    setActiveTab(nextTab);
+  };
+
+  const qrTabs = [
+    {
+      id: 'show' as const,
+      label: t('party.qrTabShow'),
+      icon: <QrCode className="w-3.5 h-3.5" />,
+      disabled: members.length === 0,
+    },
+    {
+      id: 'camera' as const,
+      label: t('party.qrTabCamera'),
+      icon: <Camera className="w-3.5 h-3.5" />,
+    },
+    {
+      id: 'upload' as const,
+      label: t('party.qrTabUpload'),
+      icon: <Upload className="w-3.5 h-3.5" />,
+    },
+    {
+      id: 'paste' as const,
+      label: t('party.qrTabPaste'),
+      icon: <FileText className="w-3.5 h-3.5" />,
+    },
+  ];
+
   return (
-    <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-md p-3 select-none font-sans animate-in fade-in duration-200"
-      onDragOver={(e) => e.preventDefault()}
-      onDrop={handleDropScan}
+    <Modal
+      isOpen={isQrModalOpen}
+      onClose={() => {
+        stopCamera();
+        closeQrModal();
+      }}
+      size="lg"
+      icon={<QrCode className="w-4 h-4 text-semantic-heal" />}
+      title={t('party.qrTitle')}
+      subtitle={t('party.qrSubtitle')}
+      bodyClassName="p-0 flex flex-col overflow-hidden"
+      className="select-none"
     >
-      <div className="w-full max-w-xl bg-[rgba(16,20,28,0.95)] backdrop-blur-2xl border border-[rgba(255,255,255,0.1)] rounded-2xl shadow-[0_24px_60px_rgba(0,0,0,0.85)] text-gray-100 flex flex-col max-h-[92vh] overflow-hidden">
-        {/* Top Header */}
-        <div className="px-5 py-4 border-b border-border-subtle bg-[#121622] flex items-center justify-between">
-          <div className="flex items-center gap-2.5">
-            <div className="w-8 h-8 rounded-lg bg-emerald-950/60 border border-emerald-500/50 flex items-center justify-center text-emerald-400 shadow-sm">
-              <QrCode className="w-4 h-4" />
-            </div>
-            <div>
-              <h2 className="text-sm font-bold text-white tracking-tight">
-                {isEn ? 'Offline QR Character Exchange (.ttrpgh)' : 'Оффлайн QR-обмен персонажами (.ttrpgh)'}
-              </h2>
-              <p className="text-[11px] text-gray-400">
-                {isEn ? '100% offline transfer between PC and smartphones without cables or Wi-Fi' : '100% автономная передача между ПК и смартфонами без проводов и Wi-Fi'}
-              </p>
-            </div>
-          </div>
-
-          <button
-            type="button"
-            onClick={() => {
-              stopCamera();
-              closeQrModal();
-            }}
-            className="p-1.5 rounded-lg text-gray-400 hover:text-white hover:bg-white/10 transition-colors cursor-pointer"
-            title={isEn ? 'Close' : 'Закрыть окно'}
-          >
-            <X className="w-5 h-5" />
-          </button>
+      <div
+        className="flex flex-col flex-1 min-h-0 overflow-hidden"
+        onDragOver={(e) => e.preventDefault()}
+        onDrop={handleDropScan}
+      >
+        <div className="px-5 pt-2 bg-surface border-b border-hairline shrink-0">
+          <Tabs
+            variant="underline"
+            size="sm"
+            items={qrTabs}
+            activeId={activeTab}
+            onChange={handleTabChange}
+          />
         </div>
 
-        {/* Tab Selector */}
-        <div className="flex border-b border-border-subtle bg-[#0e121a] px-5 pt-2">
-          <button
-            type="button"
-            onClick={() => {
-              stopCamera();
-              setActiveTab('show');
-            }}
-            disabled={members.length === 0}
-            className={`px-4 py-2 text-xs font-bold flex items-center gap-2 border-b-2 transition-all cursor-pointer ${
-              activeTab === 'show'
-                ? 'border-emerald-500 text-emerald-300 bg-emerald-950/20'
-                : 'border-transparent text-gray-400 hover:text-gray-200'
-            } disabled:opacity-40 disabled:cursor-not-allowed`}
-          >
-            <QrCode className="w-3.5 h-3.5" />
-            <span>{isEn ? 'Show Character QR' : 'Показать QR героя'}</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => setActiveTab('scan')}
-            className={`px-4 py-2 text-xs font-bold flex items-center gap-2 border-b-2 transition-all cursor-pointer ${
-              activeTab === 'scan'
-                ? 'border-emerald-500 text-emerald-300 bg-emerald-950/20'
-                : 'border-transparent text-gray-400 hover:text-gray-200'
-            }`}
-          >
-            <Camera className="w-3.5 h-3.5" />
-            <span>{isEn ? 'Scan / Import' : 'Сканировать / Импортировать'}</span>
-          </button>
-        </div>
-
-        {/* Content Area */}
         <div className="p-5 overflow-y-auto space-y-4">
-          {/* ============================================================= */}
-          {/* TAB 1: SHOW QR CODE                                           */}
-          {/* ============================================================= */}
           {activeTab === 'show' && currentMember && (
-            <div className="space-y-4 animate-in fade-in duration-150">
-              {/* Member Selector (if multiple) */}
+            <div className="space-y-4">
               {members.length > 1 && (
-                <div className="flex items-center justify-between gap-3 bg-[#131824] p-2.5 rounded-xl border border-border-subtle">
-                  <span className="text-xs font-medium text-gray-300">{isEn ? 'Select character:' : 'Выберите героя:'}</span>
-                  <select
+                <Card
+                  variant="subtle"
+                  className="flex items-center justify-between gap-3 p-2.5 border-hairline"
+                >
+                  <span className="text-xs font-medium text-secondary shrink-0">
+                    {t('party.qrSelectChar')}
+                  </span>
+                  <Select
                     value={selectedMemberId}
                     onChange={(e) => setSelectedMemberId(e.target.value)}
-                    className="bg-[#0b0e14] border border-slate-700 rounded-lg px-3 py-1.5 text-xs text-white outline-none focus:border-emerald-500 max-w-xs truncate"
-                  >
-                    {members.map((m) => (
-                      <option key={m.id} value={m.id}>
-                        {m.name} ({m.characterClass || (isEn ? 'Hero' : 'Герой')}, {m.level || 1} {isEn ? 'lvl' : 'ур.'})
-                      </option>
-                    ))}
-                  </select>
-                </div>
+                    className="max-w-xs"
+                    options={members.map((m) => ({
+                      value: m.id,
+                      label: `${m.name} (${m.characterClass || t('party.heroFallback')}, ${
+                        m.level || 1
+                      } ${t('party.qrLvlPrefix')})`,
+                    }))}
+                  />
+                </Card>
               )}
 
-              {/* QR Code Presentation Box */}
-              <div className="flex flex-col items-center justify-center p-4 bg-white rounded-2xl border-4 border-[#1e2638] shadow-[0_10px_30px_rgba(0,0,0,0.5)] mx-auto w-fit">
+              <div className="flex flex-col items-center justify-center p-4 bg-white rounded-xl border border-border-strong mx-auto w-fit">
                 <canvas ref={qrCanvasRef} className="block rounded-lg" />
-                <div className="mt-2 text-center text-[11px] font-mono font-bold text-gray-800">
-                  {currentMember.name} • {isEn ? 'Lvl' : 'Ур.'} {currentMember.level || 1} {currentMember.characterClass}
+                <div className="mt-2 text-center text-[11px] font-mono font-bold text-black tabular-nums">
+                  {currentMember.name} • {t('party.qrLvlPrefix')} {currentMember.level || 1}{' '}
+                  {currentMember.characterClass}
                 </div>
               </div>
 
               {qrError && (
-                <div className="p-3 rounded-lg bg-red-950/40 border border-red-500/50 text-xs text-red-300 flex items-center gap-2">
-                  <AlertCircle className="w-4 h-4 shrink-0 text-red-400" />
+                <div className="p-3 rounded-lg bg-semantic-damage-bg border border-semantic-damage-border text-xs text-semantic-damage flex items-center gap-2">
+                  <AlertCircle className="w-4 h-4 shrink-0" />
                   <span>{qrError}</span>
                 </div>
               )}
 
-              {/* Quick Stat Badges */}
               <div className="grid grid-cols-3 gap-2 text-center text-xs">
-                <div className="bg-[#131824] p-2.5 rounded-xl border border-border-subtle flex flex-col items-center justify-center">
-                  <span className="text-[10px] text-gray-400 uppercase tracking-wider">{isEn ? 'Armor Class' : 'Класс брони'}</span>
-                  <div className="flex items-center gap-1 font-mono font-bold text-white text-sm mt-0.5">
-                    <Shield className="w-3.5 h-3.5 text-emerald-400" />
+                <Card variant="subtle" className="p-2.5 border-hairline flex flex-col items-center justify-center">
+                  <span className="text-[10px] text-muted uppercase tracking-wider">
+                    {t('party.ac')}
+                  </span>
+                  <div className="flex items-center gap-1 font-mono tabular-nums font-bold text-primary text-sm mt-0.5">
+                    <Shield className="w-3.5 h-3.5 text-semantic-heal" />
                     <span>{currentMember.ac}</span>
                   </div>
-                </div>
+                </Card>
 
-                <div className="bg-[#131824] p-2.5 rounded-xl border border-border-subtle flex flex-col items-center justify-center">
-                  <span className="text-[10px] text-gray-400 uppercase tracking-wider">{isEn ? 'Hit Points' : 'Здоровье'}</span>
-                  <div className="flex items-center gap-1 font-mono font-bold text-white text-sm mt-0.5">
-                    <Heart className="w-3.5 h-3.5 text-red-400" />
+                <Card variant="subtle" className="p-2.5 border-hairline flex flex-col items-center justify-center">
+                  <span className="text-[10px] text-muted uppercase tracking-wider">
+                    {t('party.hp')}
+                  </span>
+                  <div className="flex items-center gap-1 font-mono tabular-nums font-bold text-primary text-sm mt-0.5">
+                    <Heart className="w-3.5 h-3.5 text-semantic-damage" />
                     <span>
-                      {currentMember.currentHp !== undefined ? currentMember.currentHp : currentMember.maxHp} / {currentMember.maxHp}
+                      {currentMember.currentHp !== undefined
+                        ? currentMember.currentHp
+                        : currentMember.maxHp}{' '}
+                      / {currentMember.maxHp}
                     </span>
                   </div>
-                </div>
+                </Card>
 
-                <div className="bg-[#131824] p-2.5 rounded-xl border border-border-subtle flex flex-col items-center justify-center">
-                  <span className="text-[10px] text-gray-400 uppercase tracking-wider">{isEn ? 'Speed' : 'Скорость'}</span>
-                  <span className="font-mono font-bold text-white text-sm mt-0.5">
-                    {currentMember.speed || (isEn ? '30 ft.' : '30 фт.')}
+                <Card variant="subtle" className="p-2.5 border-hairline flex flex-col items-center justify-center">
+                  <span className="text-[10px] text-muted uppercase tracking-wider">
+                    {t('party.qrSpeedLabel')}
                   </span>
-                </div>
+                  <span className="font-mono tabular-nums font-bold text-primary text-sm mt-0.5">
+                    {currentMember.speed || t('party.defaultSpeed')}
+                  </span>
+                </Card>
               </div>
 
-              {/* Action buttons */}
               <div className="flex items-center justify-center gap-2.5 pt-2">
-                <button
-                  type="button"
+                <Button
+                  variant="secondary"
+                  size="sm"
                   onClick={handleCopyCode}
-                  className="px-4 py-2 rounded-xl bg-[#1b2230] hover:bg-[#253042] text-xs font-bold text-gray-200 border border-border-subtle flex items-center gap-1.5 transition-all cursor-pointer"
+                  icon={
+                    copied ? (
+                      <Check className="w-3.5 h-3.5 text-semantic-heal" />
+                    ) : (
+                      <Copy className="w-3.5 h-3.5 text-muted" />
+                    )
+                  }
                 >
-                  {copied ? (
-                    <>
-                      <Check className="w-3.5 h-3.5 text-emerald-400" />
-                      <span className="text-emerald-300">{isEn ? 'Code copied!' : 'Код скопирован!'}</span>
-                    </>
-                  ) : (
-                    <>
-                      <Copy className="w-3.5 h-3.5 text-gray-400" />
-                      <span>{isEn ? 'Copy Code' : 'Копировать код'}</span>
-                    </>
-                  )}
-                </button>
+                  {copied ? t('party.qrCopiedBtn') : t('party.qrCopyCodeBtn')}
+                </Button>
 
-                <button
-                  type="button"
+                <Button
+                  variant="success"
+                  size="sm"
                   onClick={handleDownloadQrPng}
-                  className="px-4 py-2 rounded-xl bg-emerald-950/60 hover:bg-emerald-900/70 text-xs font-bold text-emerald-300 border border-emerald-600/70 flex items-center gap-1.5 transition-all cursor-pointer shadow-sm"
+                  icon={<Download className="w-3.5 h-3.5" />}
                 >
-                  <Download className="w-3.5 h-3.5 text-emerald-400" />
-                  <span>{isEn ? 'Download PNG' : 'Скачать PNG'}</span>
-                </button>
+                  {t('party.qrDownloadPngBtn')}
+                </Button>
               </div>
             </div>
           )}
 
-          {/* ============================================================= */}
-          {/* TAB 2: SCAN OR IMPORT QR CODE                                 */}
-          {/* ============================================================= */}
-          {activeTab === 'scan' && (
-            <div className="space-y-4 animate-in fade-in duration-150">
-              {/* Webcam Live Scanner */}
-              <div className="bg-[#121622] p-4 rounded-xl border border-border-subtle space-y-3">
-                <div className="flex items-center justify-between">
+          {activeTab === 'camera' && (
+            <div className="space-y-4">
+              <Card variant="subtle" className="p-4 border-hairline space-y-3">
+                <div className="flex items-center justify-between gap-2 flex-wrap">
                   <div className="flex items-center gap-2">
-                    <Camera className="w-4 h-4 text-emerald-400" />
-                    <span className="text-xs font-bold text-white">
-                      {isEn ? 'Camera scan (Laptop / Smartphone)' : 'Сканирование камерой ноутбука / смартфона'}
+                    <Camera className="w-4 h-4 text-semantic-heal" />
+                    <span className="text-xs font-semibold text-primary">
+                      {t('party.qrCameraTitle')}
                     </span>
                   </div>
 
                   {!cameraActive ? (
-                    <button
-                      type="button"
+                    <Button
+                      variant="success"
+                      size="sm"
                       onClick={startCamera}
-                      className="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs flex items-center gap-1.5 transition-all cursor-pointer shadow-sm"
+                      icon={<Camera className="w-3.5 h-3.5" />}
                     >
-                      <Camera className="w-3.5 h-3.5" />
-                      <span>{isEn ? 'Start Camera' : 'Включить камеру'}</span>
-                    </button>
+                      {t('party.qrStartCamera')}
+                    </Button>
                   ) : (
-                    <button
-                      type="button"
+                    <Button
+                      variant="danger"
+                      size="sm"
                       onClick={stopCamera}
-                      className="px-3 py-1.5 rounded-lg bg-red-950/60 hover:bg-red-900/60 text-red-300 border border-red-600/50 font-bold text-xs flex items-center gap-1.5 transition-all cursor-pointer"
+                      icon={<VideoOff className="w-3.5 h-3.5" />}
                     >
-                      <VideoOff className="w-3.5 h-3.5" />
-                      <span>{isEn ? 'Stop Camera' : 'Остановить камеру'}</span>
-                    </button>
+                      {t('party.qrStopCamera')}
+                    </Button>
                   )}
                 </div>
 
+                <p className="text-[11px] text-muted">{t('party.qrCameraDesc')}</p>
+
                 {cameraActive && (
-                  <div className="relative rounded-lg overflow-hidden border border-emerald-500/40 bg-black aspect-video flex items-center justify-center">
+                  <div className="relative rounded-lg overflow-hidden border border-semantic-heal-border bg-canvas aspect-video flex items-center justify-center">
                     <video ref={videoRef} className="w-full h-full object-cover" />
-                    {/* Viewfinder crosshairs */}
-                    <div className="absolute inset-8 border-2 border-emerald-400/60 rounded-xl pointer-events-none flex items-center justify-center">
-                      <div className="text-[10px] font-mono text-emerald-300 bg-black/60 px-2 py-0.5 rounded">
-                        {isEn ? 'Point camera at character QR code' : 'Наведите камеру на QR-код'}
+                    <div className="absolute inset-8 border-2 border-semantic-heal rounded-xl pointer-events-none flex items-center justify-center">
+                      <div className="text-[10px] font-mono text-semantic-heal bg-canvas/80 px-2 py-0.5 rounded">
+                        {t('party.qrPointCamera')}
                       </div>
                     </div>
                   </div>
                 )}
-                {/* Hidden canvas for processing video frames */}
                 <canvas ref={scanCanvasRef} className="hidden" />
-              </div>
+              </Card>
+            </div>
+          )}
 
-              {cameraError && (
-                <div className="p-3 rounded-lg bg-red-950/40 border border-red-500/50 text-xs text-red-300 flex items-center gap-2">
-                  <AlertCircle className="w-4 h-4 shrink-0 text-red-400" />
-                  <span>{cameraError}</span>
-                </div>
-              )}
-
-              {/* Upload image file with QR */}
-              <div
+          {activeTab === 'upload' && (
+            <div className="space-y-4">
+              <Card
+                variant="interactive"
                 onClick={() => fileInputRef.current?.click()}
-                className="p-4 rounded-xl border border-dashed border-slate-700 hover:border-emerald-500/80 bg-[#10141e] hover:bg-[#131926] transition-colors cursor-pointer text-center space-y-1.5"
+                className="p-8 border-dashed border-border-strong hover:border-border-accent text-center space-y-2 cursor-pointer"
               >
-                <Upload className="w-6 h-6 text-gray-400 mx-auto" />
-                <div className="text-xs font-semibold text-gray-200">
-                  {isEn ? 'Upload QR image file or screenshot' : 'Загрузить фото или скриншот с QR-кодом'}
+                <Upload className="w-7 h-7 text-accent mx-auto" />
+                <div className="text-xs font-semibold text-primary">
+                  {t('party.qrUploadTitle')}
                 </div>
-                <p className="text-[11px] text-gray-500">
-                  {isEn ? 'Click to browse file or drag and drop image here' : 'Нажмите для выбора файла или перетащите изображение в это окно'}
-                </p>
+                <p className="text-[11px] text-muted">{t('party.qrUploadDesc')}</p>
                 <input
                   ref={fileInputRef}
                   type="file"
@@ -538,37 +517,45 @@ export function QrCharacterModal() {
                   }}
                   className="hidden"
                 />
-              </div>
+              </Card>
+            </div>
+          )}
 
-              {/* Paste Text Payload directly */}
-              <div className="bg-[#121622] p-3.5 rounded-xl border border-border-subtle space-y-2">
-                <label className="text-[11px] font-bold text-gray-300 flex items-center gap-1.5">
-                  <FileText className="w-3.5 h-3.5 text-gray-400" />
-                  <span>{isEn ? 'Or paste raw text code (TTRPGH:1:...):' : 'Или вставьте текстовый код (TTRPGH:1:...):'}</span>
-                </label>
-                <div className="flex gap-2">
-                  <input
-                    type="text"
-                    value={pastedCode}
-                    onChange={(e) => setPastedCode(e.target.value)}
-                    placeholder="TTRPGH:1:..."
-                    className="flex-1 bg-[#090c12] border border-slate-700 rounded-lg px-3 py-1.5 text-xs text-white outline-none focus:border-emerald-500 font-mono"
-                  />
-                  <button
-                    type="button"
-                    onClick={() => handleImportDecodedString(pastedCode)}
-                    disabled={!pastedCode.trim()}
-                    className="px-4 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs disabled:opacity-40 flex items-center gap-1.5 transition-all cursor-pointer shadow-sm"
-                  >
-                    <UserCheck className="w-3.5 h-3.5" />
-                    <span>{isEn ? 'Import' : 'Импорт'}</span>
-                  </button>
-                </div>
+          {activeTab === 'paste' && (
+            <Card variant="subtle" className="p-4 border-hairline space-y-3">
+              <label className="text-[11px] font-semibold text-secondary flex items-center gap-1.5">
+                <FileText className="w-3.5 h-3.5 text-muted" />
+                <span>{t('party.qrPasteLabel')}</span>
+              </label>
+              <Textarea
+                monospace
+                rows={4}
+                value={pastedCode}
+                onChange={(e) => setPastedCode(e.target.value)}
+                placeholder="TTRPGH:1:..."
+              />
+              <div className="flex justify-end">
+                <Button
+                  variant="primary"
+                  size="sm"
+                  onClick={() => handleImportDecodedString(pastedCode)}
+                  disabled={!pastedCode.trim()}
+                  icon={<UserCheck className="w-3.5 h-3.5" />}
+                >
+                  {t('party.qrImportBtn')}
+                </Button>
               </div>
+            </Card>
+          )}
+
+          {activeTab !== 'show' && cameraError && (
+            <div className="p-3 rounded-lg bg-semantic-damage-bg border border-semantic-damage-border text-xs text-semantic-damage flex items-center gap-2">
+              <AlertCircle className="w-4 h-4 shrink-0" />
+              <span>{cameraError}</span>
             </div>
           )}
         </div>
       </div>
-    </div>
+    </Modal>
   );
 }

@@ -1,6 +1,6 @@
 import { useState, useEffect, useCallback, useMemo } from 'react';
 import { useCombatStore } from '../store/combatStore';
-import { useSettingsStore } from '../store/settingsStore';
+import { useTranslation, getLocalizedName } from '../i18n';
 import { cleanRussianText } from '../utils/textUtils';
 import { Combatant } from '../types/combat';
 
@@ -76,7 +76,7 @@ export function useCombatNumpadHotkeys() {
     redoLastAction,
   } = useCombatStore();
 
-  const isEn = useSettingsStore((s) => s.language === 'en');
+  const { t, language } = useTranslation();
 
   const activeTarget: Combatant | null = useMemo(() => {
     if (combatants.length === 0) return null;
@@ -112,13 +112,13 @@ export function useCombatNumpadHotkeys() {
         if ((e.key === 'z' || e.key === 'Z') && !e.shiftKey) {
           e.preventDefault();
           undoLastAction();
-          showFeedback(isEn ? 'Action undone (Ctrl+Z)' : 'Действие отменено (Ctrl+Z)', 'undo');
+          showFeedback(t('combatServices.hotkeyUndone'), 'undo');
           return;
         }
         if (((e.key === 'z' || e.key === 'Z') && e.shiftKey) || e.key === 'y' || e.key === 'Y') {
           e.preventDefault();
           redoLastAction();
-          showFeedback(isEn ? 'Action redone (Ctrl+Y)' : 'Действие возвращено (Ctrl+Y)', 'redo');
+          showFeedback(t('combatServices.hotkeyRedone'), 'redo');
           return;
         }
       }
@@ -154,7 +154,8 @@ export function useCombatNumpadHotkeys() {
         // If buffer is currently being typed with numbers, don't trigger knockout unless empty
         if (globalBuffer.trim().length === 0 && activeTarget) {
           e.preventDefault();
-          const targetName = isEn ? (activeTarget.name || activeTarget.nameRu || '') : cleanRussianText(activeTarget.nameRu || activeTarget.name);
+          const rawTargetName = getLocalizedName(activeTarget, language);
+          const targetName = language === 'en' ? rawTargetName : cleanRussianText(rawTargetName);
 
           if (activeTarget.hp > 0) {
             // Knockout -> 0 HP & dying
@@ -163,7 +164,7 @@ export function useCombatNumpadHotkeys() {
               isDying: true,
               isDead: false,
             });
-            showFeedback(isEn ? `${targetName} unconscious (0 HP)` : `${targetName} без сознания (0 ОЗ)`, 'knockout');
+            showFeedback(t('combatServices.hotkeyUnconscious', { name: targetName }), 'knockout');
           } else if (!activeTarget.isDead) {
             // Already 0 HP -> Mark Dead
             updateCombatant(activeTarget.id, {
@@ -171,7 +172,7 @@ export function useCombatNumpadHotkeys() {
               isDying: false,
               isDead: true,
             });
-            showFeedback(isEn ? `${targetName} killed!` : `${targetName} погиб!`, 'knockout');
+            showFeedback(t('combatServices.hotkeyKilled', { name: targetName }), 'knockout');
           } else {
             // Revive with 1 HP
             updateCombatant(activeTarget.id, {
@@ -179,7 +180,7 @@ export function useCombatNumpadHotkeys() {
               isDying: false,
               isDead: false,
             });
-            showFeedback(isEn ? `${targetName} revived (1 HP)` : `${targetName} возвращён в строй (1 ОЗ)`, 'heal');
+            showFeedback(t('combatServices.hotkeyRevived', { name: targetName }), 'heal');
           }
           return;
         }
@@ -246,7 +247,8 @@ export function useCombatNumpadHotkeys() {
         e.preventDefault();
 
         const currentBuf = globalBuffer.trim();
-        const targetName = isEn ? (activeTarget.name || activeTarget.nameRu || '') : cleanRussianText(activeTarget.nameRu || activeTarget.name);
+        const rawTargetName = getLocalizedName(activeTarget, language);
+        const targetName = language === 'en' ? rawTargetName : cleanRussianText(rawTargetName);
 
         // Check operation type
         let op: 'damage' | 'heal' | 'temp_hp' = 'damage'; // default to damage
@@ -260,13 +262,13 @@ export function useCombatNumpadHotkeys() {
         if (amount > 0) {
           if (op === 'damage') {
             applyDamage(activeTarget.id, amount);
-            showFeedback(isEn ? `-${amount} HP damage to ${targetName}` : `-${amount} ОЗ урона по ${targetName}`, 'damage');
+            showFeedback(t('combatServices.hotkeyDamage', { amount, name: targetName }), 'damage');
           } else if (op === 'heal') {
             applyHealing(activeTarget.id, amount);
-            showFeedback(isEn ? `+${amount} HP healing to ${targetName}` : `+${amount} ОЗ лечения для ${targetName}`, 'heal');
+            showFeedback(t('combatServices.hotkeyHeal', { amount, name: targetName }), 'heal');
           } else if (op === 'temp_hp') {
             applyTempHp(activeTarget.id, amount);
-            showFeedback(isEn ? `+${amount} temp HP to ${targetName}` : `+${amount} врем. ОЗ для ${targetName}`, 'temp_hp');
+            showFeedback(t('combatServices.hotkeyTempHp', { amount, name: targetName }), 'temp_hp');
           }
         }
 
@@ -288,6 +290,8 @@ export function useCombatNumpadHotkeys() {
     undoLastAction,
     redoLastAction,
     showFeedback,
+    t,
+    language,
   ]);
 
   return { activeTarget };

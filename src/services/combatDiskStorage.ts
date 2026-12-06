@@ -17,8 +17,8 @@ export interface ActiveCombatSaveData {
 
 const STORAGE_FILE_NAME = 'combat_active.json';
 const LEGACY_FILE_NAME = 'active_session.json';
-const LOCAL_STORAGE_KEY = 'dnd_ait_combat_active';
-const LEGACY_STORAGE_KEY = 'dnd_ait_active_session';
+const LOCAL_STORAGE_KEY = 'ttrpg_helper_combat_active';
+const LEGACY_STORAGE_KEYS = ['dnd_ait_combat_active', 'dnd_ait_active_session'] as const;
 
 let autosaveTimer: ReturnType<typeof setTimeout> | null = null;
 
@@ -84,39 +84,41 @@ export async function loadActiveCombatFromDisk(): Promise<ActiveCombatSaveData |
   // 1. Try Tauri FS combat_active.json
   try {
     const { readTextFile, BaseDirectory } = await import('@tauri-apps/plugin-fs');
-    try {
-      const content = await readTextFile(STORAGE_FILE_NAME, { baseDir: BaseDirectory.AppData });
-      if (content) {
-        const parsed = JSON.parse(content);
-        if (parsed && Array.isArray(parsed.combatants)) {
-          return parsed;
-        }
-      }
-    } catch {
-      // Try legacy file if combat_active doesn't exist yet
+    for (const fileName of [STORAGE_FILE_NAME, LEGACY_FILE_NAME]) {
       try {
-        const legacyContent = await readTextFile(LEGACY_FILE_NAME, { baseDir: BaseDirectory.AppData });
-        if (legacyContent) {
-          const parsed = JSON.parse(legacyContent);
+        const content = await readTextFile(fileName, { baseDir: BaseDirectory.AppData });
+        if (content) {
+          const parsed = JSON.parse(content);
           if (parsed && Array.isArray(parsed.combatants)) {
             return parsed;
           }
         }
       } catch {
-        // No file on disk
+        // Try next candidate
       }
     }
   } catch {
     // Not in Tauri runtime
   }
 
-  // 2. Try localStorage fallback
+  // 2. Try localStorage fallback (primary key then legacy dnd_ait_* fallbacks)
   try {
-    const raw = localStorage.getItem(LOCAL_STORAGE_KEY) || localStorage.getItem(LEGACY_STORAGE_KEY);
-    if (raw) {
-      const parsed = JSON.parse(raw);
-      if (parsed && Array.isArray(parsed.combatants)) {
-        return parsed;
+    if (typeof localStorage !== 'undefined') {
+      const candidates = [LOCAL_STORAGE_KEY, ...LEGACY_STORAGE_KEYS];
+      for (const key of candidates) {
+        const raw = localStorage.getItem(key);
+        if (!raw) continue;
+        const parsed = JSON.parse(raw);
+        if (parsed && Array.isArray(parsed.combatants)) {
+          if (key !== LOCAL_STORAGE_KEY) {
+            try {
+              localStorage.setItem(LOCAL_STORAGE_KEY, raw);
+            } catch {
+              // Ignore quota errors while migrating read
+            }
+          }
+          return parsed;
+        }
       }
     }
   } catch (e) {
@@ -134,18 +136,33 @@ export async function clearActiveCombatDisk(): Promise<void> {
     const { writeTextFile, BaseDirectory } = await import('@tauri-apps/plugin-fs');
     await writeTextFile(
       STORAGE_FILE_NAME,
-      JSON.stringify({ combatants: [], currentTurnIndex: 0, roundCounter: 1, activeCombatantId: null, timestamp: Date.now(), version: '2.0' }, null, 2),
+      JSON.stringify(
+        {
+          combatants: [],
+          currentTurnIndex: 0,
+          roundCounter: 1,
+          activeCombatantId: null,
+          timestamp: Date.now(),
+          version: '2.0',
+        },
+        null,
+        2
+      ),
       { baseDir: BaseDirectory.AppData }
     );
   } catch {
-    // Ignore
+    // Ignore when not running in Tauri
   }
 
   try {
-    localStorage.removeItem(LOCAL_STORAGE_KEY);
-    localStorage.removeItem(LEGACY_STORAGE_KEY);
+    if (typeof localStorage !== 'undefined') {
+      localStorage.removeItem(LOCAL_STORAGE_KEY);
+      for (const legacyKey of LEGACY_STORAGE_KEYS) {
+        localStorage.removeItem(legacyKey);
+      }
+    }
   } catch {
-    // Ignore
+    // Ignore storage errors
   }
 }
 

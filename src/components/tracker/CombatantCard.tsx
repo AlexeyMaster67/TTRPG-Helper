@@ -13,6 +13,7 @@ import { usePartyStore } from '../../store/partyStore';
 import { useDice3dStore } from '../../store/dice3dStore';
 import { useDiceAnimationStore } from '../../store/diceAnimationStore';
 import { calculateEffectiveStats } from '../../engine/effectStackEngine';
+import { Badge, Button, Select } from '../ui';
 import {
   CombatantHeader,
   CombatantHealthControls,
@@ -28,29 +29,38 @@ export interface CombatantCardProps {
   isInspected: boolean;
 }
 
-export function CombatantCard({ combatant, isActiveTurn, isInspected }: CombatantCardProps) {
-  const {
-    applyDamage,
-    applyHealing,
-    rollDeathSave,
-    removeCondition,
-    addCondition,
-    toggleReaction,
-    toggleConcentration,
-    removeCombatant,
-    updateCombatant,
-    setInspectedCombatantId,
-    currentTargetId,
-    toggleCurrentTargetId,
-    isTargetingMode,
-    pendingAttackerId,
-    pendingAttackAction,
-    executeTargetedStrike,
-    nextTurn,
-    openTargetedAttack,
-    startTargetingMode,
-    addDiceLog,
-  } = useCombatStore();
+const SIZE_GRID_OPTIONS = [
+  { value: 'Medium', label: '1×1' },
+  { value: 'Large', label: '2×2' },
+  { value: 'Huge', label: '3×3' },
+  { value: 'Gargantuan', label: '4×4' },
+];
+
+export const CombatantCard = React.memo(function CombatantCard({
+  combatant,
+  isActiveTurn,
+  isInspected,
+}: CombatantCardProps) {
+  const applyDamage = useCombatStore((s) => s.applyDamage);
+  const applyHealing = useCombatStore((s) => s.applyHealing);
+  const rollDeathSave = useCombatStore((s) => s.rollDeathSave);
+  const removeCondition = useCombatStore((s) => s.removeCondition);
+  const addCondition = useCombatStore((s) => s.addCondition);
+  const toggleReaction = useCombatStore((s) => s.toggleReaction);
+  const toggleConcentration = useCombatStore((s) => s.toggleConcentration);
+  const removeCombatant = useCombatStore((s) => s.removeCombatant);
+  const updateCombatant = useCombatStore((s) => s.updateCombatant);
+  const setInspectedCombatantId = useCombatStore((s) => s.setInspectedCombatantId);
+  const currentTargetId = useCombatStore((s) => s.currentTargetId);
+  const toggleCurrentTargetId = useCombatStore((s) => s.toggleCurrentTargetId);
+  const isTargetingMode = useCombatStore((s) => s.isTargetingMode);
+  const pendingAttackerId = useCombatStore((s) => s.pendingAttackerId);
+  const pendingAttackAction = useCombatStore((s) => s.pendingAttackAction);
+  const executeTargetedStrike = useCombatStore((s) => s.executeTargetedStrike);
+  const nextTurn = useCombatStore((s) => s.nextTurn);
+  const openTargetedAttack = useCombatStore((s) => s.openTargetedAttack);
+  const startTargetingMode = useCombatStore((s) => s.startTargetingMode);
+  const addDiceLog = useCombatStore((s) => s.addDiceLog);
 
   const roundCounter = useCombatStore((s) => s.roundCounter);
   const combatantEffects = useCombatStore((s) => s.activeEffects[combatant.id]) || [];
@@ -62,21 +72,18 @@ export function CombatantCard({ combatant, isActiveTurn, isInspected }: Combatan
     combatantEffects
   );
 
-  const { language } = useTranslation();
-  const isEn = language === 'en';
-  const cardDisplayName: string = isEn
-    ? (combatant.name && !/[а-яА-ЯёЁ]/.test(combatant.name)
+  const { t, language } = useTranslation();
+  const cardDisplayName: string =
+    language === 'en'
+      ? combatant.name && !/[а-яА-ЯёЁ]/.test(combatant.name)
         ? combatant.name
-        : (localizeMonsterName(combatant.nameRu || combatant.name, 'en') || combatant.name || ''))
-    : cleanRussianText(combatant.nameRu || combatant.name || '');
+        : localizeMonsterName(combatant.nameRu || combatant.name, 'en') || combatant.name || ''
+      : cleanRussianText(combatant.nameRu || combatant.name || '');
 
   const [isEditingInit, setIsEditingInit] = useState(false);
   const [tempInit, setTempInit] = useState(String(combatant.initiative));
-
-  // Floating HP Popover state
   const [isHpPopoverOpen, setIsHpPopoverOpen] = useState(false);
 
-  // Floating Combat Numbers (Damage / Heal badge animation)
   interface FloatingCombatNumber {
     id: string;
     text: string;
@@ -127,7 +134,6 @@ export function CombatantCard({ combatant, isActiveTurn, isInspected }: Combatan
   const isTarget = currentTargetId === combatant.id;
   const deathSaves = combatant.deathSaves || { successes: 0, failures: 0 };
 
-  // HP actions
   const handleDamage = (e: React.MouseEvent, amount: number) => {
     e.stopPropagation();
     applyDamage(combatant.id, [{ amount, type: 'Slashing' as DamageType }]);
@@ -156,13 +162,21 @@ export function CombatantCard({ combatant, isActiveTurn, isInspected }: Combatan
     const res = rollDeathSave(combatant.id);
     if (res) {
       const isSecret = useDice3dStore.getState().isSecretRoll;
-      const deathTitle = isEn ? `${cardDisplayName}: Death Save` : `${cardDisplayName}: Спасбросок от смерти`;
-      const deathSubtitle = isEn
-        ? (res.revived ? 'Revived with 1 HP!' : res.isDead ? 'Character died' : res.successesAdded > 0 ? 'Success' : 'Failure')
-        : (res.revived ? 'Встал с 1 ОЗ!' : res.isDead ? 'Смерть персонажа' : res.successesAdded > 0 ? 'Успех' : 'Провал');
-      const deathResultDisplay = isEn
-        ? (res.revived ? 'Revived with 1 HP!' : res.isDead ? 'Dead' : res.successesAdded > 0 ? 'Success' : 'Failure')
-        : (res.revived ? 'Встал с 1 ОЗ!' : res.isDead ? 'Смерть' : res.successesAdded > 0 ? 'Успех' : 'Провал');
+      const deathTitle = t('combat.deathSaveShortTitle', { name: cardDisplayName });
+      const deathSubtitle = res.revived
+        ? t('combat.deathSaveRevived')
+        : res.isDead
+        ? t('combat.deathSaveDied')
+        : res.successesAdded > 0
+        ? t('combat.deathSaveSuccessShort')
+        : t('combat.deathSaveFailureShort');
+      const deathResultDisplay = res.revived
+        ? t('combat.deathSaveRevived')
+        : res.isDead
+        ? t('combat.deathSaveDeadShort')
+        : res.successesAdded > 0
+        ? t('combat.deathSaveSuccessShort')
+        : t('combat.deathSaveFailureShort');
 
       useDiceAnimationStore.getState().triggerRoll({
         title: deathTitle,
@@ -205,26 +219,40 @@ export function CombatantCard({ combatant, isActiveTurn, isInspected }: Combatan
     }
   };
 
-  const handleQuickSaveRoll = (_statName: string, nameRu: string, bonus: number) => {
+  const handleQuickSaveRoll = (_statName: string, localizedAbility: string, bonus: number) => {
     const d20 = Math.floor(Math.random() * 20) + 1;
     const total = d20 + bonus;
-    const timeStr = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+    const timeStr = new Date().toLocaleTimeString([], {
+      hour: '2-digit',
+      minute: '2-digit',
+      second: '2-digit',
+    });
     const isSecret = useDice3dStore.getState().isSecretRoll;
-    const statNameEn = _statName.toUpperCase();
-    const saveTitle = isEn ? `${cardDisplayName}: ${statNameEn} Save` : `${cardDisplayName}: Спасбросок ${nameRu}`;
-    const actionLabel = isEn
-      ? `${isSecret ? '[Secret] ' : ''}Saving Throw (${statNameEn})`
-      : `${isSecret ? '[Скрытно] ' : ''}Спасбросок (${nameRu})`;
-    const rollNote = isEn
-      ? `${statNameEn} Save: d20(${d20}) ${bonus >= 0 ? `+${bonus}` : bonus} = ${total}`
-      : `Спасбросок ${nameRu}: d20(${d20}) ${bonus >= 0 ? `+${bonus}` : bonus} = ${total}`;
+    const abilityLabel = language === 'en' ? _statName.toUpperCase() : localizedAbility;
+    const saveTitle = t('combat.cardSaveTitle', {
+      name: cardDisplayName,
+      ability: abilityLabel,
+    });
+    const baseAction = t('combat.cardSaveActionLabel', { ability: abilityLabel });
+    const actionLabel = isSecret
+      ? t('combatServices.sliceSecretPrefix', { name: baseAction })
+      : baseAction;
+    const modText = bonus >= 0 ? `+${bonus}` : `${bonus}`;
+    const rollNote = t('combat.cardSaveNote', {
+      ability: abilityLabel,
+      d20,
+      mod: modText,
+      total,
+    });
 
     audioService.playDiceRoll();
 
     addDiceLog({
       id: crypto.randomUUID(),
       timestamp: timeStr,
-      combatantName: isSecret ? (isEn ? `[Secret] ${cardDisplayName}` : `[Скрытно] ${cardDisplayName}`) : cardDisplayName,
+      combatantName: isSecret
+        ? t('combatServices.sliceSecretPrefix', { name: cardDisplayName })
+        : cardDisplayName,
       actionName: actionLabel,
       attackRoll: {
         d20,
@@ -238,7 +266,7 @@ export function CombatantCard({ combatant, isActiveTurn, isInspected }: Combatan
 
     useDiceAnimationStore.getState().triggerRoll({
       title: saveTitle,
-      subtitle: isEn ? `Saving Throw (${statNameEn})` : `Спасбросок (${nameRu})`,
+      subtitle: baseAction,
       sides: 20,
       r1: d20,
       kept: d20,
@@ -277,13 +305,12 @@ export function CombatantCard({ combatant, isActiveTurn, isInspected }: Combatan
     }
   };
 
-  // Clean subtitle for combatant (CR / Level)
   const getCombatantSubtitle = () => {
     if (combatant.isPlayer) {
       const raw = (combatant.cr || combatant.statblock?.cr || '').trim();
       const lvlMatch = raw.match(/(?:lvl|ур\.?|уровень)\s*(\d+)/i);
       if (lvlMatch) {
-        return isEn ? `Player (Lvl ${lvlMatch[1]})` : `Игрок (Ур. ${lvlMatch[1]})`;
+        return t('combat.playerLvl', { level: lvlMatch[1] });
       }
       const party = usePartyStore.getState();
       const pMember = party.members.find(
@@ -292,18 +319,20 @@ export function CombatantCard({ combatant, isActiveTurn, isInspected }: Combatan
           m.name.toLowerCase() === combatant.name.toLowerCase()
       );
       if (pMember?.level) {
-        return isEn ? `Player (Lvl ${pMember.level})` : `Игрок (Ур. ${pMember.level})`;
+        return t('combat.playerLvl', { level: pMember.level });
       }
-      return isEn ? 'Player (Lvl 5)' : 'Игрок (Ур. 5)';
+      return t('combat.playerLvl', { level: 5 });
     }
     const rawCr = (combatant.cr || combatant.statblock?.cr || '').trim();
     if (rawCr) {
       if (/player/i.test(rawCr)) {
         const lvlMatch = rawCr.match(/(?:lvl|ур\.?|уровень)\s*(\d+)/i);
-        return lvlMatch ? (isEn ? `Player (Lvl ${lvlMatch[1]})` : `Игрок (Ур. ${lvlMatch[1]})`) : (isEn ? 'Player' : 'Игрок');
+        return lvlMatch
+          ? t('combat.playerLvl', { level: lvlMatch[1] })
+          : t('combat.playerDefaultName');
       }
       const cleanCr = rawCr.replace(/^cr\s*/i, '').trim();
-      return isEn ? `CR ${cleanCr}` : `КО ${cleanCr}`;
+      return t('combat.crPrefix', { cr: cleanCr });
     }
     return null;
   };
@@ -324,37 +353,36 @@ export function CombatantCard({ combatant, isActiveTurn, isInspected }: Combatan
         toggleCurrentTargetId(combatant.id);
       }}
       className={clsx(
-        'group relative flex flex-col justify-center rounded-glass-lg border transition-all select-none cursor-pointer mb-2 px-3 py-2 min-h-[50px]',
-        isHpPopoverOpen && 'z-50 relative',
+        'group relative flex min-h-[50px] flex-col justify-center border border-transparent px-3 py-2.5 transition-colors select-none cursor-pointer',
+        isHpPopoverOpen && 'z-50',
         isActiveTurn
-          ? 'border-[#f5b920] bg-[rgba(26,32,45,0.95)] ring-2 ring-[#f5b920]/70 shadow-[0_0_24px_rgba(245,185,32,0.35)] animate-cinematic-gold-pulse'
+          ? 'border-l-2 border-l-accent bg-active'
           : isTarget
-          ? 'border-red-500 border-l-4 border-l-red-500 bg-red-950/40 ring-1 ring-red-500/60 shadow-lg'
+          ? 'border-l-2 border-l-semantic-damage bg-semantic-damage/10'
           : isInspected
-          ? 'border-[#f5b920]/60 border-l-4 border-l-[#f5b920] bg-[rgba(26,32,46,0.9)] ring-1 ring-[#f5b920]/30'
-          : 'border-[rgba(255,255,255,0.08)] bg-[rgba(20,24,34,0.7)] backdrop-blur-md hover:bg-[rgba(26,32,46,0.85)] hover:border-[rgba(255,255,255,0.18)] shadow-md',
-        isTargetingMode && 'hover:border-red-500/80 hover:bg-red-950/20 cursor-crosshair',
-        isDying && 'border-red-500/60 bg-red-950/30',
-        isDead && 'opacity-60 border-gray-800 bg-black/60'
+          ? 'bg-elevated border-hairline'
+          : 'bg-transparent hover:bg-hover',
+        isTargetingMode &&
+          'cursor-crosshair hover:border-semantic-damage/70 hover:bg-semantic-damage/10',
+        isDying && 'border-semantic-damage/50 bg-semantic-damage/15',
+        isDead && 'bg-canvas/70 opacity-60'
       )}
     >
-      {/* Анимация всплывающих боевых чисел (+8 зелёный, -14 красный) */}
       {floatingNumbers.map((fn) => (
         <div
           key={fn.id}
           className={clsx(
-            'animate-floating-combat-number pointer-events-none absolute right-24 -top-2.5 font-mono font-black text-xs sm:text-sm z-50 select-none px-2.5 py-0.5 rounded-full border shadow-2xl tracking-wide',
+            'animate-floating-combat-number pointer-events-none absolute -top-2.5 right-24 z-50 rounded-full border px-2.5 py-0.5 font-mono text-xs font-bold tracking-wide select-none sm:text-sm',
             fn.isHeal
-              ? 'bg-emerald-950 text-emerald-400 border-emerald-500 shadow-[0_0_14px_rgba(16,185,129,0.7)]'
-              : 'bg-red-950 text-rose-300 border-rose-500 shadow-[0_0_14px_rgba(244,63,94,0.7)]'
+              ? 'border-semantic-heal bg-surface text-semantic-heal'
+              : 'border-semantic-damage bg-surface text-semantic-damage'
           )}
         >
           {fn.text}
         </div>
       ))}
 
-      {/* 2-Tier Responsive Layout for Cards: Eliminates Overlapping in Split view (360px-500px) */}
-      <div className="flex flex-col gap-1.5 w-full min-w-0">
+      <div className="flex w-full min-w-0 flex-col gap-1.5">
         <CombatantHeader
           combatant={combatant}
           isActiveTurn={isActiveTurn}
@@ -386,36 +414,47 @@ export function CombatantCard({ combatant, isActiveTurn, isInspected }: Combatan
           onRemove={() => removeCombatant(combatant.id)}
         />
 
-        {/* Tier 2 (Bottom Tier): [ПО / Игрок] [КД] [1×1 Сетка] [Скорость] ... [HealthBar with ОЗ] [Реакция] [Концентрация] [+ Состояние] */}
-        <div className="pt-1 border-t border-[rgba(255,255,255,0.06)] flex items-center justify-between gap-2 min-w-0">
-          {/* Слева: Защита и параметры (ПО/Игрок, КД, Размер, Скорость) */}
-          <div className="flex items-center gap-1.5 text-[10px] text-gray-400 font-mono min-w-0 flex-1 overflow-hidden">
+        <div className="flex min-w-0 items-center justify-between gap-2 border-t border-hairline pt-1.5">
+          <div className="flex min-w-0 flex-1 flex-wrap items-center gap-1.5 font-mono text-[10px] text-muted">
             {subtitle && (
               <span
                 className={clsx(
-                  'font-bold flex-shrink-0 whitespace-nowrap',
-                  combatant.isPlayer ? 'text-emerald-400/90 font-sans' : 'text-amber-300/90'
+                  'shrink-0 whitespace-nowrap font-bold',
+                  combatant.isPlayer ? 'font-sans text-semantic-heal' : 'text-accent'
                 )}
-                title={combatant.isPlayer ? (isEn ? 'Player character' : 'Персонаж игрока') : (isEn ? 'Challenge Rating (CR)' : 'Показатель опасности (ПО)')}
+                title={combatant.isPlayer ? t('combat.playerTooltip') : t('combat.crTooltip')}
               >
                 {subtitle}
               </span>
             )}
 
-            {/* КД со значком щита (неразрушающий динамический расчет) */}
-            <span
-              className="inline-flex items-center gap-1 text-gray-200 bg-[#161d22] px-1.5 py-0.5 rounded border border-[#374450]/80 shadow-sm flex-shrink-0 leading-none whitespace-nowrap"
-              title={isEn ? `Armor Class (AC): ${effectiveStats.effectiveAc}${effectiveStats.acBonus !== 0 ? ` (Base: ${combatant.ac}, Modifier: ${effectiveStats.acBonus > 0 ? `+${effectiveStats.acBonus}` : effectiveStats.acBonus})` : ''}` : `Класс Доспеха (КД): ${effectiveStats.effectiveAc}${effectiveStats.acBonus !== 0 ? ` (Базовый: ${combatant.ac}, Модификатор: ${effectiveStats.acBonus > 0 ? `+${effectiveStats.acBonus}` : effectiveStats.acBonus})` : ''}`}
+            <Badge
+              variant="neutral"
+              size="sm"
+              className="shrink-0 gap-1 font-mono"
+              title={t('combat.acTooltipDetails', {
+                ac: effectiveStats.effectiveAc,
+                mod:
+                  effectiveStats.acBonus !== 0
+                    ? t('combat.acModDetails', {
+                        base: combatant.ac,
+                        delta:
+                          effectiveStats.acBonus > 0
+                            ? `+${effectiveStats.acBonus}`
+                            : effectiveStats.acBonus,
+                      })
+                    : '',
+              })}
             >
-              <Shield className="h-2.5 w-2.5 text-gold flex-shrink-0" />
+              <Shield className="h-2.5 w-2.5 text-accent" />
               <strong
                 className={clsx(
                   'leading-none',
                   effectiveStats.acBonus > 0
-                    ? 'text-emerald-400 font-bold'
+                    ? 'text-semantic-heal'
                     : effectiveStats.acBonus < 0
-                    ? 'text-red-400 font-bold'
-                    : 'text-white'
+                    ? 'text-semantic-damage'
+                    : 'text-primary'
                 )}
               >
                 {effectiveStats.effectiveAc}
@@ -423,45 +462,43 @@ export function CombatantCard({ combatant, isActiveTurn, isInspected }: Combatan
               {effectiveStats.acBonus !== 0 && (
                 <span
                   className={clsx(
-                    'text-[9px] font-mono leading-none',
-                    effectiveStats.acBonus > 0 ? 'text-emerald-300' : 'text-red-300'
+                    'text-[9px] leading-none',
+                    effectiveStats.acBonus > 0 ? 'text-semantic-heal' : 'text-semantic-damage'
                   )}
                 >
                   ({effectiveStats.acBonus > 0 ? `+${effectiveStats.acBonus}` : effectiveStats.acBonus})
                 </span>
               )}
-            </span>
+            </Badge>
 
-            {/* Кнопка стека эффектов и аур */}
-            <button
-              type="button"
+            <Button
+              variant={combatantEffects.length > 0 ? 'outline' : 'secondary'}
+              size="xs"
+              icon={<Sparkles className="h-2.5 w-2.5 text-semantic-magic" />}
               onClick={(e) => {
                 e.stopPropagation();
                 setIsEffectsModalOpen(true);
               }}
+              title={t('combat.effectsBtnTooltip')}
               className={clsx(
-                'inline-flex items-center gap-1 px-1.5 py-0.5 rounded border text-[9px] font-mono transition-colors flex-shrink-0 leading-none cursor-pointer',
-                combatantEffects.length > 0
-                  ? 'bg-purple-950/80 border-purple-500/80 text-purple-200 font-bold shadow-sm'
-                  : 'bg-[#161d22] border-[#374450]/80 text-gray-300 hover:text-white hover:border-gold/60'
+                'h-5 shrink-0 px-1.5 font-mono text-[10px]',
+                combatantEffects.length > 0 &&
+                  'border-semantic-magic/60 bg-semantic-magic/15 text-semantic-magic'
               )}
-              title={isEn ? "Effects and auras: click to apply presets or create effect" : "Эффекты и ауры: кликните для наложения пресетов или создания эффекта"}
             >
-              <Sparkles className="h-2.5 w-2.5 text-purple-400 flex-shrink-0" />
-              <span>{isEn ? 'Effects' : 'Эффекты'}</span>
+              <span>{t('combat.effectsButton')}</span>
               {combatantEffects.length > 0 && (
-                <span className="px-1 py-0.2 rounded-full bg-purple-500/30 text-purple-200 text-[8px] font-bold">
+                <Badge variant="magic" size="sm" className="px-1 py-0 text-[9px]">
                   {combatantEffects.length}
-                </span>
+                </Badge>
               )}
-            </button>
+            </Button>
 
-            {/* Выбор размера сетки (1x1, 2x2, ...) */}
             <div
-              className="relative inline-flex items-center flex-shrink-0"
+              className="inline-flex shrink-0 items-center"
               onClick={(e) => e.stopPropagation()}
             >
-              <select
+              <Select
                 value={combatant.size || 'Medium'}
                 onChange={(e) => {
                   const newSize = e.target.value as CreatureSize;
@@ -470,29 +507,25 @@ export function CombatantCard({ combatant, isActiveTurn, isInspected }: Combatan
                     tokenScale: CREATURE_SIZE_SCALE[newSize] || 1.0,
                   });
                 }}
-                title={isEn ? "Creature size & token grid: Medium (1x1), Large (2x2), Huge (3x3), Gargantuan (4x4)" : "Размер существа и сетка токена: Medium (1x1), Large (2x2), Huge (3x3), Gargantuan (4x4)"}
-                className="bg-[#161d22] text-gold-light hover:text-white border border-[#374450]/80 hover:border-gold/60 rounded px-1 py-0.5 text-[9px] font-mono font-bold cursor-pointer outline-none transition-colors leading-none"
-              >
-                <option value="Medium" className="bg-[#141b21] text-gray-200">1×1</option>
-                <option value="Large" className="bg-[#141b21] text-gray-200">2×2</option>
-                <option value="Huge" className="bg-[#141b21] text-gray-200">3×3</option>
-                <option value="Gargantuan" className="bg-[#141b21] text-gray-200">4×4</option>
-              </select>
+                options={SIZE_GRID_OPTIONS}
+                title={t('combat.sizeGridTooltip')}
+                className="h-5 w-14 px-1 py-0 font-mono text-[10px] font-bold text-accent"
+              />
             </div>
 
-            {/* Скорость */}
             {combatant.speed && (
               <span
-                className="text-gray-400 truncate font-sans max-w-[70px] sm:max-w-[100px] leading-tight flex-shrink min-w-0"
-                title={isEn ? `Speed: ${formatSpeed(combatant.speed, 'en')}` : `Скорость: ${formatSpeed(combatant.speed, 'ru')}`}
+                className="min-w-0 max-w-[70px] shrink truncate font-sans leading-tight text-muted sm:max-w-[100px]"
+                title={t('combat.speedTooltip', {
+                  speed: formatSpeed(combatant.speed, language),
+                })}
               >
-                {formatSpeed(combatant.speed, isEn ? 'en' : 'ru')}
+                {formatSpeed(combatant.speed, language)}
               </span>
             )}
           </div>
 
-          {/* Справа: HealthBar (80-96px) + Реакция + Концентрация + Добавить состояние */}
-          <div className="flex items-center gap-1.5 sm:gap-2 flex-shrink-0">
+          <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
             <CombatantHealthControls
               combatant={combatant}
               isDying={isDying}
@@ -516,7 +549,6 @@ export function CombatantCard({ combatant, isActiveTurn, isInspected }: Combatan
         </div>
       </div>
 
-      {/* Активные быстрые действия в текущий ход («Ход» - primary, остальные - ghost) */}
       {isActiveTurn && (
         <CombatantQuickActions
           combatant={combatant}
@@ -524,19 +556,22 @@ export function CombatantCard({ combatant, isActiveTurn, isInspected }: Combatan
             setInspectedCombatantId(combatant.id);
             const actions = combatant.statblock?.actions;
             if (actions && actions.length > 0) {
-              const firstAtk = actions.find((a: any) => {
-                const details = parseActionDetails(a);
-                return details.attackBonus !== null || details.damageFormula !== null;
-              }) || actions[0];
+              const firstAtk =
+                actions.find((a: any) => {
+                  const details = parseActionDetails(a);
+                  return details.attackBonus !== null || details.damageFormula !== null;
+                }) || actions[0];
               if (currentTargetId) {
                 executeTargetedStrike(combatant.id, currentTargetId, firstAtk);
               } else {
+                const actionLabel =
+                  language === 'en'
+                    ? firstAtk.name_en || firstAtk.name
+                    : cleanRussianText(firstAtk.name);
                 startTargetingMode(
                   combatant.id,
                   firstAtk,
-                  isEn
-                    ? `Select target for "${firstAtk.name_en || firstAtk.name}"`
-                    : `Выберите цель для «${cleanRussianText(firstAtk.name)}»`
+                  t('combat.selectTargetForAction', { action: actionLabel })
                 );
               }
             } else {
@@ -549,57 +584,62 @@ export function CombatantCard({ combatant, isActiveTurn, isInspected }: Combatan
         />
       )}
 
-      {/* Conditions Row: ONLY rendered if conditions exist (0px if empty) */}
       <CombatantConditions
         combatant={combatant}
         onRemoveCondition={(type) => removeCondition(combatant.id, type)}
       />
 
-      {/* Active Effects Badges Row */}
       {combatantEffects.length > 0 && (
-        <div className="flex flex-wrap items-center gap-1 mt-1 pt-1 border-t border-[rgba(255,255,255,0.06)]">
+        <div className="mt-1.5 flex flex-wrap items-center gap-1 border-t border-hairline pt-1.5">
           {combatantEffects.map((eff) => (
             <div
               key={eff.id}
-              className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-purple-950/60 border border-purple-700/60 text-purple-200 text-[10px] font-mono shadow-sm"
               onClick={(e) => {
                 e.stopPropagation();
                 setIsEffectsModalOpen(true);
               }}
               title={eff.description || eff.name}
+              className="inline-flex cursor-pointer"
             >
-              <Sparkles className="h-2.5 w-2.5 text-purple-400 flex-shrink-0" />
-              <span className="font-semibold font-sans truncate max-w-[110px]">{eff.name}</span>
-              {eff.modifiers?.acBonus && (
-                <span className="text-emerald-400 font-bold">
-                  {eff.modifiers.acBonus > 0 ? `+${eff.modifiers.acBonus}` : eff.modifiers.acBonus} {isEn ? 'AC' : 'КД'}
+              <Badge variant="magic" size="sm" className="gap-1 pr-1 font-mono">
+                <Sparkles className="h-2.5 w-2.5 shrink-0" />
+                <span className="max-w-[110px] truncate font-sans font-semibold">{eff.name}</span>
+                {eff.modifiers?.acBonus !== undefined && (
+                  <span className="font-bold text-semantic-heal">
+                    {eff.modifiers.acBonus > 0
+                      ? `+${eff.modifiers.acBonus}`
+                      : eff.modifiers.acBonus}{' '}
+                    {t('combat.ac')}
+                  </span>
+                )}
+                {eff.aura?.enabled && (
+                  <span className="text-accent">
+                    {t('combat.auraFt', { ft: eff.aura.radiusFeet })}
+                  </span>
+                )}
+                <span className="text-[9px] text-muted">
+                  {eff.durationRounds === 'permanent'
+                    ? t('combat.permShort')
+                    : `${eff.durationRounds} ${t('combat.roundShortUnit')}`}
                 </span>
-              )}
-              {eff.aura?.enabled && (
-                <span className="text-amber-300">
-                  {isEn ? `Aura ${eff.aura.radiusFeet} ft.` : `Аура ${eff.aura.radiusFeet} фт.`}
-                </span>
-              )}
-              <span className="text-gray-400 text-[9px]">
-                {eff.durationRounds === 'permanent' ? (isEn ? 'Perm.' : 'Пост.') : (isEn ? `${eff.durationRounds} r.` : `${eff.durationRounds} р.`)}
-              </span>
-              <button
-                type="button"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  removeEffectFromCombatant(combatant.id, eff.id);
-                }}
-                className="text-gray-400 hover:text-white p-0.5 ml-0.5"
-                title={isEn ? "Remove effect" : "Снять эффект"}
-              >
-                <X className="h-2.5 w-2.5" />
-              </button>
+                <Button
+                  variant="icon"
+                  size="xs"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    removeEffectFromCombatant(combatant.id, eff.id);
+                  }}
+                  title={t('combat.removeEffectTitle')}
+                  className="h-4 w-4 rounded-full p-0 text-muted hover:text-primary"
+                >
+                  <X className="h-2.5 w-2.5" />
+                </Button>
+              </Badge>
             </div>
           ))}
         </div>
       )}
 
-      {/* Effects & Auras Modal */}
       <CombatantEffectsModal
         combatant={combatant}
         isOpen={isEffectsModalOpen}
@@ -607,4 +647,4 @@ export function CombatantCard({ combatant, isActiveTurn, isInspected }: Combatan
       />
     </div>
   );
-}
+});

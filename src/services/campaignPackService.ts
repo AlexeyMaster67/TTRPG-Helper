@@ -8,6 +8,7 @@ import { PartyMember } from '../types/party';
 import { ParsedMonster } from '../types/database';
 import { Encounter } from '../types/encounter';
 import { MapPin, Wall, DrawingLine, AoeTemplate, WeatherEffect, GridType } from '../types/map';
+import { t } from '../i18n';
 
 export interface CampaignPackMapData {
   imageUrl: string | null;
@@ -78,7 +79,8 @@ export class CampaignPackService {
   /**
    * Serializes the current campaign (party, homebrew, encounters, map & pins) into a unified JSON string (.ait-pack)
    */
-  public async exportCampaignPack(campaignName = 'Кампания D&D'): Promise<string> {
+  public async exportCampaignPack(campaignName?: string): Promise<string> {
+    const resolvedName = (campaignName ?? t('party.defaultCampaignName')).trim() || t('party.defaultCampaignName');
     const partyStore = usePartyStore.getState();
     const encounterStore = useEncounterStore.getState();
     const mapStore = useMapStore.getState();
@@ -103,7 +105,7 @@ export class CampaignPackService {
         version: '2.0',
         app: 'TTRPG_Helper',
         format: 'ait-pack',
-        campaignName: campaignName.trim() || 'Кампания D&D',
+        campaignName: resolvedName,
         createdAt: Date.now(),
         exportedAt: new Date().toISOString(),
         counts: {
@@ -130,10 +132,11 @@ export class CampaignPackService {
   /**
    * Triggers download of the exported campaign pack (.ait-pack / JSON) to user's PC
    */
-  public async downloadCampaignPack(campaignName = 'Кампания D&D'): Promise<void> {
-    const jsonString = await this.exportCampaignPack(campaignName);
+  public async downloadCampaignPack(campaignName?: string): Promise<void> {
+    const resolvedName = campaignName ?? t('party.defaultCampaignName');
+    const jsonString = await this.exportCampaignPack(resolvedName);
     const dateStr = new Date().toISOString().slice(0, 10);
-    const sanitizedName = campaignName.replace(/[^a-zA-Zа-яА-Я0-9_-]/g, '_').slice(0, 30) || 'campaign';
+    const sanitizedName = resolvedName.replace(/[^a-zA-Zа-яА-Я0-9_-]/g, '_').slice(0, 30) || 'campaign';
     const filename = `${sanitizedName}_${dateStr}.ait-pack`;
 
     const blob = new Blob([jsonString], { type: 'application/json' });
@@ -154,7 +157,7 @@ export class CampaignPackService {
     try {
       const data = JSON.parse(text);
       if (!data || typeof data !== 'object') {
-        return { valid: false, error: 'Файл не содержит корректного JSON-объекта' };
+        return { valid: false, error: t('party.packInvalidJson') };
       }
 
       // Check if it's an ait-pack structure
@@ -166,7 +169,7 @@ export class CampaignPackService {
       if (!hasParty && !hasHomebrew && !hasEncounters && !hasMap) {
         return {
           valid: false,
-          error: 'Файл не содержит данных кампании TTRPG Helper (отряд, бестиарий, энкаунтеры или карта)',
+          error: t('party.packNoCampaignData'),
         };
       }
 
@@ -176,7 +179,7 @@ export class CampaignPackService {
           version: '2.0',
           app: 'DnD_AIT',
           format: 'ait-pack',
-          campaignName: data.metadata?.campaignName || data.campaignName || 'Импортированная кампания',
+          campaignName: data.metadata?.campaignName || data.campaignName || t('party.importedCampaignName'),
           createdAt: data.metadata?.createdAt || Date.now(),
           exportedAt: data.metadata?.exportedAt || new Date().toISOString(),
           counts: {
@@ -230,7 +233,9 @@ export class CampaignPackService {
     } catch (err) {
       return {
         valid: false,
-        error: `Ошибка синтаксиса JSON: ${err instanceof Error ? err.message : String(err)}`,
+        error: t('party.packJsonSyntaxError', {
+          error: err instanceof Error ? err.message : String(err),
+        }),
       };
     }
   }
@@ -357,8 +362,18 @@ export class CampaignPackService {
       campaignName: pack.metadata.campaignName,
       message:
         mode === 'replace'
-          ? `Кампания успешно заменена: ${pack.party.members.length} героев, ${pack.homebrew.monsters.length} монстров, ${pack.encounters.length} боёв, ${pack.map.pins.length} меток на карте.`
-          : `Кампания объединена с текущими данными: добавлено +${pack.party.members.length} героев, +${pack.homebrew.monsters.length} монстров, +${pack.encounters.length} боёв, +${pack.map.pins.length} меток.`,
+          ? t('party.packReplaceSuccess', {
+              members: pack.party.members.length,
+              monsters: pack.homebrew.monsters.length,
+              encounters: pack.encounters.length,
+              pins: pack.map.pins.length,
+            })
+          : t('party.packMergeSuccess', {
+              members: pack.party.members.length,
+              monsters: pack.homebrew.monsters.length,
+              encounters: pack.encounters.length,
+              pins: pack.map.pins.length,
+            }),
     };
 
     return summary;

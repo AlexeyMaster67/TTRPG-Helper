@@ -10,6 +10,7 @@ import {
 } from '../utils/wbMarkdownParser';
 import { wbIndexEngine } from '../services/wbIndexEngine';
 import { wbStorageService } from '../services/wbStorageService';
+import { useSettingsStore } from '../store/settingsStore';
 import { WBNote } from '../types/wbmd';
 
 describe('WBmd (Worldbuilding Markdown) Core Engine Tests', () => {
@@ -317,11 +318,21 @@ type: location
 
   describe('Storage Service Fallback', () => {
     it('loads starter campaign notes in fallback mode', async () => {
+      useSettingsStore.setState({ language: 'en' });
+      const enRes = await wbStorageService.loadVaultFiles('virtual:test_vault');
+      expect(enRes.notes.length).toBeGreaterThan(0);
+      expect(enRes.notes.some((n) => n.title.includes('Eldrin'))).toBe(true);
+      expect(enRes.notes.some((n) => n.title.includes('Port Nyanzaru'))).toBe(true);
+      expect(enRes.folders.length).toBeGreaterThan(0);
+
+      useSettingsStore.setState({ language: 'ru' });
+      wbStorageService.restoreRussianStarterNotes();
       const { notes, folders } = await wbStorageService.loadVaultFiles('virtual:test_vault');
       expect(notes.length).toBeGreaterThan(0);
       expect(notes.some((n) => n.title.includes('Элдрин'))).toBe(true);
       expect(notes.some((n) => n.title.includes('Порт Найанзару'))).toBe(true);
       expect(folders.length).toBeGreaterThan(0);
+      useSettingsStore.setState({ language: 'en' });
     });
   });
 });

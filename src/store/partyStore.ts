@@ -3,6 +3,8 @@ import { PartyMember, DEFAULT_SAMPLE_PARTY } from '../types/party';
 import { loadPartyFromDisk, savePartyToDisk } from '../services/partyService';
 import { useCombatStore } from './combatStore';
 import { rollDie } from '../engine/rolls';
+import { t } from '../i18n';
+import { resolveCharacterHitDice } from '../utils/characterCalculations';
 
 interface PartyState {
   members: PartyMember[];
@@ -105,32 +107,36 @@ export const usePartyStore = create<PartyState>((set, get, api) => {
     const loaded = await loadPartyFromDisk();
     if (loaded && loaded.length > 0) {
       // Normalize loaded members with defaults for character sheet compatibility
-      const normalized = loaded.map((m) => ({
-        ...m,
-        currentHp: m.currentHp !== undefined ? m.currentHp : m.maxHp,
-        tempHp: m.tempHp || 0,
-        level: m.level || 5,
-        hitDiceMax: m.hitDiceMax || m.level || 5,
-        hitDiceCurrent: m.hitDiceCurrent !== undefined ? m.hitDiceCurrent : (m.hitDiceMax || m.level || 5),
-        hitDiceType: m.hitDiceType || 'd8',
-        exhaustion: m.exhaustion || 0,
-        stats: m.stats || { str: 10, dex: 10, con: 10, int: 10, wis: 10, cha: 10 },
-      }));
+      const normalized = loaded.map((m) => {
+        const hd = resolveCharacterHitDice(m);
+        return {
+          ...m,
+          currentHp: m.currentHp !== undefined ? m.currentHp : m.maxHp,
+          tempHp: m.tempHp || 0,
+          level: m.level || 1,
+          hitDiceMax: hd.hitDiceMax,
+          hitDiceCurrent: hd.hitDiceCurrent,
+          hitDiceType: hd.hitDiceType,
+          exhaustion: m.exhaustion || 0,
+          stats: m.stats || { str: 10, dex: 10, con: 10, int: 10, wis: 10, cha: 10 },
+        };
+      });
       set({ members: normalized });
     }
   },
 
   addMember: (member) => {
     const id = crypto.randomUUID();
+    const hd = resolveCharacterHitDice(member);
     const newMember: PartyMember = {
       ...member,
       id,
       currentHp: member.currentHp !== undefined ? member.currentHp : member.maxHp,
       tempHp: member.tempHp || 0,
       level: member.level || 1,
-      hitDiceMax: member.hitDiceMax || member.level || 1,
-      hitDiceCurrent: member.hitDiceCurrent !== undefined ? member.hitDiceCurrent : (member.hitDiceMax || 1),
-      hitDiceType: member.hitDiceType || 'd8',
+      hitDiceMax: hd.hitDiceMax,
+      hitDiceCurrent: hd.hitDiceCurrent,
+      hitDiceType: hd.hitDiceType,
       exhaustion: member.exhaustion || 0,
       stats: member.stats || { str: 10, dex: 10, con: 10, int: 10, wis: 10, cha: 10 },
     };
@@ -207,29 +213,29 @@ export const usePartyStore = create<PartyState>((set, get, api) => {
         initiative: initRoll,
         initBonus: m.initBonus,
         passiveInit: 10 + m.initBonus,
-        speed: m.speed || '30 фт.',
+        speed: m.speed || t('party.defaultSpeed'),
         color: m.color || '#10B981',
         tokenScale: 1.0,
         tokenX: 150 + (idx % 2) * 80,
         tokenY: 150 + Math.floor(idx / 2) * 80,
         tokenUrl: m.avatarUrl,
-        creatureType: m.characterClass || 'Персонаж игрока',
+        creatureType: m.characterClass || t('party.defaultCreatureType'),
         statblock: {
           id: `player-${m.id}`,
           name_en: m.name,
           name_ru: m.name,
           size: 'Medium',
-          size_ru: 'Средний',
+          size_ru: t('party.defaultSize'),
           creature_type: 'humanoid',
-          creature_type_ru: 'гуманоид',
-          alignment: 'герой',
+          creature_type_ru: t('party.defaultSubType'),
+          alignment: t('party.defaultAlignment'),
           ac: m.ac,
           hp_average: m.maxHp,
           hp_formula: '',
-          speed: m.speed || '30 фт.',
+          speed: m.speed || t('party.defaultSpeed'),
           init_bonus: m.initBonus,
           passive_init: 10 + m.initBonus,
-          cr: m.characterClass || 'Игрок',
+          cr: m.characterClass || t('party.defaultCrLabel'),
           pb: m.proficiencyBonus || 2,
           str: m.stats?.str ?? 10,
           dex: m.stats?.dex ?? (10 + m.initBonus * 2),
@@ -243,27 +249,27 @@ export const usePartyStore = create<PartyState>((set, get, api) => {
           damage_resistances: '',
           damage_immunities: '',
           condition_immunities: '',
-          senses: `Пасс. Внимание ${m.passivePerception || 10}`,
-          languages: 'Общий',
-          source: 'Отряд',
+          senses: t('party.passivePerceptionPrefix', { val: m.passivePerception || 10 }),
+          languages: t('party.defaultLanguage'),
+          source: t('party.sourceLabel'),
           is_srd: true,
           spells: (m.preparedSpells || []).map((s) => s.name),
-          traits: m.notes ? [{ name: 'Заметки игрока', desc: m.notes }] : [],
+          traits: m.notes ? [{ name: t('party.playerNotesTraitName'), desc: m.notes }] : [],
           actions: m.weapons && m.weapons.length > 0
             ? m.weapons.map((w) => ({
                 name: w.name,
                 attack_bonus: parseInt(w.attackBonus?.replace('+', '') || '5', 10),
                 damage_dice: w.damage || '1d8+3',
-                damage_type: w.damageType || 'Рубящий',
-                desc: `${w.notes || ''} ${w.mastery ? `(Свойство: ${w.mastery})` : ''}`.trim(),
+                damage_type: w.damageType || t('party.defaultDamageType'),
+                desc: `${w.notes || ''} ${w.mastery ? t('party.masteryNoteSuffix', { mastery: w.mastery }) : ''}`.trim(),
               }))
             : [
                 {
-                  name: 'Основная атака / заклинание',
+                  name: t('party.defaultAttackName'),
                   attack_bonus: 5,
                   damage_dice: '1d8+3',
-                  damage_type: 'Рубящий',
-                  desc: 'Основная атака персонажа игрока.',
+                  damage_type: t('party.defaultDamageType'),
+                  desc: t('party.defaultAttackDesc'),
                 },
               ],
           bonus_actions: [],
@@ -330,7 +336,7 @@ export const usePartyStore = create<PartyState>((set, get, api) => {
         }
 
         // Apply Hit Dice and HP
-        const currentDice = m.hitDiceCurrent ?? (m.hitDiceMax || m.level || 5);
+        const currentDice = m.hitDiceCurrent ?? (m.hitDiceMax || m.level || 1);
         const newDice = Math.max(0, currentDice - hitDiceSpent);
         const currentHp = m.currentHp !== undefined ? m.currentHp : m.maxHp;
         const newHp = Math.min(m.maxHp, currentHp + hpRecovered);
@@ -379,7 +385,7 @@ export const usePartyStore = create<PartyState>((set, get, api) => {
         const newTempHp = 0;
 
         // Restore half max hit dice (min 1)
-        const maxDice = m.hitDiceMax || m.level || 5;
+        const maxDice = m.hitDiceMax || m.level || 1;
         const diceToRestore = Math.max(1, Math.floor(maxDice / 2));
         const currentDice = m.hitDiceCurrent !== undefined ? m.hitDiceCurrent : maxDice;
         const newDice = Math.min(maxDice, currentDice + diceToRestore);
@@ -462,9 +468,7 @@ export const usePartyStore = create<PartyState>((set, get, api) => {
     }
 
     // 3. Trigger in-app visual notification toast
-    get().showToast(
-      'Долгий отдых (8ч) завершён: здоровье и ячейки заклинаний всех персонажей полностью восстановлены'
-    );
+    get().showToast(t('party.toastLongRestCompleted'));
   },
   };
 });

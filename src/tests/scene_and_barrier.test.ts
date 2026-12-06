@@ -1,6 +1,7 @@
-import { describe, it, expect, beforeEach } from 'vitest';
+import { describe, it, expect, beforeEach, afterAll } from 'vitest';
 import { useSceneStore, VttScene } from '../store/sceneStore';
 import { useMapStore } from '../store/mapStore';
+import { useSettingsStore } from '../store/settingsStore';
 import {
   Wall,
   getWallType,
@@ -12,6 +13,7 @@ import { checkLineIntersection, findWallSnapPoint } from '../utils/mapGeometry';
 
 describe('Scene Director (sceneStore)', () => {
   beforeEach(() => {
+    useSettingsStore.setState({ language: 'ru' });
     // Reset stores and localStorage before each test
     if (typeof window !== 'undefined' && window.localStorage) {
       window.localStorage.clear();
@@ -222,6 +224,29 @@ describe('Scene Director (sceneStore)', () => {
     const finalState = useSceneStore.getState();
     expect(finalState.scenes.length).toBe(1);
     expect(finalState.activeSceneId).toBe(finalState.scenes[0].id);
+  });
+
+  it('localizes default scene names, duplicates, and fallback scenes in English', () => {
+    useSettingsStore.setState({ language: 'en' });
+    const s2 = useSceneStore.getState().createScene();
+    const created = useSceneStore.getState().scenes.find((s) => s.id === s2);
+    expect(created?.name).toBe('Scene 2');
+
+    const dupId = useSceneStore.getState().duplicateScene(s2);
+    const dup = useSceneStore.getState().scenes.find((s) => s.id === dupId);
+    expect(dup?.name).toBe('Scene 2 (Copy)');
+
+    useSceneStore.getState().deleteScene('test-scene-1');
+    useSceneStore.getState().deleteScene(s2);
+    useSceneStore.getState().deleteScene(dupId);
+
+    const finalScenes = useSceneStore.getState().scenes;
+    expect(finalScenes).toHaveLength(1);
+    expect(finalScenes[0].name).toBe('Starting Scene');
+  });
+
+  afterAll(() => {
+    useSettingsStore.setState({ language: 'en' });
   });
 });
 

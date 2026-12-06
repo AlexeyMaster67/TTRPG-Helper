@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import clsx from 'clsx';
 import { WeaponMasteryProperty } from '../../types/dnd5e';
-import { useSettingsStore } from '../../store/settingsStore';
+import { useTranslation } from '../../i18n';
 
 export interface MasteryDefinition {
   code: string;
@@ -23,9 +23,9 @@ export const MASTERY_SPECS: Record<string, MasteryDefinition> = {
     codeEn: 'SLOW',
     nameEn: 'Slow',
     nameRu: 'Замедление',
-    badgeBg: 'bg-blue-950/40',
-    borderColor: 'border-blue-500/40',
-    textColor: 'text-blue-300',
+    badgeBg: 'bg-semantic-save/10',
+    borderColor: 'border-semantic-save/30',
+    textColor: 'text-semantic-save',
     triggerRu: 'Попадание атакой',
     triggerEn: 'Attack hit',
     mechanicRu: 'Снижает скорость цели на 10 футов до начала вашего следующего хода (не суммируется).',
@@ -36,9 +36,9 @@ export const MASTERY_SPECS: Record<string, MasteryDefinition> = {
     codeEn: 'TOPPLE',
     nameEn: 'Topple',
     nameRu: 'Опрокидывание',
-    badgeBg: 'bg-amber-950/40',
-    borderColor: 'border-amber-500/40',
-    textColor: 'text-amber-300',
+    badgeBg: 'bg-semantic-warning/10',
+    borderColor: 'border-semantic-warning/30',
+    textColor: 'text-semantic-warning',
     triggerRu: 'Попадание атакой',
     triggerEn: 'Attack hit',
     mechanicRu: 'Спасбросок ТЕЛ (Сл = 8 + мод. атаки + БМ) или цель сбивается с ног.',
@@ -49,9 +49,9 @@ export const MASTERY_SPECS: Record<string, MasteryDefinition> = {
     codeEn: 'VEX',
     nameEn: 'Vex',
     nameRu: 'Досаждение',
-    badgeBg: 'bg-emerald-950/40',
-    borderColor: 'border-emerald-500/40',
-    textColor: 'text-emerald-300',
+    badgeBg: 'bg-semantic-heal/10',
+    borderColor: 'border-semantic-heal/30',
+    textColor: 'text-semantic-heal',
     triggerRu: 'Попадание атакой',
     triggerEn: 'Attack hit',
     mechanicRu: 'Преимущество на следующий бросок атаки по этой цели до конца вашего следующего хода.',
@@ -62,9 +62,9 @@ export const MASTERY_SPECS: Record<string, MasteryDefinition> = {
     codeEn: 'SAP',
     nameEn: 'Sap',
     nameRu: 'Ослабление',
-    badgeBg: 'bg-purple-950/40',
-    borderColor: 'border-purple-500/40',
-    textColor: 'text-purple-300',
+    badgeBg: 'bg-semantic-magic/10',
+    borderColor: 'border-semantic-magic/30',
+    textColor: 'text-semantic-magic',
     triggerRu: 'Попадание атакой',
     triggerEn: 'Attack hit',
     mechanicRu: 'Цель совершает свой следующий бросок атаки до начала вашего следующего хода с помехой.',
@@ -75,9 +75,9 @@ export const MASTERY_SPECS: Record<string, MasteryDefinition> = {
     codeEn: 'NICK',
     nameEn: 'Nick',
     nameRu: 'Быстрый удар',
-    badgeBg: 'bg-pink-950/40',
-    borderColor: 'border-pink-500/40',
-    textColor: 'text-pink-300',
+    badgeBg: 'bg-accent-subtle',
+    borderColor: 'border-border-accent',
+    textColor: 'text-accent',
     triggerRu: 'Атака лёгким оружием',
     triggerEn: 'Light weapon attack',
     mechanicRu: 'Дополнительная атака от свойства «Лёгкое» совершается в рамках действия «Атака», а не бонусного действия.',
@@ -88,9 +88,9 @@ export const MASTERY_SPECS: Record<string, MasteryDefinition> = {
     codeEn: 'PUSH',
     nameEn: 'Push',
     nameRu: 'Толчок',
-    badgeBg: 'bg-indigo-950/40',
-    borderColor: 'border-indigo-500/40',
-    textColor: 'text-indigo-300',
+    badgeBg: 'bg-semantic-save/10',
+    borderColor: 'border-semantic-save/30',
+    textColor: 'text-semantic-save',
     triggerRu: 'Попадание атакой',
     triggerEn: 'Attack hit',
     mechanicRu: 'Отталкивает цель размера Большой или меньше на 10 футов по прямой линии от вас.',
@@ -101,9 +101,9 @@ export const MASTERY_SPECS: Record<string, MasteryDefinition> = {
     codeEn: 'GRAZE',
     nameEn: 'Graze',
     nameRu: 'Задевание',
-    badgeBg: 'bg-gray-800/40',
-    borderColor: 'border-gray-500/40',
-    textColor: 'text-gray-300',
+    badgeBg: 'bg-elevated',
+    borderColor: 'border-hairline',
+    textColor: 'text-secondary',
     triggerRu: 'Промах атакой',
     triggerEn: 'Attack miss',
     mechanicRu: 'Цель всё равно получает урон, равный модификатору характеристики, использованной для атаки.',
@@ -114,9 +114,9 @@ export const MASTERY_SPECS: Record<string, MasteryDefinition> = {
     codeEn: 'CLEAVE',
     nameEn: 'Cleave',
     nameRu: 'Рассечение',
-    badgeBg: 'bg-red-950/40',
-    borderColor: 'border-red-500/40',
-    textColor: 'text-red-300',
+    badgeBg: 'bg-semantic-damage/10',
+    borderColor: 'border-semantic-damage/30',
+    textColor: 'text-semantic-damage',
     triggerRu: 'Попадание в ближнем бою',
     triggerEn: 'Melee attack hit',
     mechanicRu: '1 раз за ход совершается доп. атака по соседнему существу в пределах 5 футов и досягаемости оружия.',
@@ -136,9 +136,9 @@ export function MasteryBadge({
   showFullName = false,
 }: MasteryBadgeProps) {
   const [isOpen, setIsOpen] = useState(false);
-  const isEn = useSettingsStore.getState().language === 'en';
+  const { language, t } = useTranslation();
+  const isEn = language === 'en';
 
-  // Normalize lookup key (supports English name, Russian name, or code)
   const normalized = Object.keys(MASTERY_SPECS).find((k) => {
     const spec = MASTERY_SPECS[k];
     const target = property.toLowerCase();
@@ -155,7 +155,7 @@ export function MasteryBadge({
 
   if (!spec) {
     return (
-      <span className="border border-white/10 bg-surface px-1.5 py-0.5 text-[11px] font-mono text-gray-400 rounded-sm">
+      <span className="border border-hairline bg-elevated px-1.5 py-0.5 text-[11px] font-mono text-muted rounded-sm">
         {property}
       </span>
     );
@@ -172,37 +172,36 @@ export function MasteryBadge({
     >
       <span
         className={clsx(
-          'inline-flex items-center gap-1 border font-mono font-bold rounded-sm select-none cursor-help px-1.5 py-0.5 text-[11px] leading-none transition-all duration-150',
+          'inline-flex items-center gap-1 border font-mono font-semibold rounded-sm select-none cursor-help px-1.5 py-0.5 text-[11px] leading-none transition-colors duration-150',
           spec.badgeBg,
           spec.borderColor,
           spec.textColor,
-          'hover:brightness-125',
           className
         )}
       >
         <span>{badgeCode}</span>
         {showFullName && (
-          <span className="font-sans font-normal text-gray-300 ml-0.5">
+          <span className="font-sans font-normal text-secondary ml-0.5">
             ({fullName})
           </span>
         )}
       </span>
 
-      {/* Floating Micro-Popover Tooltip */}
       {isOpen && (
-        <div className="absolute left-0 bottom-full mb-1.5 z-50 w-60 rounded border border-border-subtle bg-surface p-2.5 shadow-xl backdrop-blur text-xs">
-          <div className="flex items-center justify-between mb-1 pb-1 border-b border-border-subtle">
-            <span className={clsx('font-bold font-mono', spec.textColor)}>
-              {badgeCode} • {fullName}
+        <div className="absolute left-0 bottom-full mb-1.5 z-[var(--z-popover,40)] w-60 rounded-md border border-border-strong bg-elevated p-2.5 shadow-panel text-xs">
+          <div className="flex items-center justify-between mb-1.5 pb-1 border-b border-hairline">
+            <span className={clsx('font-semibold font-mono', spec.textColor)}>
+              {badgeCode} · {fullName}
             </span>
-            <span className="text-[10px] text-gold-light/80 font-bold uppercase">
-              {isEn ? 'D&D 2024 Property' : 'Свойство D&D 2024'}
+            <span className="text-[10px] text-muted uppercase">
+              {t('mastery.propertyTag')}
             </span>
           </div>
-          <div className="text-[10px] text-gold-light mb-1">
-            {isEn ? 'Trigger:' : 'Условие:'} <span className="text-gray-300">{isEn ? spec.triggerEn : spec.triggerRu}</span>
+          <div className="text-[10px] text-accent mb-1">
+            {t('mastery.triggerLabel')}{' '}
+            <span className="text-secondary">{isEn ? spec.triggerEn : spec.triggerRu}</span>
           </div>
-          <div className="text-[11px] text-gray-300 leading-snug">
+          <div className="text-[11px] text-secondary leading-snug">
             {isEn ? spec.mechanicEn : spec.mechanicRu}
           </div>
         </div>

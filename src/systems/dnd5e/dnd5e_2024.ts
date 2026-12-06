@@ -9,6 +9,7 @@
 import { SYSTEM_REGISTRY } from '../registry';
 import { BaseDndRuleEngine } from './dndBase';
 import { UniversalCreature, RollContext, CheckResult } from '../../types/system';
+import { t } from '../../i18n';
 import {
   WEAPON_MASTERY_2024,
   parseWeaponMastery,
@@ -60,7 +61,7 @@ export class Dnd5e2024Engine extends BaseDndRuleEngine {
       rollMode: context?.rollMode || 'normal',
       situationalBonus: effectiveBonus,
       note: level > 0
-        ? `${context?.note ? context.note + '; ' : ''}Истощение (2024 Ур. ${level}: ${exhaustionPenalty})`
+        ? `${context?.note ? context.note + '; ' : ''}${t('combatServices.sysExhaustion2024', { level, penalty: exhaustionPenalty })}`
         : context?.note,
     };
 

@@ -21,10 +21,44 @@ import {
   LightSource,
   AmbientLightMode,
   MapBackgroundTexture,
+  MapProp,
 } from '../types/map';
 import { AMBIENT_LIGHT_CONFIG } from '../engine/lightingEngine';
 import { broadcastService } from '../services/broadcastService';
 import { useCombatStore } from './combatStore';
+import { t } from '../i18n';
+
+let isUrlReferencedElsewhere: ((url: string) => boolean) | null = null;
+
+/**
+ * Registers a callback used to verify whether a blob URL is still referenced
+ * by another inactive scene before revoking it.
+ */
+export function registerBlobUrlUsageChecker(checker: (url: string) => boolean): void {
+  isUrlReferencedElsewhere = checker;
+}
+
+/**
+ * Safely revokes a `blob:` URL when it is no longer referenced anywhere.
+ */
+export function revokeBlobUrlIfUnused(url: string | null | undefined): void {
+  if (
+    !url ||
+    !url.startsWith('blob:') ||
+    typeof URL === 'undefined' ||
+    typeof URL.revokeObjectURL !== 'function'
+  ) {
+    return;
+  }
+  if (isUrlReferencedElsewhere && isUrlReferencedElsewhere(url)) {
+    return;
+  }
+  try {
+    URL.revokeObjectURL(url);
+  } catch {
+    // Ignore errors in non-DOM/restricted environments
+  }
+}
 
 interface MapStoreActions {
   setImageUrl: (url: string | null, width?: number, height?: number, isVideo?: boolean) => void;
@@ -113,6 +147,13 @@ interface MapStoreActions {
   syncTokenAttachedLights: (tokenId: string, x: number, y: number) => void;
   broadcastMapState: () => void;
   setBackgroundTexture: (texture: MapBackgroundTexture) => void;
+  addProp: (prop: Omit<MapProp, 'id'>) => string;
+  updateProp: (id: string, updates: Partial<MapProp>) => void;
+  removeProp: (id: string) => void;
+  setProps: (props: MapProp[]) => void;
+  clearProps: () => void;
+  setSelectedPropId: (id: string | null) => void;
+  setActivePropType: (propId: string) => void;
 }
 
 export type MapStore = TacticalMapState & MapStoreActions;
@@ -125,6 +166,7 @@ export const useMapStore = create<MapStore>((set, get) => ({
   panX: 0,
   panY: 0,
   gridCellSize: 50,
+  gridOpacity: 0.18,
   isGridVisible: true,
   gridType: 'square',
   isVideoMap: false,
@@ -154,6 +196,9 @@ export const useMapStore = create<MapStore>((set, get) => ({
   lights: [],
   isLightingEnabled: false,
   ambientLightMode: 'daylight',
+  props: [],
+  selectedPropId: null,
+  activePropType: 'table',
   ambientDarkness: 0.0,
   selectedLightId: null,
   activeLightPresetId: 'torch',
@@ -161,7 +206,11 @@ export const useMapStore = create<MapStore>((set, get) => ({
   backgroundTexture: 'none',
 
   setImageUrl: (url, width = 1600, height = 1200, isVideo = false) => {
+    const prevUrl = get().imageUrl;
     set({ imageUrl: url, imageWidth: width, imageHeight: height, isVideoMap: isVideo });
+    if (prevUrl && prevUrl !== url) {
+      revokeBlobUrlIfUnused(prevUrl);
+    }
     get().broadcastMapState();
   },
 
@@ -704,7 +753,7 @@ export const useMapStore = create<MapStore>((set, get) => ({
       isPlayer: false,
       initiative: d20,
       initBonus: 0,
-      speed: '30 фт.',
+      speed: t('map.defaultSpeed'),
     });
 
     // Remove from standalone map tokens
@@ -849,9 +898,40 @@ export const useMapStore = create<MapStore>((set, get) => ({
         ambientLightMode: state.ambientLightMode,
         ambientDarkness: state.ambientDarkness,
         backgroundTexture: state.backgroundTexture,
+        props: state.props,
       },
     });
   },
+
+  addProp: (prop) => {
+    const id = `prop_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
+    set((s) => ({ props: [...s.props, { ...prop, id }] }));
+    get().broadcastMapState();
+    return id;
+  },
+  updateProp: (id, updates) => {
+    set((s) => ({
+      props: s.props.map((p) => (p.id === id ? { ...p, ...updates } : p)),
+    }));
+    throttleBroadcastMapState(get);
+  },
+  removeProp: (id) => {
+    set((s) => ({
+      props: s.props.filter((p) => p.id !== id),
+      selectedPropId: s.selectedPropId === id ? null : s.selectedPropId,
+    }));
+    get().broadcastMapState();
+  },
+  setProps: (props) => {
+    set({ props });
+    get().broadcastMapState();
+  },
+  clearProps: () => {
+    set({ props: [], selectedPropId: null });
+    get().broadcastMapState();
+  },
+  setSelectedPropId: (id) => set({ selectedPropId: id }),
+  setActivePropType: (propId) => set({ activePropType: propId }),
 }));
 
 

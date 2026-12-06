@@ -345,7 +345,7 @@ export function sanitizeForPlayerBroadcast(markdown: string): {
   const spoilerRegex = /\|\|(?:gm:)?([\s\S]*?)\|\|/g;
   sanitized = sanitized.replace(spoilerRegex, (_m, _inner) => {
     count++;
-    return '*(Засекречено)*';
+    return typeof window !== 'undefined' && (window as any).__CURRENT_LANG__ === 'en' ? '*(Redacted)*' : '*(Засекречено)*';
   });
 
   sanitized = sanitized.replace(/\n{3,}/g, '\n\n').trim();
@@ -600,7 +600,7 @@ export function parseMarkdownToAST(body: string): WBAstNode[] {
     // 1. Secret block: :::secret [Title] ... ::: or :::gm-secret ... :::
     if (line.trim().startsWith(':::secret') || line.trim().startsWith(':::gm-secret')) {
       const titleMatch = line.match(/^:::(?:secret\s+\[(.*?)\]|gm-secret)/);
-      const title = titleMatch?.[1] || 'Секрет Мастера';
+      const title = titleMatch?.[1]?.trim() || undefined;
       const secretLines: string[] = [];
       i++;
       while (i < lines.length && !lines[i].trim().startsWith(':::')) {

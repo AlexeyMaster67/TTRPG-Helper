@@ -1,6 +1,16 @@
 import { WBNote, WBFolder, WBMetaData } from '../types/wbmd';
 import { parseFrontmatter, serializeFrontmatter, extractTags, extractWikilinks } from '../utils/wbMarkdownParser';
 import { useSettingsStore } from '../store/settingsStore';
+import { wbEn } from '../i18n/modules/wb.en';
+import { wbRu } from '../i18n/modules/wb.ru';
+
+function getActiveWbStrings() {
+  let lang: 'en' | 'ru' = 'en';
+  try {
+    lang = useSettingsStore.getState?.()?.language === 'ru' ? 'ru' : 'en';
+  } catch {}
+  return lang === 'ru' ? wbRu.wb : wbEn.wb;
+}
 
 // Sample default starter campaign templates (Russian)
 export const STARTER_CAMPAIGN_FILES: { path: string; content: string }[] = [
@@ -12,11 +22,11 @@ type: lore
 tags: [правила, памятка, мастер]
 ---
 
-# 📜 Памятка Мастера Кампании
+# Памятка Мастера Кампании
 
 Добро пожаловать в **WBmd (Worldbuilding Markdown)** — вашу персональную базу знаний для кампании в **TTRPGHelper**!
 
-## ✨ Быстрый старт
+## Быстрый старт
 - Связывайте заметки с помощью **[[Викиссылок]]**: например [[Порт Найанзару]] или [[Элдрин Шепчущий|Наш эльф]].
 - Добавляйте интерактивные ссылки на существ из бестиария: @monster:Goblin Boss или @monster:Adult Red Dragon. При наведении покажется статблок, а по клику можно сразу отправить их в инициативу!
 - Бросайте кубики прямо из текста: dice:1d20+5 или dice:2d6+3.
@@ -27,7 +37,7 @@ tags: [правила, памятка, мастер]
 На глубине 15 метров скрыт алтарь Векны. Ловушка DC 16.
 :::
 
-## 📺 Экран Игроков
+## Экран Игроков
 Нажмите кнопку **«Транслировать»** вверху заметки, и TTRPGHelper автоматически удалит все блоки \`:::secret\` и спойлеры \`||...||\`, отправив игрокам только чистый публичный текст и арты!
 `,
   },
@@ -184,11 +194,11 @@ type: lore
 tags: [rules, cheatsheet, gm]
 ---
 
-# 📜 Campaign GM Cheat Sheet
+# Campaign GM Cheat Sheet
 
 Welcome to **WBmd (Worldbuilding Markdown)** — your offline virtual tabletop campaign notebook in **TTRPGHelper**!
 
-## ✨ Quick Start
+## Quick Start
 - Link notes with **[[Wikilinks]]**: for example [[Port Nyanzaru]] or [[Eldrin Whisperwind|Our contact]].
 - Embed live creature statblocks from bestiary: @monster:Goblin Boss or @monster:Adult Red Dragon. Hovering previews the statblock, and clicking summons them directly into combat initiative!
 - Roll dice right from the text: dice:1d20+5 or dice:2d6+3.
@@ -199,7 +209,7 @@ Welcome to **WBmd (Worldbuilding Markdown)** — your offline virtual tabletop c
 At a depth of 50 feet lies an altar of Vecna. Trap DC 16.
 :::
 
-## 📺 Player Display
+## Player Display
 Click **"To Players"** at the top of any note, and TTRPGHelper will automatically strip out all \`:::secret\` blocks and \`||...||\` spoilers, sending a clean, spoiler-free handout to the player screen!
 `,
   },
@@ -345,14 +355,15 @@ The adventuring party dropped anchor in the sapphire waters of [[Port Nyanzaru]]
 ];
 
 export function getStarterFiles(forcedLang?: 'en' | 'ru'): { path: string; content: string }[] {
-  const currentLang = forcedLang || (typeof useSettingsStore !== 'undefined' ? useSettingsStore.getState?.()?.language : 'ru');
-  if (currentLang === 'en') {
-    return STARTER_CAMPAIGN_FILES_EN;
+  const currentLang = forcedLang || (typeof useSettingsStore !== 'undefined' ? useSettingsStore.getState?.()?.language : 'en');
+  if (currentLang === 'ru') {
+    return STARTER_CAMPAIGN_FILES;
   }
-  return STARTER_CAMPAIGN_FILES;
+  return STARTER_CAMPAIGN_FILES_EN;
 }
 
 class WBStorageService {
+  public activeVaultPath: string = 'default';
   private inMemoryFiles: Map<string, string> = new Map();
   private isTauriAvailable(): boolean {
     return typeof window !== 'undefined' && (window as any).__TAURI_INTERNALS__ !== undefined;
@@ -366,30 +377,82 @@ class WBStorageService {
   }
 
   /**
-   * Opens directory selection dialog in desktop Tauri or prompts virtual vault name in browser
+   * Opens a safe cross-platform directory picker (<input webkitdirectory>) in browser/Tauri WebView
+   * and imports Markdown notes into a virtual vault, or falls back cleanly in headless environments.
    */
   async openVaultDialog(): Promise<string | null> {
-    if (this.isTauriAvailable()) {
-      try {
-        const tauri = (window as any).__TAURI__;
-        if (tauri?.dialog?.open) {
-          const selected = await tauri.dialog.open({
-            directory: true,
-            multiple: false,
-            title: 'Выберите папку для Хранилища Worldbuilding (WBmd)',
-          });
-          if (selected && typeof selected === 'string') {
-            return selected;
+    if (typeof document !== 'undefined') {
+      return new Promise<string | null>((resolve) => {
+        const input = document.createElement('input');
+        input.type = 'file';
+        input.multiple = true;
+        input.setAttribute('webkitdirectory', '');
+        input.setAttribute('directory', '');
+        input.style.display = 'none';
+
+        let settled = false;
+        const cleanup = () => {
+          if (input.parentNode) {
+            input.parentNode.removeChild(input);
           }
-        }
-      } catch (err) {
-        console.warn('[WBStorage] Native dialog failed or cancelled, using fallback:', err);
-      }
+        };
+
+        input.addEventListener('change', async () => {
+          if (settled) return;
+          settled = true;
+          try {
+            const files = Array.from(input.files || []);
+            if (files.length === 0) {
+              cleanup();
+              resolve(null);
+              return;
+            }
+
+            const firstRel = (files[0] as File & { webkitRelativePath?: string }).webkitRelativePath || '';
+            const rootFolderName = firstRel.includes('/') ? firstRel.split('/')[0] : 'Campaign_Vault';
+            const targetVaultKey = `virtual:${rootFolderName}`;
+
+            const nextMap = new Map<string, string>();
+            for (const file of files) {
+              if (!file.name.toLowerCase().endsWith('.md')) continue;
+              const rawRel = (file as File & { webkitRelativePath?: string }).webkitRelativePath || file.name;
+              const parts = rawRel.split('/').filter(Boolean);
+              const relPath = parts.length > 1 ? parts.slice(1).join('/') : file.name;
+              const text = await file.text();
+              nextMap.set(relPath, text);
+            }
+
+            this.activeVaultPath = targetVaultKey;
+            this.inMemoryFiles = nextMap;
+            if (nextMap.size === 0) {
+              for (const item of getStarterFiles()) {
+                this.inMemoryFiles.set(item.path, item.content);
+              }
+            }
+            this.saveToLocalStorage();
+            cleanup();
+            resolve(targetVaultKey);
+          } catch (err) {
+            console.warn('[WBStorage] Directory import failed:', err);
+            cleanup();
+            resolve(null);
+          }
+        });
+
+        input.addEventListener('cancel', () => {
+          if (settled) return;
+          settled = true;
+          cleanup();
+          resolve(null);
+        });
+
+        document.body.appendChild(input);
+        input.click();
+      });
     }
 
-    // Web fallback
-    const defaultName = 'TTRPG_Campaign_Vault';
-    return defaultName;
+    // Headless / test fallback
+    return 'virtual:TTRPG_Campaign_Vault';
   }
 
   /**
@@ -496,12 +559,13 @@ class WBStorageService {
     initialContent?: string,
     type: WBMetaData['type'] = 'custom'
   ): Promise<WBNote> {
-    const safeTitle = title.trim() || 'Новая_заметка';
+    const strings = getActiveWbStrings();
+    const safeTitle = (title || '').trim() || strings.newNoteDefault.replace(/\s+/g, '_');
     const fileName = safeTitle.endsWith('.md') ? safeTitle : `${safeTitle}.md`;
     const relPath = folderRel ? `${folderRel}/${fileName}` : fileName;
     const fullPath = `${vaultPath}/${relPath}`;
 
-    const defaultBody = initialContent || `# ${safeTitle.replace(/\.md$/, '')}\n\nНачните описание здесь...`;
+    const defaultBody = initialContent || `# ${safeTitle.replace(/\.md$/, '')}\n\n${strings.newNoteBodyPlaceholder}`;
     const meta: WBMetaData = {
       title: safeTitle.replace(/\.md$/, ''),
       type,
@@ -612,7 +676,18 @@ class WBStorageService {
     this.saveToLocalStorage();
   }
 
+  public restoreEnglishStarterNotes() {
+    for (const item of STARTER_CAMPAIGN_FILES_EN) {
+      this.inMemoryFiles.set(item.path, item.content);
+    }
+    for (const item of STARTER_CAMPAIGN_FILES) {
+      this.inMemoryFiles.delete(item.path);
+    }
+    this.saveToLocalStorage();
+  }
+
   private loadFromLocalStorage(vaultPath: string) {
+    this.activeVaultPath = vaultPath;
     if (typeof localStorage === 'undefined') return;
     try {
       const saved = localStorage.getItem(`wbmd_vault_${vaultPath}`);
@@ -621,13 +696,17 @@ class WBStorageService {
         const keys = Object.keys(parsed);
         const hasEnStarter = keys.some((k) => k.startsWith('00_Codex/'));
         const hasRuStarter = keys.some((k) => k.startsWith('00_Кодекс/'));
-        let currentLang = 'ru';
+        let currentLang: 'en' | 'ru' = 'en';
         try {
-          currentLang = useSettingsStore.getState().language;
+          currentLang = useSettingsStore.getState().language === 'ru' ? 'ru' : 'en';
         } catch {}
 
         if (currentLang === 'ru' && hasEnStarter && !hasRuStarter) {
           this.restoreRussianStarterNotes();
+          return;
+        }
+        if (currentLang === 'en' && hasRuStarter && !hasEnStarter && keys.length <= STARTER_CAMPAIGN_FILES.length) {
+          this.restoreEnglishStarterNotes();
           return;
         }
 
@@ -647,7 +726,7 @@ class WBStorageService {
       for (const [k, v] of this.inMemoryFiles.entries()) {
         obj[k] = v;
       }
-      localStorage.setItem('wbmd_vault_current', JSON.stringify(obj));
+      localStorage.setItem('wbmd_vault_' + (this.activeVaultPath || 'default'), JSON.stringify(obj));
     } catch (e) {
       console.warn('[WBStorage] Error saving to localStorage:', e);
     }

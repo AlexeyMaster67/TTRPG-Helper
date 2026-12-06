@@ -7,7 +7,9 @@ import {
 } from '../services/encounterService';
 import { useCombatStore } from './combatStore';
 import { usePartyStore } from './partyStore';
+import { useSettingsStore } from './settingsStore';
 import { rollDie } from '../engine/rolls';
+import { t } from '../i18n';
 
 interface EncounterState {
   encounters: Encounter[];
@@ -31,7 +33,7 @@ interface EncounterState {
 
 export const useEncounterStore = create<EncounterState>((set, get) => ({
   encounters: [],
-  selectedFolder: 'Все',
+  selectedFolder: 'all',
   isModalOpen: false,
   searchQuery: '',
 
@@ -69,13 +71,24 @@ export const useEncounterStore = create<EncounterState>((set, get) => ({
       statblock: c.statblock,
     }));
 
-    const partyCount = Math.max(1, partyStore.members.length || 4);
-    const diffMetrics = calculateEncounterDifficulty(presets, partyCount, 3);
+    const partyMembers = partyStore.members || [];
+    const partyCount = Math.max(1, partyMembers.length || 4);
+    const avgLevel =
+      partyMembers.length > 0
+        ? Math.max(
+            1,
+            Math.round(
+              partyMembers.reduce((sum, m) => sum + (m.level || 1), 0) / partyMembers.length
+            )
+          )
+        : 3;
+    const systemId = useSettingsStore.getState().currentSystemId;
+    const diffMetrics = calculateEncounterDifficulty(presets, partyCount, avgLevel, systemId);
 
     const newEncounter: Encounter = {
       id: `enc_${Date.now()}_${Math.random().toString(36).substr(2, 6)}`,
-      name: name.trim() || 'Новый энкаунтер',
-      folder: folder.trim() || 'Общие',
+      name: name.trim() || t('encounters.defaultNewName'),
+      folder: folder.trim() || t('encounters.generalFolder'),
       description: description?.trim(),
       createdAt: Date.now(),
       combatants: presets,
@@ -121,7 +134,7 @@ export const useEncounterStore = create<EncounterState>((set, get) => ({
         initiative: initRoll,
         initBonus: preset.initBonus || 0,
         passiveInit: 10 + (preset.initBonus || 0),
-        speed: preset.speed || '30 фт.',
+        speed: preset.speed || t('encounters.defaultSpeed'),
         color: preset.color || '#E01A22',
         tokenScale: preset.tokenScale || 1.0,
         tokenX: preset.tokenX || 200 + (idx % 3) * 70,

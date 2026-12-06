@@ -2,6 +2,8 @@
  * Types and interfaces for the WBmd (Worldbuilding Markdown) module of TTRPGHelper.
  */
 
+import type { AtlasData } from '../engine/worldAtlasGenerator';
+
 export type WBEntityType =
   | 'npc'
   | 'location'
@@ -79,6 +81,19 @@ export interface WBMapPin {
   icon?: string;
   color?: string;
   description?: string;
+}
+
+export type WBAtlasScope = 'world' | 'region' | 'city';
+
+export interface WBAtlasMap {
+  id: string;
+  name: string;
+  scope: WBAtlasScope;
+  mode: 'atlas' | 'image';
+  atlasData?: AtlasData;
+  imageUrl?: string | null;
+  createdAt: number;
+  updatedAt: number;
 }
 
 // --------------------------------------------------------------------------

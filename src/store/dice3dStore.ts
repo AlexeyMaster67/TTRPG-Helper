@@ -1,4 +1,5 @@
 import { create } from 'zustand';
+import { t } from '../i18n';
 import {
   DiceTheme,
   DiceDisplayMode,
@@ -194,7 +195,7 @@ export const useDice3dStore = create<Dice3dStoreState>((set, get) => ({
     const batch: RollBatchRequest = {
       id: `batch_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
       dice: singleDice,
-      title: title || 'Бросок костей',
+      title: title || t('dice.defaultRollTitle'),
       total,
       isSecret: effectiveSecret,
       theme: effectiveTheme,

@@ -153,12 +153,13 @@ class WBIndexEngine {
     const escapedOld = oldTitle.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
     // Matches [[OldTitle]], [[OldTitle|Alias]], [[OldTitle#Heading]]
-    const regex = new RegExp(`\\[\\[${escapedOld}(?:(#.*?))?(?:(\\|.*?))?\\]\\]`, 'g');
+    const testRegex = new RegExp(`\\[\\[${escapedOld}(?:#[^\\]|\\n]*)?(?:\\|[^\\]\\n]*)?\\]\\]`);
+    const replaceRegex = new RegExp(`\\[\\[${escapedOld}(#[^\\]|\\n]*)?(\\|[^\\]\\n]*)?\\]\\]`, 'g');
 
     const updatedNotes = notes.map((note) => {
-      if (!regex.test(note.content)) return note;
+      if (!testRegex.test(note.content)) return note;
 
-      const newContent = note.content.replace(regex, (_match, heading, alias) => {
+      const newContent = note.content.replace(replaceRegex, (_match, heading, alias) => {
         const h = heading || '';
         const a = alias || '';
         return `[[${newTitle}${h}${a}]]`;

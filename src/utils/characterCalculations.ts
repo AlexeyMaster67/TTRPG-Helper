@@ -1,4 +1,68 @@
 import { CharacterStats } from '../types/party';
+import { t } from '../i18n';
+
+export function inferHitDieFromClass(className?: string): string {
+  const c = (className || '').toLowerCase();
+  if (c.includes('варвар') || c.includes('barbarian')) return 'd12';
+  if (
+    c.includes('воин') || c.includes('fighter') ||
+    c.includes('паладин') || c.includes('paladin') ||
+    c.includes('следопыт') || c.includes('ranger')
+  ) {
+    return 'd10';
+  }
+  if (
+    c.includes('волшебник') || c.includes('wizard') ||
+    c.includes('чародей') || c.includes('sorcerer')
+  ) {
+    return 'd6';
+  }
+  return 'd8';
+}
+
+export interface HitDiceResolutionInput {
+  level?: number;
+  hitDiceCurrent?: number;
+  hitDiceMax?: number;
+  hitDiceType?: string;
+  characterClass?: string;
+  hpFormula?: string;
+}
+
+export function resolveCharacterHitDice(source: HitDiceResolutionInput): {
+  hitDiceCurrent: number;
+  hitDiceMax: number;
+  hitDiceType: string;
+} {
+  let formulaCount: number | undefined;
+  let formulaDie: string | undefined;
+
+  if (source.hpFormula) {
+    const match = source.hpFormula.match(/(\d+)\s*[dдкk](4|6|8|10|12|20)/i);
+    if (match) {
+      formulaCount = Math.max(1, parseInt(match[1], 10));
+      formulaDie = `d${match[2]}`;
+    }
+  }
+
+  const hitDiceMax = Math.max(
+    1,
+    source.hitDiceMax || source.level || formulaCount || 1
+  );
+  const hitDiceCurrent = Math.max(
+    0,
+    Math.min(
+      hitDiceMax,
+      source.hitDiceCurrent !== undefined ? source.hitDiceCurrent : hitDiceMax
+    )
+  );
+  const hitDiceType =
+    source.hitDiceType ||
+    formulaDie ||
+    inferHitDieFromClass(source.characterClass);
+
+  return { hitDiceCurrent, hitDiceMax, hitDiceType };
+}
 
 export function calculateAbilityModifier(score: number): number {
   return Math.floor((score - 10) / 2);
@@ -40,7 +104,12 @@ export function calculatePointBuy(stats: CharacterStats): PointBuyValidation {
   for (const k of keys) {
     const val = stats[k];
     if (val < 8 || val > 15) {
-      errors.push(`Значение характеристики ${k.toUpperCase()} (${val}) должно быть в диапазоне от 8 до 15.`);
+      errors.push(
+        t('characterBuilder.pointBuyRangeError', {
+          stat: k.toUpperCase(),
+          val,
+        })
+      );
     }
     const cost = POINT_BUY_COST_MAP[val];
     if (cost !== undefined) {

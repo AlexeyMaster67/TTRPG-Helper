@@ -6,6 +6,7 @@
 import { SYSTEM_REGISTRY } from '../registry';
 import { BaseDndRuleEngine } from './dndBase';
 import { UniversalCreature, RollContext, CheckResult } from '../../types/system';
+import { t } from '../../i18n';
 
 export interface ClassicExhaustionLevelEffect {
   level: number;
@@ -129,7 +130,9 @@ export class Dnd5e2014Engine extends BaseDndRuleEngine {
     // At Level 1+, all ability checks suffer disadvantage
     if (level >= 1 && effectiveContext.rollMode === 'normal') {
       effectiveContext.rollMode = 'disadvantage';
-      effectiveContext.note = (effectiveContext.note ? effectiveContext.note + '; ' : '') + 'Помеха от истощения (2014 Ур. ' + level + ')';
+      effectiveContext.note =
+        (effectiveContext.note ? effectiveContext.note + '; ' : '') +
+        t('combatServices.sysExhaustion2014', { level });
     }
 
     return super.resolveCheck(statKey, creature, dc, effectiveContext);

@@ -73,34 +73,28 @@ export const Animated2dDie: React.FC<Animated2dDieProps> = ({
     };
   }, [isRolling, finalValue, sides, onSettle]);
 
-  // Color schemes
+  // Matte semantic stroke and drop shadow (zero neon glow)
   const strokeColor = isDiscarded
-    ? '#4b5563'
+    ? 'var(--text-dim)'
     : isNat20
-    ? '#34d399'
+    ? 'var(--semantic-heal)'
     : isNat1
-    ? '#f87171'
+    ? 'var(--semantic-damage)'
     : isHighlighted
-    ? '#fbbf24'
-    : '#f5b920';
+    ? 'var(--accent)'
+    : 'var(--border-accent)';
 
-  const glowShadow = isDiscarded
-    ? 'drop-shadow(0 0 4px rgba(0,0,0,0.5))'
-    : isNat20
-    ? 'drop-shadow(0 0 16px rgba(52,211,153,0.75))'
-    : isNat1
-    ? 'drop-shadow(0 0 16px rgba(248,113,113,0.75))'
-    : isHighlighted
-    ? 'drop-shadow(0 0 14px rgba(245,185,32,0.7))'
-    : 'drop-shadow(0 0 10px rgba(245,185,32,0.45))';
+  const matteShadow = isDiscarded
+    ? 'drop-shadow(0 1px 3px rgba(0,0,0,0.45))'
+    : 'drop-shadow(0 3px 6px rgba(0,0,0,0.55))';
 
   const textColor = isDiscarded
-    ? 'fill-gray-500'
+    ? 'fill-dim'
     : isNat20
-    ? 'fill-emerald-300'
+    ? 'fill-semantic-heal'
     : isNat1
-    ? 'fill-rose-400'
-    : 'fill-amber-300';
+    ? 'fill-semantic-damage'
+    : 'fill-primary';
 
   // Format label (e.g. 100 or 00 for d100)
   const displayLabel = sides === 100 && displayValue === 100 ? '00' : String(displayValue);
@@ -212,8 +206,8 @@ export const Animated2dDie: React.FC<Animated2dDieProps> = ({
             />
             <line x1="50" y1="6" x2="50" y2="94" stroke={strokeColor} strokeWidth="2" opacity="0.75" />
             <line x1="12" y1="40" x2="88" y2="40" stroke={strokeColor} strokeWidth="1.5" opacity="0.6" />
-            <polygon points="50,6 88,40 50,55" fill="#f5b920" opacity="0.08" />
-            <polygon points="50,94 12,40 50,55" fill="#f5b920" opacity="0.05" />
+            <polygon points="50,6 88,40 50,55" fill="var(--accent)" opacity="0.08" />
+            <polygon points="50,94 12,40 50,55" fill="var(--accent)" opacity="0.04" />
             <text
               x="50"
               y="51"
@@ -240,7 +234,7 @@ export const Animated2dDie: React.FC<Animated2dDieProps> = ({
             />
             <polygon
               points="50,28 72,44 63,70 37,70 28,44"
-              fill="#181e2b"
+              fill="var(--bg-elevated)"
               stroke={strokeColor}
               strokeWidth="1.8"
             />
@@ -277,7 +271,7 @@ export const Animated2dDie: React.FC<Animated2dDieProps> = ({
             {/* Center Equilateral Triangle */}
             <polygon
               points="50,26 74,68 26,68"
-              fill="#1a2233"
+              fill="var(--bg-elevated)"
               stroke={strokeColor}
               strokeWidth="1.8"
             />
@@ -317,7 +311,7 @@ export const Animated2dDie: React.FC<Animated2dDieProps> = ({
         width={size}
         height={size}
         style={{
-          filter: glowShadow,
+          filter: matteShadow,
           transition: 'transform 0.15s ease-out, filter 0.2s ease-out',
         }}
         className={`w-full h-full block ${
@@ -326,15 +320,14 @@ export const Animated2dDie: React.FC<Animated2dDieProps> = ({
             : isNat20
             ? 'animate-[diceBounce_0.4s_ease-out]'
             : isNat1
-            ? 'animate-[diceShake_0.35s_ease-in-out]'
+            ? 'animate-[diceBounce_0.3s_ease-out]'
             : 'animate-[diceBounce_0.3s_ease-out]'
         } ${isDiscarded ? 'opacity-35 grayscale' : ''}`}
       >
         <defs>
           <linearGradient id="dieGradObsidian" x1="0%" y1="0%" x2="100%" y2="100%">
-            <stop offset="0%" stopColor="#1c2434" />
-            <stop offset="60%" stopColor="#0e131d" />
-            <stop offset="100%" stopColor="#070a10" />
+            <stop offset="0%" stopColor="var(--bg-elevated, #1c212b)" />
+            <stop offset="100%" stopColor="var(--bg-surface-solid, #14171f)" />
           </linearGradient>
         </defs>
 

@@ -14,6 +14,7 @@ import {
   DamageResolutionResult,
   RollContext,
 } from '../../types/system';
+import { t } from '../../i18n';
 import {
   calculateInitiative,
   rollInitiative,
@@ -146,7 +147,7 @@ export function calculateHitAgainstAc(
       isCritical: true,
       isFumble: false,
       degree: 'critical_success',
-      details: `Критическое попадание! (Натуральная 20) против КД ${targetAc}`,
+      details: t('combatServices.sysDndCritHit', { ac: targetAc }),
     };
   }
 
@@ -156,7 +157,7 @@ export function calculateHitAgainstAc(
       isCritical: false,
       isFumble: true,
       degree: 'critical_failure',
-      details: `Критический промах! (Натуральная 1) против КД ${targetAc}`,
+      details: t('combatServices.sysDndCritMiss', { ac: targetAc }),
     };
   }
 
@@ -167,8 +168,8 @@ export function calculateHitAgainstAc(
     isFumble: false,
     degree: isHit ? 'success' : 'failure',
     details: isHit
-      ? `Попадание: ${attackRoll} против КД ${targetAc}`
-      : `Промах: ${attackRoll} против КД ${targetAc}`,
+      ? t('combatServices.sysDndHit', { roll: attackRoll, ac: targetAc })
+      : t('combatServices.sysDndMiss', { roll: attackRoll, ac: targetAc }),
   };
 }
 

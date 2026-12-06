@@ -1,0 +1,355 @@
+// Modular i18n types: shell
+
+export interface HeaderNavTranslations {
+  combat: string;
+  map: string;
+  split: string;
+  tokens: string;
+  worldbuilding: string;
+  party: string;
+  masterTools: string;
+  masterToolsTitle: string;
+  settings: string;
+  playerDisplay: string;
+  broadcasting: string;
+  off: string;
+  searchPlaceholder: string;
+  title: string;
+  splitDescription: string;
+  modesAriaLabel: string;
+  switchLanguage: string;
+  brandSubtitle: string;
+  expandBestiary: string;
+  collapseBestiary: string;
+  bestiaryLabel: string;
+  expandStatblock: string;
+  collapseStatblock: string;
+  statblockLabel: string;
+  sessionSummary: string;
+}
+
+export interface MasterToolsTranslations {
+  sectionPlot: string;
+  sectionBattle: string;
+  sectionData: string;
+  lootGenerator: string;
+  lootGeneratorDesc: string;
+  handouts: string;
+  handoutsDesc: string;
+  encounters: string;
+  encountersDesc: string;
+  soundboard: string;
+  soundboardDesc: string;
+  tokenForge: string;
+  tokenForgeDesc: string;
+  proceduralMap: string;
+  proceduralMapDesc: string;
+  npcGenerator: string;
+  npcGeneratorDesc: string;
+  rulesCheatSheet: string;
+  rulesCheatSheetDesc: string;
+  exportSession: string;
+  exportSessionDesc: string;
+  importSession: string;
+  importSessionDesc: string;
+}
+
+export interface SettingsTranslations {
+  title: string;
+  dialogAriaLabel: string;
+  sectionsAriaLabel: string;
+  systemTab: string;
+  systemTabNav: string;
+  generalTab: string;
+  interfaceTab: string;
+  hotkeysTab: string;
+  pluginsTab: string;
+  pluginsTabLabel: string;
+  soonBadge: string;
+  currentThemeLabel: string;
+  versionLabel: string;
+  generalTitle: string;
+  generalDesc: string;
+  languageSectionTitle: string;
+  languageBadgeEn: string;
+  languageBadgeRu: string;
+  languageDesc: string;
+  defaultBadge: string;
+  englishDesc: string;
+  russianDesc: string;
+  resetScaleTitle: string;
+  uiScaleDesc: string;
+  uiScaleAria: string;
+  scaleCompact: string;
+  scaleStandard: string;
+  scaleLarge: string;
+  scalePresets: string;
+  fullTransferBadge: string;
+  campaignPackDesc: string;
+  defaultCampaignName: string;
+  exportCampaignLabel: string;
+  campaignNamePlaceholder: string;
+  savingPack: string;
+  downloadPack: string;
+  importCampaignLabel: string;
+  importCampaignDesc: string;
+  chooseCampaignFile: string;
+  importConfirmTitle: string;
+  importFileLabel: string;
+  importHeroes: string;
+  importMonsters: string;
+  importEncounters: string;
+  importPins: string;
+  importMerge: string;
+  importReplace: string;
+  importSuccessTitle: string;
+  invalidPackFormat: string;
+  fileReadError: string;
+  importError: string;
+  backupRotationBadge: string;
+  autoBackupDesc: string;
+  creatingBackup: string;
+  backupError: string;
+  sizeMb: string;
+  aboutSectionTitle: string;
+  aboutCommunityBadge: string;
+  discordTitle: string;
+  discordDesc: string;
+  openDiscord: string;
+  updatesTitle: string;
+  updatesDesc: string;
+  autoCheckInterval: string;
+  updateDetails: string;
+  interfaceTitle: string;
+  interfaceDesc: string;
+  themeBySystemDesc: string;
+  fixedTheme: string;
+  themeDnd5e: string;
+  themeCyberpunk: string;
+  themePf2e: string;
+  hotkeysTitle: string;
+  hotkeysDesc: string;
+  hotkeyNextTurn: string;
+  hotkeySpaceKey: string;
+  hotkeySearch: string;
+  hotkeyUndo: string;
+  hotkeyRedo: string;
+  hotkeyNumpad: string;
+  pluginsTitle: string;
+  pluginsDesc: string;
+  pluginsDevTitle: string;
+  pluginsDevDesc: string;
+  systemPanelTitle: string;
+  systemPanelDesc: string;
+  systemLockStrong: string;
+  systemLockDesc: string;
+  duplicateCampaign: string;
+  allSystems: string;
+  familyDnd5e: string;
+  familyPathfinder: string;
+  familyCyberpunk: string;
+  familyCustom: string;
+  statusReady: string;
+  statusBeta: string;
+  statusWip: string;
+  statusPlanned: string;
+  sysDescSrd521: string;
+  sysDescPf2e: string;
+  sysDescPf1e: string;
+  sysDescCyberpunk: string;
+  sysDescCustom: string;
+  systemSwitchedFeedback: string;
+  confirmWipTitle: string;
+  confirmBetaTitle: string;
+  confirmWipDesc: string;
+  confirmBetaDesc: string;
+  confirmSwitchBackHint: string;
+  selectSystemBtn: string;
+  duplicateModalTitle: string;
+  duplicateModalDesc: string;
+  duplicateActiveCount: string;
+  selectTargetSystem: string;
+  createCopy: string;
+  themeSelector: string;
+  themeBySystem: string;
+  fallbackTheme: string;
+  systemSelector: string;
+  uiScale: string;
+  autoBackup: string;
+  databaseStatus: string;
+  language: string;
+  english: string;
+  russian: string;
+  campaignPack: string;
+  createBackupNow: string;
+  backupsOnDisk: string;
+}
+
+export interface UpdatesTranslations {
+  availableTitle: string;
+  btnDownload: string;
+  btnLater: string;
+  btnSkip: string;
+  btnCheckManual: string;
+  statusLatest: string;
+  statusChecking: string;
+  statusOffline: string;
+  statusNewAvailable: string;
+  statusServerError: string;
+  autoCheckLabel: string;
+  currentVersion: string;
+  releaseNotes: string;
+  publishedAt: string;
+  fileSize: string;
+  offlineTooltip: string;
+  noReleaseNotes: string;
+  downloadingVersion: string;
+  preparingDownload: string;
+  downloadCompleted: string;
+  restartAndUpdate: string;
+  directDownloadFailed: string;
+  openInBrowser: string;
+  retryDownload: string;
+}
+
+export interface SpotlightSearchTranslations {
+  placeholder: string;
+  escToClose: string;
+  allCategories: string;
+  monsters: string;
+  spells: string;
+  items: string;
+  conditions: string;
+  rules: string;
+  searching: string;
+  noResults: string;
+  toCombat: string;
+  added: string;
+  toNotes: string;
+  copy: string;
+  copied: string;
+  foundResults: string;
+  tryChanging: string;
+  selectPreviewTitle: string;
+  selectPreviewDesc: string;
+  navigationHint: string;
+  inNotes: string;
+  toCombatTitle: string;
+  toNotesTitle: string;
+  copyTitle: string;
+  badgeMonster: string;
+  badgeSpell: string;
+  badgeItem: string;
+  badgeCondition: string;
+  cantrip: string;
+  spellLevel: string;
+  schoolLabel: string;
+  castingTime: string;
+  range: string;
+  duration: string;
+  concentrationShort: string;
+  concentrationFull: string;
+  components: string;
+  materials: string;
+  higherLevels: string;
+  armorClass: string;
+  hitPoints: string;
+  speed: string;
+  challengeRating: string;
+  traits: string;
+  actions: string;
+  cost: string;
+  weight: string;
+  damageAc: string;
+  mastery: string;
+  attunementRequired: string;
+  noDescription: string;
+  conditionRules: string;
+  trigger: string;
+  gpUnit: string;
+  lbUnit: string;
+  unaligned: string;
+  compV: string;
+  compS: string;
+  compM: string;
+  insertedNoteTitle: string;
+  insertedToNotesToast: string;
+}
+
+export interface ToastsTranslations {
+  sessionExported: string;
+  sessionImported: string;
+  monsterAdded: string;
+  turnAdvanced: string;
+  error: string;
+  copied: string;
+  saved: string;
+  deleted: string;
+  backupCreated: string;
+  restCompleted: string;
+  ttrpghImported: string;
+}
+
+export interface CommonTranslations {
+  save: string;
+  cancel: string;
+  close: string;
+  delete: string;
+  edit: string;
+  add: string;
+  apply: string;
+  search: string;
+  loading: string;
+  confirm: string;
+  yes: string;
+  no: string;
+  copy: string;
+  download: string;
+  upload: string;
+  reset: string;
+  clear: string;
+  optional: string;
+  none: string;
+  levelShort: string;
+  crShort: string;
+  hpShort: string;
+  acShort: string;
+  dcShort: string;
+}
+
+export interface SystemNamesTranslations {
+  dnd5e: string;
+  dnd5e2024: string;
+  srd521: string;
+  pathfinder2e: string;
+  pathfinder1e: string;
+  cyberpunkRed: string;
+  custom: string;
+}
+
+export interface ErrorTranslations {
+  boundaryTitle: string;
+  boundaryDesc: string;
+  resetSession: string;
+  reloadApp: string;
+  unknownError: string;
+}
+
+export interface UiTranslations {
+  closeModal: string;
+  emptyDefaultTitle: string;
+  closeNotification: string;
+}
+
+export interface ShellDomainTranslations {
+  header: HeaderNavTranslations;
+  masterTools: MasterToolsTranslations;
+  settings: SettingsTranslations;
+  updates: UpdatesTranslations;
+  search: SpotlightSearchTranslations;
+  toasts: ToastsTranslations;
+  common: CommonTranslations;
+  systemNames: SystemNamesTranslations;
+  errors: ErrorTranslations;
+  ui: UiTranslations;
+}

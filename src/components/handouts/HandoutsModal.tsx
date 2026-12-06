@@ -24,7 +24,13 @@ import {
   Radio,
 } from 'lucide-react';
 import clsx from 'clsx';
-import { useSettingsStore } from '../../store/settingsStore';
+import { useTranslation } from '../../i18n';
+import { Modal } from '../ui/Modal';
+import { Button } from '../ui/Button';
+import { Input } from '../ui/Input';
+import { Textarea } from '../ui/Textarea';
+import { Card } from '../ui/Card';
+import { Badge } from '../ui/Badge';
 
 interface HandoutsModalProps {
   isOpen: boolean;
@@ -153,8 +159,66 @@ const PRESETS: HandoutPreset[] = [
 
 const STORAGE_KEY = 'dnd_saved_handouts_v1';
 
+// Authentic player-screen parchment sheet palette (physical paper/clue preview only)
+const PARCHMENT_THEME_STYLES: Record<HandoutData['type'], React.CSSProperties> = {
+  decree: {
+    backgroundColor: '#f4ebd9',
+    color: '#1f170f',
+    borderColor: '#8a2b1f',
+    boxShadow: '0 10px 35px rgba(0,0,0,0.6), inset 0 0 40px rgba(0,0,0,0.06)',
+  },
+  bounty: {
+    backgroundColor: '#efe5cd',
+    color: '#2c1d11',
+    borderColor: '#5a3a22',
+    boxShadow: '0 10px 35px rgba(0,0,0,0.6), inset 0 0 40px rgba(0,0,0,0.06)',
+  },
+  clue: {
+    backgroundColor: '#211815',
+    color: '#d6c4b2',
+    borderColor: '#7a2016',
+    boxShadow: '0 10px 35px rgba(0,0,0,0.7), inset 0 0 40px rgba(0,0,0,0.12)',
+  },
+  letter: {
+    backgroundColor: '#fbf4e6',
+    color: '#2a1d13',
+    borderColor: '#8c6b38',
+    boxShadow: '0 10px 35px rgba(0,0,0,0.6), inset 0 0 40px rgba(0,0,0,0.06)',
+  },
+  scroll: {
+    backgroundColor: '#fbf4e6',
+    color: '#2a1d13',
+    borderColor: '#8c6b38',
+    boxShadow: '0 10px 35px rgba(0,0,0,0.6), inset 0 0 40px rgba(0,0,0,0.06)',
+  },
+  map: {
+    backgroundColor: '#fbf4e6',
+    color: '#2a1d13',
+    borderColor: '#8c6b38',
+    boxShadow: '0 10px 35px rgba(0,0,0,0.6), inset 0 0 40px rgba(0,0,0,0.06)',
+  },
+  portrait: {
+    backgroundColor: '#fbf4e6',
+    color: '#2a1d13',
+    borderColor: '#8c6b38',
+    boxShadow: '0 10px 35px rgba(0,0,0,0.6), inset 0 0 40px rgba(0,0,0,0.06)',
+  },
+  riddle: {
+    backgroundColor: '#fbf4e6',
+    color: '#2a1d13',
+    borderColor: '#8c6b38',
+    boxShadow: '0 10px 35px rgba(0,0,0,0.6), inset 0 0 40px rgba(0,0,0,0.06)',
+  },
+  custom: {
+    backgroundColor: '#fbf4e6',
+    color: '#2a1d13',
+    borderColor: '#8c6b38',
+    boxShadow: '0 10px 35px rgba(0,0,0,0.6), inset 0 0 40px rgba(0,0,0,0.06)',
+  },
+};
+
 export function HandoutsModal({ isOpen, onClose }: HandoutsModalProps) {
-  const language = useSettingsStore((s) => s.language);
+  const { t, language } = useTranslation();
   const isRu = language === 'ru';
 
   const [activeHandout, setActiveHandout] = useState<HandoutData>(() => ({
@@ -204,7 +268,6 @@ export function HandoutsModal({ isOpen, onClose }: HandoutsModalProps) {
     e.target.value = '';
   };
 
-  // Sync saved handouts to localStorage
   useEffect(() => {
     try {
       localStorage.setItem(STORAGE_KEY, JSON.stringify(savedHandouts));
@@ -212,8 +275,6 @@ export function HandoutsModal({ isOpen, onClose }: HandoutsModalProps) {
       console.warn('Failed to save handouts to localStorage:', e);
     }
   }, [savedHandouts]);
-
-  if (!isOpen) return null;
 
   const handleSelectPreset = (preset: HandoutPreset) => {
     setActiveHandout({
@@ -266,384 +327,334 @@ export function HandoutsModal({ isOpen, onClose }: HandoutsModalProps) {
 
   const isCurrentBroadcasting = broadcastingId === activeHandout.id;
 
+  const styleOptions: Array<{ id: HandoutData['type']; label: string }> = [
+    { id: 'letter', label: t('handouts.styleLetter') },
+    { id: 'scroll', label: t('handouts.styleScroll') },
+    { id: 'map', label: t('handouts.styleMap') },
+    { id: 'portrait', label: t('handouts.stylePortrait') },
+    { id: 'decree', label: t('handouts.styleDecree') },
+    { id: 'clue', label: t('handouts.styleClue') },
+    { id: 'bounty', label: t('handouts.styleBounty') },
+    { id: 'riddle', label: t('handouts.styleRiddle') },
+  ];
+
+  const getPreviewBannerTitle = (type: HandoutData['type']) => {
+    switch (type) {
+      case 'decree':
+        return t('handouts.bannerDecree');
+      case 'bounty':
+        return t('handouts.bannerBounty');
+      case 'clue':
+        return t('handouts.bannerClue');
+      case 'riddle':
+        return t('handouts.bannerRiddle');
+      case 'map':
+        return t('handouts.bannerMap');
+      case 'portrait':
+        return t('handouts.bannerPortrait');
+      case 'scroll':
+        return t('handouts.bannerScroll');
+      default:
+        return t('handouts.bannerLetter');
+    }
+  };
+
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 backdrop-blur-md p-3 sm:p-4 animate-in fade-in duration-200 select-none font-sans">
-      <div
-        className="relative flex flex-col w-full max-w-4xl max-h-[90vh] bg-[rgba(18,22,30,0.92)] backdrop-blur-2xl border border-[rgba(255,255,255,0.08)] rounded-glass-xl shadow-[0_20px_50px_rgba(0,0,0,0.7)] overflow-hidden font-sans"
-        onClick={(e) => e.stopPropagation()}
-      >
-        {/* Header */}
-        <div className="flex items-center justify-between px-5 py-3.5 bg-[rgba(14,18,25,0.7)] border-b border-[rgba(255,255,255,0.08)]">
-          <div className="flex items-center gap-3">
-            <div className="p-2 rounded-glass bg-gold/15 text-gold border border-gold/30 shadow-[0_0_12px_rgba(245,185,32,0.2)]">
-              <Scroll className="h-5 w-5" />
-            </div>
-            <div>
-              <h2 className="text-base font-bold text-white flex items-center gap-2">
-                <span>{isRu ? "Транслятор раздаток и тайн игрокам" : "Handouts & Secrets Broadcaster"}</span>
-                {isCurrentBroadcasting && (
-                  <span className="flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-sans font-bold bg-emerald-950 text-emerald-300 border border-emerald-500/60 animate-pulse">
-                    <Radio className="h-2.5 w-2.5 inline" />
-                    <span>{isRu ? "В ЭФИРЕ У ИГРОКОВ" : "ON AIR FOR PLAYERS"}</span>
-                  </span>
-                )}
-              </h2>
-              <p className="text-xs text-gray-400">
-                {isRu
-                  ? "Создавайте старинные письма, свитки, указы и улики и мгновенно выводите их на экран игроков"
-                  : "Create letters, scrolls, decrees, and clues and broadcast them instantly to the players screen"}
-              </p>
-            </div>
-          </div>
-
-          <button
-            onClick={onClose}
-            title={isRu ? "Закрыть" : "Close"}
-            aria-label={isRu ? "Закрыть" : "Close"}
-            className="p-1.5 rounded-glass text-gray-400 hover:text-white hover:bg-white/10 transition-colors cursor-pointer flex items-center justify-center"
-          >
-            <X className="h-4 w-4" />
-          </button>
+    <Modal
+      isOpen={isOpen}
+      onClose={onClose}
+      size="xl"
+      icon={<Scroll className="h-4 w-4" />}
+      title={
+        <div className="flex items-center gap-2 flex-wrap">
+          <span>{t('handouts.modalTitle')}</span>
+          {isCurrentBroadcasting && (
+            <Badge variant="heal" size="sm" icon={<Radio className="h-3 w-3" />}>
+              {t('handouts.onAirPlayers')}
+            </Badge>
+          )}
         </div>
-
-        {/* Content Body: Split View (Left: Editor & Presets, Right: Live Fantasy Preview) */}
-        <div className="flex-1 flex flex-col md:flex-row overflow-hidden divide-y md:divide-y-0 md:divide-x divide-[rgba(255,255,255,0.08)]">
-          {/* Left Column: Editor & Presets */}
-          <div className="w-full md:w-1/2 flex flex-col p-4 overflow-y-auto space-y-4 bg-[rgba(14,18,25,0.5)]">
-            {/* Presets Row */}
-            <div>
-              <span className="text-[11px] font-bold text-gray-400 uppercase tracking-wider block mb-2">
-                {isRu ? "Готовые шаблоны" : "Templates"}
-              </span>
-              <div className="grid grid-cols-2 sm:grid-cols-3 gap-1.5">
-                {PRESETS.map((preset) => {
-                  const Icon = preset.icon;
-                  return (
-                    <button
-                      key={preset.id}
-                      type="button"
-                      onClick={() => handleSelectPreset(preset)}
-                      className="flex items-center gap-1.5 px-2.5 py-1.5 rounded bg-[#1c262f] border border-[#2e3b46] hover:border-gold/50 hover:bg-[#232f3a] text-left text-xs text-gray-200 transition-all group"
-                    >
-                      <Icon className="h-3.5 w-3.5 text-gold group-hover:scale-110 transition-transform flex-shrink-0" />
-                      <span className="truncate">{isRu ? preset.nameRu : preset.nameEn}</span>
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-
-            {/* Type Selector */}
-            <div>
-              <span className="text-[11px] font-bold text-gray-400 uppercase tracking-wider block mb-1.5">
-                {isRu ? "Стиль оформления" : "Document Style"}
-              </span>
-              <div className="flex flex-wrap gap-1">
-                {(
-                  [
-                    { id: 'letter', label: isRu ? 'Письмо' : 'Letter' },
-                    { id: 'scroll', label: isRu ? 'Свиток' : 'Scroll' },
-                    { id: 'map', label: isRu ? 'Карта' : 'Map' },
-                    { id: 'portrait', label: isRu ? 'Портрет' : 'Portrait' },
-                    { id: 'decree', label: isRu ? 'Указ' : 'Decree' },
-                    { id: 'clue', label: isRu ? 'Улика' : 'Clue' },
-                    { id: 'bounty', label: isRu ? 'Награда' : 'Bounty' },
-                    { id: 'riddle', label: isRu ? 'Загадка' : 'Riddle' },
-                  ] as const
-                ).map((t) => (
-                  <button
-                    key={t.id}
-                    type="button"
-                    onClick={() => setActiveHandout({ ...activeHandout, type: t.id })}
-                    className={clsx(
-                      'px-2.5 py-1 rounded text-xs font-medium transition-all',
-                      activeHandout.type === t.id
-                        ? 'bg-gold text-black font-bold shadow-sm'
-                        : 'bg-[#1c262f] text-gray-400 hover:text-gray-200 border border-[#2e3b46]'
-                    )}
-                  >
-                    {t.label}
-                  </button>
-                ))}
-              </div>
-            </div>
-
-            {/* Title Input */}
-            <div>
-              <label className="text-[11px] font-bold text-gray-400 uppercase tracking-wider block mb-1">
-                {isRu ? "Заголовок раздатки" : "Handout Title"}
-              </label>
-              <input
-                type="text"
-                value={activeHandout.title}
-                onChange={(e) => setActiveHandout({ ...activeHandout, title: e.target.value })}
-                placeholder={isRu ? "Например: Старинное письмо, Королевский указ..." : "e.g. Ancient Letter, Royal Decree..."}
-                className="w-full px-3 py-1.5 rounded bg-[#10151a] border border-[#2e3b46] focus:border-gold text-gray-100 text-xs outline-none"
-              />
-            </div>
-
-            {/* Content Textarea */}
-            <div className="flex-1 flex flex-col min-h-[160px]">
-              <label className="text-[11px] font-bold text-gray-400 uppercase tracking-wider block mb-1">
-                {isRu ? "Текст документа" : "Document Text"}
-              </label>
-              <textarea
-                value={activeHandout.content}
-                onChange={(e) => setActiveHandout({ ...activeHandout, content: e.target.value })}
-                placeholder={isRu ? "Введите текст сообщения, письма, заклинания или улики..." : "Enter message text, letter, spell, or clue..."}
-                className="flex-1 w-full px-3 py-2 rounded bg-[#10151a] border border-[#2e3b46] focus:border-gold text-gray-100 text-xs outline-none font-serif leading-relaxed resize-none"
-                rows={7}
-              />
-            </div>
-
-            {/* Image URL / Upload */}
-            <div>
-              <label className="text-[11px] font-bold text-gray-400 uppercase tracking-wider block mb-1 flex items-center justify-between">
-                <span>{isRu ? "Изображение (URL или файл с диска)" : "Image (URL or Local File)"}</span>
-                <span className="text-gray-500 font-normal lowercase">{isRu ? "для карты, портрета или арта" : "for map, portrait, or art"}</span>
-              </label>
-              <div className="flex items-center gap-1.5">
-                <div className="relative flex-1">
-                  <ImageIcon className="absolute left-2.5 top-2 h-3.5 w-3.5 text-gray-500" />
-                  <input
-                    type="text"
-                    value={activeHandout.imageUrl || ''}
-                    onChange={(e) =>
-                      setActiveHandout({
-                        ...activeHandout,
-                        imageUrl: e.target.value.trim() || undefined,
-                      })
-                    }
-                    placeholder={isRu ? "https://... или загрузите файл" : "https://... or upload local file"}
-                    className="w-full pl-8 pr-3 py-1.5 rounded bg-[#10151a] border border-[#2e3b46] focus:border-gold text-gray-100 text-xs outline-none"
-                  />
-                </div>
-
-                <input
-                  ref={imageFileInputRef}
-                  type="file"
-                  accept="image/*"
-                  onChange={handleImageFileSelected}
-                  className="hidden"
-                />
-
-                <button
-                  type="button"
-                  onClick={() => imageFileInputRef.current?.click()}
-                  className="px-2.5 py-1.5 text-xs text-gray-200 bg-[#1c262f] hover:bg-[#25323e] border border-[#2e3b46] hover:border-gold/50 rounded flex items-center gap-1 shrink-0 transition-colors"
-                  title={isRu ? "Загрузить изображение с компьютера" : "Upload image from computer"}
-                >
-                  <Upload className="h-3.5 w-3.5 text-gold" />
-                  <span>{isRu ? "С диска" : "From Disk"}</span>
-                </button>
-
-                {activeHandout.imageUrl && (
-                  <button
-                    type="button"
-                    onClick={() => setActiveHandout({ ...activeHandout, imageUrl: undefined })}
-                    className="px-2 py-1.5 text-xs text-gray-400 hover:text-red-400 bg-[#1c262f] border border-[#2e3b46] rounded shrink-0 flex items-center justify-center"
-                    title={isRu ? "Удалить ссылку на изображение" : "Remove image URL"}
-                    aria-label={isRu ? "Удалить ссылку на изображение" : "Remove image URL"}
-                  >
-                    <X className="h-3.5 w-3.5" />
-                  </button>
-                )}
-              </div>
-            </div>
-
-            {/* Saved Handouts Quick Bar */}
-            {savedHandouts.length > 0 && (
-              <div className="pt-2 border-t border-[#2e3b46]">
-                <span className="text-[11px] font-bold text-gray-400 uppercase tracking-wider block mb-1.5">
-                  {isRu ? `Сохранённые раздатки (${savedHandouts.length})` : `Saved Handouts (${savedHandouts.length})`}
-                </span>
-                <div className="flex flex-wrap gap-1.5 max-h-24 overflow-y-auto">
-                  {savedHandouts.map((saved) => (
-                    <div
-                      key={saved.id}
-                      onClick={() => setActiveHandout(saved)}
-                      className={clsx(
-                        'flex items-center gap-1.5 px-2 py-1 rounded text-xs border cursor-pointer transition-all',
-                        activeHandout.id === saved.id
-                          ? 'bg-gold/20 text-gold-light border-gold'
-                          : 'bg-[#1a232b] text-gray-300 border-[#2e3b46] hover:border-gray-500'
-                      )}
-                    >
-                      <BookOpen className="h-3 w-3 text-gold" />
-                      <span className="truncate max-w-[120px]">{saved.title || (isRu ? "Без названия" : "Untitled")}</span>
-                      <button
-                        type="button"
-                        onClick={(e) => handleDeleteSaved(saved.id, e)}
-                        className="text-gray-500 hover:text-red-400 ml-1"
-                        title={isRu ? "Удалить из сохранённых" : "Delete from saved"}
-                        aria-label={isRu ? "Удалить из сохранённых" : "Delete from saved"}
-                      >
-                        <Trash2 className="h-3 w-3" />
-                      </button>
-                    </div>
-                  ))}
-                </div>
-              </div>
-            )}
-          </div>
-
-          {/* Right Column: Authentic Fantasy Parchment Preview */}
-          <div className="w-full md:w-1/2 flex flex-col p-4 bg-[#0d1216] overflow-y-auto items-center justify-center">
-            <div className="w-full max-w-md flex flex-col items-center">
-              <span className="text-[10px] font-bold text-gray-500 uppercase tracking-widest mb-2 flex items-center gap-1.5">
-                <Sparkles className="h-3 w-3 text-gold" />
-                {isRu ? "Предпросмотр экрана игроков" : "Player Screen Preview"}
-              </span>
-
-              {/* Parchment Box */}
-              <div
-                className={clsx(
-                  'w-full rounded-sm p-6 relative shadow-2xl transition-all border-4',
-                  activeHandout.type === 'decree'
-                    ? 'bg-[#f4ebd9] text-[#1f170f] border-[#8a2b1f]'
-                    : activeHandout.type === 'bounty'
-                    ? 'bg-[#efe5cd] text-[#2c1d11] border-[#5a3a22]'
-                    : activeHandout.type === 'clue'
-                    ? 'bg-[#211815] text-[#d6c4b2] border-[#7a2016]'
-                    : 'bg-[#fbf4e6] text-[#2a1d13] border-[#8c6b38]'
-                )}
-                style={{
-                  boxShadow: '0 10px 35px rgba(0,0,0,0.8), inset 0 0 40px rgba(0,0,0,0.06)',
-                }}
-              >
-                {/* Decorative Heraldry / Header Symbol */}
-                <div className="flex items-center justify-center gap-2 mb-3 text-center">
-                  <Sparkles className="h-3.5 w-3.5 opacity-60 inline" />
-                  <span className="text-sm font-serif font-black tracking-widest uppercase opacity-75">
-                    {activeHandout.type === 'decree'
-                      ? (isRu ? 'КОРОЛЕВСКИЙ УКАЗ' : 'ROYAL DECREE')
-                      : activeHandout.type === 'bounty'
-                      ? (isRu ? 'РОЗЫСК И НАГРАДА' : 'WANTED: DEAD OR ALIVE')
-                      : activeHandout.type === 'clue'
-                      ? (isRu ? 'ТАЙНАЯ УЛИКА' : 'SECRET CLUE')
-                      : activeHandout.type === 'riddle'
-                      ? (isRu ? 'ДРЕВНЯЯ ЗАГАДКА' : 'ANCIENT RIDDLE')
-                      : activeHandout.type === 'map'
-                      ? (isRu ? 'КАРТА МЕСТНОСТИ' : 'TACTICAL MAP')
-                      : activeHandout.type === 'portrait'
-                      ? (isRu ? 'ПОРТРЕТ ПЕРСОНАЖА' : 'CHARACTER PORTRAIT')
-                      : activeHandout.type === 'scroll'
-                      ? (isRu ? 'МАГИЧЕСКИЙ СВИТОК' : 'MAGIC SCROLL')
-                      : (isRu ? 'СТАРИННОЕ ПОСЛАНИЕ' : 'ANCIENT MESSAGE')}
-                  </span>
-                  <Sparkles className="h-3.5 w-3.5 opacity-60 inline" />
-                </div>
-
-                {/* Handout Title */}
-                <h3 className="font-serif font-bold text-center text-lg sm:text-xl tracking-wide mb-3 leading-snug drop-shadow-sm border-b pb-2 border-current/20">
-                  {activeHandout.title || (isRu ? 'Без названия' : 'Untitled')}
-                </h3>
-
-                {/* Optional Attached Image */}
-                {activeHandout.imageUrl && (
-                  <div className="mb-4 rounded overflow-hidden border-2 border-current/30 shadow-md max-h-48 flex items-center justify-center bg-black/20">
-                    <img
-                      src={activeHandout.imageUrl}
-                      alt={activeHandout.title}
-                      className="w-full h-full object-cover"
-                      onError={(e) => {
-                        (e.target as HTMLElement).style.display = 'none';
-                      }}
-                    />
-                  </div>
-                )}
-
-                {/* Handout Text Body */}
-                <div className="font-serif text-xs sm:text-sm leading-relaxed whitespace-pre-line tracking-normal select-none">
-                  {activeHandout.content || (isRu ? "Текст документа пуст..." : "Document text is empty...")}
-                </div>
-
-                {/* Decorative Bottom Flourish */}
-                <div className="mt-5 pt-3 border-t border-current/20 flex items-center justify-between text-[10px] opacity-70 font-serif italic">
-                  <span className="flex items-center gap-1">
-                    <Sparkles className="h-2.5 w-2.5 inline" />
-                    <span>{isRu ? "Тайна открыта искателям" : "Secret revealed to adventurers"}</span>
-                  </span>
-                  <span>D&D 2024</span>
-                </div>
-              </div>
-            </div>
-          </div>
-        </div>
-
-        {/* Footer Actions */}
-        <div className="flex items-center justify-between px-5 py-3 bg-[#11171c] border-t border-[#2e3b46] flex-wrap gap-2">
-          <div className="flex items-center gap-2">
-            <button
-              type="button"
+      }
+      subtitle={t('handouts.modalSubtitle')}
+      bodyClassName="p-0 flex flex-col overflow-hidden"
+      footer={
+        <div className="w-full flex items-center justify-between flex-wrap gap-2">
+          <div className="flex items-center gap-2 flex-wrap">
+            <Button
+              variant="outline"
+              size="sm"
               onClick={handleSaveHandout}
-              className="flex items-center gap-1.5 px-3 py-1.5 rounded bg-[#1c262f] border border-[#2e3b46] hover:border-gold text-xs text-gray-200 transition-colors"
+              icon={
+                showCopiedToast ? (
+                  <Check className="h-3.5 w-3.5 text-semantic-heal" />
+                ) : (
+                  <Plus className="h-3.5 w-3.5 text-accent" />
+                )
+              }
             >
-              {showCopiedToast ? (
-                <>
-                  <Check className="h-3.5 w-3.5 text-emerald-400" />
-                  <span className="text-emerald-400">{isRu ? "Сохранено!" : "Saved!"}</span>
-                </>
-              ) : (
-                <>
-                  <Plus className="h-3.5 w-3.5 text-gold" />
-                  <span>{isRu ? "Сохранить раздатку" : "Save Handout"}</span>
-                </>
-              )}
-            </button>
+              {showCopiedToast ? t('handouts.saved') : t('handouts.saveBtn')}
+            </Button>
 
-            <button
-              type="button"
+            <Button
+              variant="outline"
+              size="sm"
               onClick={() => handleSelectPreset(PRESETS[0])}
-              className="flex items-center gap-1.5 px-2.5 py-1.5 rounded bg-[#1c262f] border border-[#2e3b46] hover:border-gray-500 text-xs text-gray-400 hover:text-gray-200 transition-colors"
-              title={isRu ? "Сбросить к первоначальному письму" : "Reset to initial letter"}
+              title={t('handouts.resetTooltip')}
+              icon={<RotateCcw className="h-3.5 w-3.5" />}
             >
-              <RotateCcw className="h-3.5 w-3.5" />
-              <span>{isRu ? "Сброс" : "Reset"}</span>
-            </button>
+              {t('handouts.reset')}
+            </Button>
 
-            <button
-              type="button"
+            <Button
+              variant="outline"
+              size="sm"
               onClick={handleOpenPlayerWindow}
-              className="flex items-center gap-1.5 px-2.5 py-1.5 rounded bg-[#1c262f] border border-[#2e3b46] hover:border-emerald-500 text-xs text-gray-300 hover:text-white transition-colors"
-              title={isRu ? "Открыть окно экрана игроков" : "Open player display window"}
+              title={t('handouts.openPlayerWindowTooltip')}
+              icon={<Monitor className="h-3.5 w-3.5 text-semantic-heal" />}
             >
-              <Monitor className="h-3.5 w-3.5 text-emerald-400" />
-              <span className="hidden sm:inline">{isRu ? "Экран игроков" : "Player Display"}</span>
-            </button>
+              <span className="hidden sm:inline">{t('handouts.playerDisplay')}</span>
+            </Button>
           </div>
 
           <div className="flex items-center gap-2">
             {isCurrentBroadcasting ? (
-              <button
-                type="button"
+              <Button
+                variant="danger"
+                size="sm"
                 onClick={handleDismiss}
-                className="flex items-center gap-1.5 px-4 py-1.5 rounded bg-red-950/80 hover:bg-red-900 border border-red-500 text-red-100 font-bold text-xs transition-all shadow-md active:scale-95"
+                icon={<EyeOff className="h-3.5 w-3.5" />}
               >
-                <EyeOff className="h-3.5 w-3.5 text-red-300" />
-                <span>{isRu ? "Скрыть у игроков" : "Hide from Players"}</span>
-              </button>
+                {t('handouts.hidePlayersBtn')}
+              </Button>
             ) : (
-              <button
-                type="button"
+              <Button
+                variant="primary"
+                size="sm"
                 onClick={handleBroadcast}
-                className="flex items-center gap-1.5 px-5 py-1.5 rounded bg-gradient-to-r from-gold to-gold-light hover:brightness-110 text-canvas font-black text-xs transition-all shadow-gold-glow active:scale-95"
+                icon={<Send className="h-3.5 w-3.5" />}
               >
-                <Send className="h-3.5 w-3.5" />
-                <span>{isRu ? "Транслировать игрокам" : "Broadcast to Players"}</span>
-              </button>
+                {t('handouts.broadcastPlayersBtn')}
+              </Button>
             )}
 
-            <button
-              type="button"
-              onClick={onClose}
-              className="px-4 py-1.5 rounded bg-[#1c262f] border border-[#2e3b46] hover:bg-card text-xs text-gray-300 hover:text-white transition-colors"
+            <Button variant="secondary" size="sm" onClick={onClose}>
+              {t('common.close')}
+            </Button>
+          </div>
+        </div>
+      }
+    >
+      <div className="flex-1 flex flex-col md:flex-row overflow-hidden divide-y md:divide-y-0 md:divide-x divide-hairline">
+        {/* Left Column: Editor & Presets */}
+        <div className="w-full md:w-1/2 flex flex-col p-4 overflow-y-auto space-y-4 bg-surface">
+          <div>
+            <span className="text-[11px] font-semibold text-muted uppercase tracking-wider block mb-2">
+              {t('handouts.templatesHeading')}
+            </span>
+            <div className="grid grid-cols-2 sm:grid-cols-3 gap-1.5">
+              {PRESETS.map((preset) => {
+                const Icon = preset.icon;
+                return (
+                  <Button
+                    key={preset.id}
+                    variant="outline"
+                    size="xs"
+                    onClick={() => handleSelectPreset(preset)}
+                    icon={<Icon className="h-3.5 w-3.5 text-accent shrink-0" />}
+                    className="justify-start truncate"
+                  >
+                    <span className="truncate">{isRu ? preset.nameRu : preset.nameEn}</span>
+                  </Button>
+                );
+              })}
+            </div>
+          </div>
+
+          <div>
+            <span className="text-[11px] font-semibold text-muted uppercase tracking-wider block mb-1.5">
+              {t('handouts.styleHeading')}
+            </span>
+            <div className="flex flex-wrap gap-1">
+              {styleOptions.map((opt) => (
+                <Button
+                  key={opt.id}
+                  variant={activeHandout.type === opt.id ? 'primary' : 'outline'}
+                  size="xs"
+                  active={activeHandout.type === opt.id}
+                  onClick={() => setActiveHandout({ ...activeHandout, type: opt.id })}
+                >
+                  {opt.label}
+                </Button>
+              ))}
+            </div>
+          </div>
+
+          <div>
+            <label className="text-[11px] font-semibold text-muted uppercase tracking-wider block mb-1">
+              {t('handouts.titleLabel')}
+            </label>
+            <Input
+              value={activeHandout.title}
+              onChange={(e) => setActiveHandout({ ...activeHandout, title: e.target.value })}
+              placeholder={t('handouts.titleInputPlaceholder')}
+            />
+          </div>
+
+          <div className="flex-1 flex flex-col min-h-[150px]">
+            <label className="text-[11px] font-semibold text-muted uppercase tracking-wider block mb-1">
+              {t('handouts.textLabel')}
+            </label>
+            <Textarea
+              value={activeHandout.content}
+              onChange={(e) => setActiveHandout({ ...activeHandout, content: e.target.value })}
+              placeholder={t('handouts.textInputPlaceholder')}
+              className="flex-1 font-serif leading-relaxed"
+              rows={7}
+            />
+          </div>
+
+          <div>
+            <label className="text-[11px] font-semibold text-muted uppercase tracking-wider mb-1 flex items-center justify-between gap-2">
+              <span>{t('handouts.imageLabel')}</span>
+              <span className="text-dim font-normal lowercase">{t('handouts.imageSubhint')}</span>
+            </label>
+            <div className="flex items-center gap-1.5">
+              <div className="flex-1">
+                <Input
+                  icon={<ImageIcon className="h-3.5 w-3.5" />}
+                  value={activeHandout.imageUrl || ''}
+                  onChange={(e) =>
+                    setActiveHandout({
+                      ...activeHandout,
+                      imageUrl: e.target.value.trim() || undefined,
+                    })
+                  }
+                  placeholder={t('handouts.imageInputPlaceholder')}
+                />
+              </div>
+
+              <input
+                ref={imageFileInputRef}
+                type="file"
+                accept="image/*"
+                onChange={handleImageFileSelected}
+                className="hidden"
+              />
+
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => imageFileInputRef.current?.click()}
+                title={t('handouts.uploadDiskTooltip')}
+                icon={<Upload className="h-3.5 w-3.5 text-accent" />}
+              >
+                {t('handouts.fromDisk')}
+              </Button>
+
+              {activeHandout.imageUrl && (
+                <Button
+                  variant="icon"
+                  size="sm"
+                  onClick={() => setActiveHandout({ ...activeHandout, imageUrl: undefined })}
+                  title={t('handouts.removeImageUrl')}
+                  aria-label={t('handouts.removeImageUrl')}
+                >
+                  <X className="h-3.5 w-3.5" />
+                </Button>
+              )}
+            </div>
+          </div>
+
+          {savedHandouts.length > 0 && (
+            <div className="pt-2 border-t border-hairline">
+              <span className="text-[11px] font-semibold text-muted uppercase tracking-wider block mb-1.5">
+                {t('handouts.savedCountLabel', { count: savedHandouts.length })}
+              </span>
+              <div className="flex flex-wrap gap-1.5 max-h-24 overflow-y-auto">
+                {savedHandouts.map((saved) => (
+                  <Card
+                    key={saved.id}
+                    variant="interactive"
+                    active={activeHandout.id === saved.id}
+                    onClick={() => setActiveHandout(saved)}
+                    className={clsx(
+                      'flex items-center gap-1.5 px-2 py-1 text-xs cursor-pointer',
+                      activeHandout.id === saved.id && 'border-border-accent bg-active text-accent'
+                    )}
+                  >
+                    <BookOpen className="h-3 w-3 text-accent shrink-0" />
+                    <span className="truncate max-w-[120px]">
+                      {saved.title || t('handouts.untitled')}
+                    </span>
+                    <Button
+                      variant="ghost"
+                      size="xs"
+                      onClick={(e) => handleDeleteSaved(saved.id, e)}
+                      className="p-0.5 min-h-0 h-auto text-dim hover:text-semantic-damage"
+                      title={t('handouts.deleteSaved')}
+                      aria-label={t('handouts.deleteSaved')}
+                    >
+                      <Trash2 className="h-3 w-3" />
+                    </Button>
+                  </Card>
+                ))}
+              </div>
+            </div>
+          )}
+        </div>
+
+        {/* Right Column: Live Parchment Preview */}
+        <div className="w-full md:w-1/2 flex flex-col p-4 bg-canvas overflow-y-auto items-center justify-center">
+          <div className="w-full max-w-md flex flex-col items-center">
+            <span className="text-[10px] font-semibold text-muted uppercase tracking-widest mb-2 flex items-center gap-1.5">
+              <Sparkles className="h-3 w-3 text-accent" />
+              {t('handouts.previewHeading')}
+            </span>
+
+            <div
+              className="w-full rounded-sm p-6 relative transition-all border-4"
+              style={PARCHMENT_THEME_STYLES[activeHandout.type]}
             >
-              {isRu ? 'Закрыть' : 'Close'}
-            </button>
+              <div className="flex items-center justify-center gap-2 mb-3 text-center">
+                <Sparkles className="h-3.5 w-3.5 opacity-60 inline" />
+                <span className="text-sm font-serif font-bold tracking-widest uppercase opacity-75">
+                  {getPreviewBannerTitle(activeHandout.type)}
+                </span>
+                <Sparkles className="h-3.5 w-3.5 opacity-60 inline" />
+              </div>
+
+              <h3 className="font-serif font-bold text-center text-lg sm:text-xl tracking-wide mb-3 leading-snug border-b pb-2 border-current/20">
+                {activeHandout.title || t('handouts.untitled')}
+              </h3>
+
+              {activeHandout.imageUrl && (
+                <div className="mb-4 rounded overflow-hidden border-2 border-current/30 shadow-md max-h-48 flex items-center justify-center bg-canvas/30">
+                  <img
+                    src={activeHandout.imageUrl}
+                    alt={activeHandout.title}
+                    className="w-full h-full object-cover"
+                    onError={(e) => {
+                      (e.target as HTMLElement).style.display = 'none';
+                    }}
+                  />
+                </div>
+              )}
+
+              <div className="font-serif text-xs sm:text-sm leading-relaxed whitespace-pre-line tracking-normal select-none">
+                {activeHandout.content || t('handouts.emptyTextFallback')}
+              </div>
+
+              <div className="mt-5 pt-3 border-t border-current/20 flex items-center justify-between text-[10px] opacity-70 font-serif italic">
+                <span className="flex items-center gap-1">
+                  <Sparkles className="h-2.5 w-2.5 inline" />
+                  <span>{t('handouts.secretRevealedNote')}</span>
+                </span>
+                <span>TTRPG Helper</span>
+              </div>
+            </div>
           </div>
         </div>
       </div>
-    </div>
+    </Modal>
   );
 }

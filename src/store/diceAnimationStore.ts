@@ -2,6 +2,7 @@ import { create } from 'zustand';
 import { Dice2dRollData } from '../components/dice/Dice2dRollCard';
 import { broadcastService } from '../services/broadcastService';
 import { useDice3dStore } from './dice3dStore';
+import { t } from '../i18n';
 
 interface DiceAnimationState {
   activeRoll: Dice2dRollData | null;
@@ -43,7 +44,11 @@ export const useDiceAnimationStore = create<DiceAnimationState>((set) => {
           type: 'BROADCAST_ROLL',
           payload: {
             id: rollWithId.id!,
-            title: rollWithId.title || (rollWithId.rollerName ? `${rollWithId.rollerName}: Бросок` : 'Бросок'),
+            title:
+              rollWithId.title ||
+              (rollWithId.rollerName
+                ? t('dice.rollerRollTitle', { name: rollWithId.rollerName })
+                : t('dice.defaultRollShort')),
             formula: rollWithId.subtitle || '',
             resultDisplay: String(rollWithId.total),
             total: rollWithId.total,

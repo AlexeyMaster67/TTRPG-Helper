@@ -2,6 +2,7 @@ import { Combatant, createDefaultCombatant, CombatLogEntry } from '../../types/c
 import { broadcastService } from '../../services/broadcastService';
 import { debouncedSaveActiveCombat } from '../../services/combatDiskStorage';
 import { getSystemById } from '../../systems/registry';
+import { t } from '../../i18n';
 import { CombatSnapshot } from './types';
 
 export function debouncedAutosave(state: {
@@ -71,7 +72,7 @@ export function getCombatantConMod(combatant: Combatant): number {
 export function createSampleCombatants(): Combatant[] {
   return [
     createDefaultCombatant({
-      name: 'Вампир (Босс)',
+      name: 'Vampire (Boss)',
       name_en: 'Vampire (Boss)',
       nameRu: 'Вампир (Босс)',
       cr: '13',
@@ -478,7 +479,9 @@ export function duplicateCampaignInSystem(
   duplicatedCampaign: any;
 } {
   const targetMeta = getSystemById(targetSystemId);
-  const warning = `Кампания успешно скопирована в систему ${targetMeta.name} (${targetSystemId}). Внимание: механики, классы брони, состояния и действия могут отличаться между редакциями. Пожалуйста, проверьте характеристики участников.`;
+  const warning = t('combatServices.persistenceCampaignCopied', {
+    target: `${targetMeta.name} (${targetSystemId})`,
+  });
 
   const clone = JSON.parse(JSON.stringify(campaignData));
   clone.systemId = targetSystemId;
@@ -494,7 +497,7 @@ export function duplicateCampaignInSystem(
     clone.combatants = clone.combatants.map((c: any, index: number) => ({
       ...c,
       id: `dup_${Date.now()}_${index}_${c.id || 'c'}`,
-      name: `${c.name || 'Существо'} (${targetMeta.name})`,
+      name: `${c.name || t('combatServices.persistenceDefaultCreature')} (${targetMeta.name})`,
       system_id: targetSystemId,
       system_version: targetMeta.version,
       systemId: targetSystemId,

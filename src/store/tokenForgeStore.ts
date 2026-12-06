@@ -1,4 +1,5 @@
 import { create } from 'zustand';
+import { t } from '../i18n';
 import { TokenFrameId, TokenFaction } from '../engine/tokenFrames';
 import {
   PaperDollConfig,
@@ -135,7 +136,7 @@ export const useTokenForgeStore = create<TokenForgeState>((set, get) => ({
   targetTokenId: null,
 
   imageSrc: null,
-  name: 'Новый токен',
+  name: t('tokenForge.defaultTokenName'),
   currentFrame: 'gold-runic',
   currentFaction: 'none',
   customColor: '#06b6d4',
@@ -161,7 +162,7 @@ export const useTokenForgeStore = create<TokenForgeState>((set, get) => ({
       targetCombatantId: config?.targetCombatantId ?? null,
       targetTokenId: config?.targetTokenId ?? null,
       imageSrc: config?.initialImage ?? get().imageSrc ?? null,
-      name: config?.name || get().name || 'Новый токен',
+      name: config?.name || get().name || t('tokenForge.defaultTokenName'),
       currentFrame: config?.frameId ?? get().currentFrame ?? 'gold-runic',
       currentFaction: config?.faction ?? get().currentFaction ?? 'none',
       customColor: config?.customColor ?? get().customColor ?? '#06b6d4',
@@ -244,7 +245,7 @@ export const useTokenForgeStore = create<TokenForgeState>((set, get) => ({
   saveTokenToLibrary: (token) => {
     const newToken: SavedForgeToken = {
       id: crypto.randomUUID(),
-      name: token.name.trim() || 'Без названия',
+      name: token.name.trim() || t('tokenForge.untitledToken'),
       dataUrl: token.dataUrl,
       frameId: token.frameId,
       faction: token.faction,

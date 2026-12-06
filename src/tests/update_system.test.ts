@@ -13,9 +13,11 @@ import {
   recordCheckTimestamp,
   fetchLatestRelease,
   UpdateInfo,
+  downloadUpdateBinary,
 } from '../services/updateService';
 import { UpdateNotificationModal } from '../components/common/UpdateNotificationModal';
 import { SettingsModal } from '../components/settings/SettingsModal';
+import { useSettingsStore } from '../store/settingsStore';
 
 describe('Update System & Offline Resilience Test Suite', () => {
   const originalFetch = global.fetch;
@@ -184,6 +186,48 @@ describe('Update System & Offline Resilience Test Suite', () => {
     });
   });
 
+
+  describe('downloadUpdateBinary streaming progress', () => {
+    it('downloads binary chunks and reports percentage and speed correctly', async () => {
+      const mockChunks = [
+        new Uint8Array([1, 2, 3, 4, 5]),
+        new Uint8Array([6, 7, 8, 9, 10]),
+      ];
+      let chunkIdx = 0;
+      const mockStream = {
+        getReader: () => ({
+          read: async () => {
+            if (chunkIdx < mockChunks.length) {
+              const val = mockChunks[chunkIdx++];
+              return { done: false, value: val };
+            }
+            return { done: true, value: undefined };
+          },
+        }),
+      };
+
+      global.fetch = vi.fn().mockResolvedValue({
+        ok: true,
+        headers: {
+          get: (header: string) => (header.toLowerCase() === 'content-length' ? '10' : null),
+        },
+        body: mockStream,
+      } as unknown as Response);
+
+      const progressReports: any[] = [];
+      const binary = await downloadUpdateBinary(
+        'https://example.com/test.exe',
+        (p) => progressReports.push(p)
+      );
+
+      expect(binary.length).toBe(10);
+      expect(progressReports.length).toBeGreaterThan(0);
+      const last = progressReports[progressReports.length - 1];
+      expect(last.percentage).toBe(100);
+      expect(last.transferredFormatted).toContain('MB');
+    });
+  });
+
   describe('UpdateNotificationModal UI', () => {
     const dummyInfo: UpdateInfo = {
       hasUpdate: true,
@@ -198,6 +242,7 @@ describe('Update System & Offline Resilience Test Suite', () => {
     };
 
     it('renders modal with version comparison, notes, and actions when open', () => {
+      useSettingsStore.setState({ language: 'ru' });
       const html = renderToString(
         React.createElement(UpdateNotificationModal, {
           isOpen: true,
@@ -215,6 +260,7 @@ describe('Update System & Offline Resilience Test Suite', () => {
       expect(html).toContain('Скачать обновление');
       expect(html).toContain('Напомнить позже');
       expect(html).toContain('Пропустить эту версию');
+      useSettingsStore.setState({ language: 'en' });
     });
 
     it('returns null when isOpen is false', () => {
@@ -234,6 +280,7 @@ describe('Update System & Offline Resilience Test Suite', () => {
 
   describe('Discord Community Links & Option A Offline Resilience', () => {
     it('verifies that SettingsModal contains the updated Discord link and Updates section', () => {
+      useSettingsStore.setState({ language: 'ru' });
       const html = renderToString(
         React.createElement(SettingsModal, {
           isOpen: true,
@@ -242,6 +289,7 @@ describe('Update System & Offline Resilience Test Suite', () => {
 
       expect(html).toBeDefined();
       expect(html).toContain('Система НРИ');
+      useSettingsStore.setState({ language: 'en' });
     });
   });
 });

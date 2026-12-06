@@ -2,6 +2,7 @@ import { describe, it, expect } from 'vitest';
 import { renderToString } from 'react-dom/server';
 import { Animated2dDie } from '../components/dice/Animated2dDie';
 import { Dice2dRollCard, Dice2dRollData } from '../components/dice/Dice2dRollCard';
+import { useSettingsStore } from '../store/settingsStore';
 
 describe('Animated2dDie Component', () => {
   it('renders d20 die with correct value', () => {
@@ -157,6 +158,7 @@ describe('Dice2dRollCard Component', () => {
   });
 
   it('renders a multi-dice pool (e.g. 4d6 damage) with all 4 dice and formula', () => {
+    useSettingsStore.setState({ language: 'en' });
     const rollData: Dice2dRollData = {
       dice: [
         { id: '1', sides: 6, value: 4 },
@@ -171,6 +173,16 @@ describe('Dice2dRollCard Component', () => {
       damageType: 'Огонь',
     };
 
+    const htmlEn = renderToString(
+      <Dice2dRollCard
+        data={rollData}
+        onClose={() => {}}
+        initialRolling={false}
+      />
+    );
+    expect(htmlEn).toContain('Fire');
+
+    useSettingsStore.setState({ language: 'ru' });
     const html = renderToString(
       <Dice2dRollCard
         data={rollData}
@@ -190,5 +202,6 @@ describe('Dice2dRollCard Component', () => {
     expect(html).toContain('20');
     expect(html).toContain('Огонь');
     expect(html).toContain('Огненный шар');
+    useSettingsStore.setState({ language: 'en' });
   });
 });

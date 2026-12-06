@@ -1,5 +1,8 @@
 import React from 'react';
-import { useSettingsStore } from '../../store/settingsStore';
+import clsx from 'clsx';
+import { CURRENT_APP_VERSION } from '../../services/updateService';
+import { useTranslation } from '../../i18n';
+import { Badge } from '../ui';
 
 interface BrandLogoProps {
   className?: string;
@@ -7,56 +10,54 @@ interface BrandLogoProps {
 }
 
 /**
- * BrandLogo - Primary branded header logo for TTRPG Helper
- * Features the signature d20 sword emblem with dynamic multi-system theme accent support,
- * crisp Manrope vector typography, and full accessibility.
+ * BrandLogo - Primary branded header mark for TTRPG Helper.
+ * Minimal monochrome wordmark with system-adaptive d20 emblem and live app version badge.
  */
 export const BrandLogo: React.FC<BrandLogoProps> = ({
-  className = 'h-8',
+  className = 'h-7',
   showBadge = true,
 }) => {
-  const language = useSettingsStore((s) => s.language);
-  const isEn = language === 'en';
+  const { t } = useTranslation();
+
   return (
-    <div className="flex items-center gap-2 select-none group cursor-default">
-      {/* Dynamic Theme Vector Brand Logo */}
+    <div className="flex items-center gap-2 select-none cursor-default">
       <svg
         viewBox="0 0 680 240"
-        className={`${className} w-auto max-h-8 object-contain drop-shadow-[0_0_12px_var(--primary-glow,rgba(245,185,32,0.25))] transition-transform duration-200 group-hover:scale-105`}
+        className={clsx(className, 'w-auto max-h-8 object-contain')}
         role="img"
         aria-label="TTRPG Helper"
       >
         <title>TTRPG Helper</title>
         <g transform="translate(130,120) scale(0.95) translate(-140,-130)">
           <path
-            fill="var(--primary, #f5b920)"
+            fill="var(--accent)"
             fillRule="evenodd"
-            stroke="var(--primary, #f5b920)"
+            stroke="var(--accent)"
             strokeWidth="6"
             strokeLinejoin="round"
             d="M140 52 L207.5 91 L207.5 169 L140 208 L72.5 169 L72.5 91 Z M108 84 H172 V99 H146 V160 L140 184 L134 160 V99 H108 Z"
           />
-          <circle cx="207.5" cy="91" r="9" fill="var(--semantic-damage, #e5484d)" />
+          <circle cx="207.5" cy="91" r="9" fill="var(--semantic-damage)" />
         </g>
         <text
           x="235"
           y="124"
-          fontFamily="Manrope, 'Segoe UI', system-ui, sans-serif"
+          fontFamily="var(--font-heading)"
           fontSize="54"
-          fontWeight="500"
+          fontWeight="600"
           letterSpacing="3"
-          fill="var(--text-primary, #ececf1)"
+          fill="var(--text-primary)"
         >
           TTRPG
         </text>
         <text
           x="238"
           y="162"
-          fontFamily="Manrope, 'Segoe UI', system-ui, sans-serif"
+          fontFamily="var(--font-sans)"
           fontSize="20"
-          fontWeight="400"
+          fontWeight="500"
           letterSpacing="13"
-          fill="var(--text-muted, #9a9aa8)"
+          fill="var(--text-muted)"
         >
           HELPER
         </text>
@@ -65,14 +66,12 @@ export const BrandLogo: React.FC<BrandLogoProps> = ({
       <span className="sr-only">TTRPG Helper</span>
 
       {showBadge && (
-        <div className="flex flex-col justify-center">
-          <div className="flex items-center gap-1.5">
-            <span className="text-xs font-mono font-bold text-[var(--accent-glow-text,#fce79f)] px-1.5 py-0.5 rounded-full bg-[var(--primary-subtle,rgba(245,185,32,0.15))] border border-[var(--primary-border,rgba(245,185,32,0.4))] shadow-[0_0_8px_var(--primary-glow,rgba(245,185,32,0.2))] leading-none">
-              2.1
-            </span>
-          </div>
-          <span className="text-[10px] font-medium tracking-wider text-gray-400 hidden xl:block -mt-0.5">
-            {isEn ? 'Command Center' : 'Центр управления'}
+        <div className="flex flex-col justify-center gap-0.5">
+          <Badge variant="accent" size="sm" className="font-mono w-fit">
+            {`v${CURRENT_APP_VERSION}`}
+          </Badge>
+          <span className="text-[10px] font-medium tracking-wider text-muted hidden xl:block leading-none">
+            {t('header.brandSubtitle')}
           </span>
         </div>
       )}

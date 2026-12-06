@@ -1,9 +1,6 @@
 import React, { useState } from 'react';
-import { useTranslation } from '../../i18n';
-import { useWBStore } from '../../store/wbStore';
-import { WBEntityType } from '../../types/wbmd';
+import clsx from 'clsx';
 import {
-  X,
   User,
   MapPin,
   Shield,
@@ -11,6 +8,10 @@ import {
   BookOpen,
   Sparkles,
 } from 'lucide-react';
+import { useTranslation } from '../../i18n';
+import { useWBStore } from '../../store/wbStore';
+import { WBEntityType } from '../../types/wbmd';
+import { Button, Card, Input, Modal } from '../ui';
 
 interface WBTemplateModalProps {
   isOpen: boolean;
@@ -19,8 +20,18 @@ interface WBTemplateModalProps {
 
 interface TemplateDef {
   id: string;
-  nameKey: 'templateNpcName' | 'templateLocationName' | 'templateFactionName' | 'templateQuestName' | 'templateSessionName';
-  descKey: 'templateNpcDesc' | 'templateLocationDesc' | 'templateFactionDesc' | 'templateQuestDesc' | 'templateSessionDesc';
+  nameKey:
+    | 'templateNpcName'
+    | 'templateLocationName'
+    | 'templateFactionName'
+    | 'templateQuestName'
+    | 'templateSessionName';
+  descKey:
+    | 'templateNpcDesc'
+    | 'templateLocationDesc'
+    | 'templateFactionDesc'
+    | 'templateQuestDesc'
+    | 'templateSessionDesc';
   type: WBEntityType;
   icon: React.ComponentType<{ className?: string }>;
   folderRu: string;
@@ -348,8 +359,6 @@ export const WBTemplateModal: React.FC<WBTemplateModalProps> = ({ isOpen, onClos
   const [selectedTemplate, setSelectedTemplate] = useState<TemplateDef>(TEMPLATES[0]);
   const [noteTitle, setNoteTitle] = useState('');
 
-  if (!isOpen) return null;
-
   const handleCreate = async () => {
     const templateName = t(`wb.${selectedTemplate.nameKey}`);
     const title = noteTitle.trim() || templateName;
@@ -361,94 +370,76 @@ export const WBTemplateModal: React.FC<WBTemplateModalProps> = ({ isOpen, onClos
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/75 backdrop-blur-sm animate-in fade-in duration-200 select-none">
-      <div className="bg-zinc-900 border border-zinc-700/80 rounded-2xl w-full max-w-2xl shadow-2xl overflow-hidden flex flex-col">
-        {/* Header */}
-        <div className="p-4 border-b border-zinc-800 flex items-center justify-between bg-zinc-950/60">
-          <div className="flex items-center gap-2 text-zinc-100 font-bold text-base">
-            <Sparkles className="w-5 h-5 text-amber-400" />
-            <span>{t('wb.templateModalTitle')}</span>
-          </div>
-          <button
-            type="button"
-            onClick={onClose}
-            className="p-1 rounded-lg text-zinc-400 hover:text-white hover:bg-zinc-800"
-          >
-            <X className="w-5 h-5" />
-          </button>
-        </div>
-
-        {/* Content */}
-        <div className="p-4 space-y-4">
-          <div>
-            <label className="text-xs font-semibold text-zinc-300 block mb-1">
-              {t('wb.templateNoteTitleLabel')}
-            </label>
-            <input
-              type="text"
-              placeholder={`${t('wb.templateNoteTitleLabel')} ${t(`wb.${selectedTemplate.nameKey}`)}`}
-              value={noteTitle}
-              onChange={(e) => setNoteTitle(e.target.value)}
-              className="w-full bg-zinc-950 border border-zinc-750 text-zinc-100 text-sm rounded-lg px-3 py-2 focus:outline-none focus:border-amber-500/60"
-            />
-          </div>
-
-          <div>
-            <label className="text-xs font-semibold text-zinc-300 block mb-2">
-              {t('wb.templateTypeLabel')}
-            </label>
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-              {TEMPLATES.map((tmpl) => {
-                const Icon = tmpl.icon;
-                const isSelected = selectedTemplate.id === tmpl.id;
-                const name = t(`wb.${tmpl.nameKey}`);
-                const desc = t(`wb.${tmpl.descKey}`);
-
-                return (
-                  <div
-                    key={tmpl.id}
-                    onClick={() => setSelectedTemplate(tmpl)}
-                    className={`p-3 rounded-xl border text-left cursor-pointer transition-all ${
-                      isSelected
-                        ? 'bg-amber-500/15 border-amber-500/50 shadow-md ring-1 ring-amber-500/30'
-                        : 'bg-zinc-950/60 border-zinc-800 hover:border-zinc-700 hover:bg-zinc-800/40'
-                    }`}
-                  >
-                    <div className="flex items-center gap-2 mb-1">
-                      <Icon className={`w-4 h-4 ${isSelected ? 'text-amber-400' : 'text-zinc-400'}`} />
-                      <span className={`font-semibold text-xs ${isSelected ? 'text-amber-200' : 'text-zinc-200'}`}>
-                        {name}
-                      </span>
-                    </div>
-                    <p className="text-[11px] text-zinc-400 line-clamp-2 leading-relaxed">
-                      {desc}
-                    </p>
-                  </div>
-                );
-              })}
-            </div>
-          </div>
-        </div>
-
-        {/* Footer */}
-        <div className="p-4 border-t border-zinc-800 bg-zinc-950/40 flex items-center justify-end gap-2">
-          <button
-            type="button"
-            onClick={onClose}
-            className="px-4 py-2 rounded-lg text-xs font-medium text-zinc-300 hover:bg-zinc-800 transition-colors"
-          >
+    <Modal
+      isOpen={isOpen}
+      onClose={onClose}
+      title={t('wb.templateModalTitle')}
+      icon={<Sparkles className="w-4 h-4" />}
+      size="lg"
+      footer={
+        <>
+          <Button variant="ghost" size="sm" onClick={onClose}>
             {t('wb.cancel')}
-          </button>
-          <button
-            type="button"
+          </Button>
+          <Button
+            variant="primary"
+            size="sm"
             onClick={handleCreate}
-            className="px-4 py-2 rounded-lg text-xs font-semibold bg-amber-600 hover:bg-amber-500 text-white shadow-lg transition-colors flex items-center gap-1.5"
+            icon={<Sparkles className="w-3.5 h-3.5" />}
           >
-            <Sparkles className="w-3.5 h-3.5" />
             <span>{t('wb.createNoteButton')}</span>
-          </button>
+          </Button>
+        </>
+      }
+    >
+      <div className="space-y-4 select-none">
+        <div>
+          <label className="text-xs font-medium text-secondary block mb-1.5">
+            {t('wb.templateNoteTitleLabel')}
+          </label>
+          <Input
+            type="text"
+            placeholder={`${t('wb.templateNoteTitleLabel')} ${t(`wb.${selectedTemplate.nameKey}`)}`}
+            value={noteTitle}
+            onChange={(e) => setNoteTitle(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') handleCreate();
+            }}
+          />
+        </div>
+
+        <div>
+          <label className="text-xs font-medium text-secondary block mb-2">
+            {t('wb.templateTypeLabel')}
+          </label>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+            {TEMPLATES.map((tmpl) => {
+              const Icon = tmpl.icon;
+              const isSelected = selectedTemplate.id === tmpl.id;
+              const name = t(`wb.${tmpl.nameKey}`);
+              const desc = t(`wb.${tmpl.descKey}`);
+
+              return (
+                <Card
+                  key={tmpl.id}
+                  variant="interactive"
+                  active={isSelected}
+                  onClick={() => setSelectedTemplate(tmpl)}
+                  className="p-3 text-left"
+                >
+                  <div className="flex items-center gap-2 mb-1">
+                    <Icon className={clsx('w-4 h-4 shrink-0', isSelected ? 'text-accent' : 'text-muted')} />
+                    <span className={clsx('font-semibold text-xs', isSelected ? 'text-accent' : 'text-primary')}>
+                      {name}
+                    </span>
+                  </div>
+                  <p className="text-[11px] text-muted line-clamp-2 leading-relaxed">{desc}</p>
+                </Card>
+              );
+            })}
+          </div>
         </div>
       </div>
-    </div>
+    </Modal>
   );
 };

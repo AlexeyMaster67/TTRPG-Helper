@@ -1,4 +1,6 @@
 import { useTranslation } from '../../../i18n';
+import { Badge } from '../../ui';
+import clsx from 'clsx';
 
 export interface HitOutcomeBannerProps {
   isHit: boolean;
@@ -11,29 +13,31 @@ export function HitOutcomeBanner({
   isCrit,
   hitOutcomeText,
 }: HitOutcomeBannerProps) {
-  const { language } = useTranslation();
-  const isEn = language === 'en';
+  const { t } = useTranslation();
 
   const badgeText = isCrit
-    ? (isEn ? 'CRIT!' : 'КРИТ!')
+    ? t('targetedAttack.critBanner')
     : isHit
-    ? (isEn ? 'HIT!' : 'ПОПАДАНИЕ')
-    : (isEn ? 'MISS!' : 'ПРОМАХ');
+    ? t('targetedAttack.hitBanner')
+    : t('targetedAttack.missBanner');
+
+  const badgeVariant = isCrit ? 'heal' : isHit ? 'accent' : 'damage';
 
   return (
     <div
-      className={`p-2 rounded text-xs font-mono font-medium border flex flex-wrap items-center justify-between gap-2 min-w-0 ${
+      className={clsx(
+        'px-3 py-2 rounded-md text-xs font-mono font-medium border flex flex-wrap items-center justify-between gap-2 min-w-0',
         isCrit
-          ? 'bg-emerald-950/40 border-emerald-500/70 text-emerald-200'
+          ? 'bg-semantic-heal/10 border-semantic-heal/40 text-semantic-heal'
           : isHit
-          ? 'bg-gold/10 border-gold/40 text-gold-light'
-          : 'bg-red-950/30 border-red-900/50 text-red-300'
-      }`}
+          ? 'bg-accent-subtle border-border-accent text-primary'
+          : 'bg-semantic-damage/10 border-semantic-damage/30 text-semantic-damage'
+      )}
     >
       <span className="break-words min-w-0 flex-1 leading-snug">{hitOutcomeText}</span>
-      <span className="font-bold text-[10px] uppercase px-1.5 py-0.5 rounded bg-surface border border-border-subtle shrink-0">
+      <Badge variant={badgeVariant} size="sm" className="uppercase font-bold shrink-0">
         {badgeText}
-      </span>
+      </Badge>
     </div>
   );
 }

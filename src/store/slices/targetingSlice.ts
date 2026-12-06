@@ -1,6 +1,14 @@
 import { StateCreator } from 'zustand';
 import { cleanRussianText, localizeDamageType } from '../../utils/textUtils';
+import { t, getCurrentLanguage, getLocalizedName } from '../../i18n';
 import { rollD20, rollDiceFormula } from '../../engine/rolls';
+
+const displayTargetName = (c: any): string => {
+  if (!c) return t('combatServices.sliceDefaultCombatant');
+  const lang = getCurrentLanguage();
+  const raw = getLocalizedName(c, lang) || t('combatServices.sliceDefaultCombatant');
+  return lang === 'en' ? raw : cleanRussianText(raw);
+};
 import { processDamagePipeline } from '../../engine';
 import {
   parseActionDetails,
@@ -78,9 +86,11 @@ export const createTargetingSlice: StateCreator<
       return;
     }
 
-    const attackerName = cleanRussianText(attacker.nameRu || attacker.name);
-    const targetName = cleanRussianText(target.nameRu || target.name);
-    const actionName = cleanRussianText(action?.name || 'Атака');
+    const lang = getCurrentLanguage();
+    const attackerName = displayTargetName(attacker);
+    const targetName = displayTargetName(target);
+    const rawActionName = action?.name || t('combatServices.sliceDefaultAction');
+    const actionName = lang === 'en' ? rawActionName : cleanRussianText(rawActionName);
     const desc = action?.desc || '';
 
     // 1. Parse attack bonus
@@ -132,7 +142,7 @@ export const createTargetingSlice: StateCreator<
         const abilityMod = Math.max(1, Math.floor(((attacker.statblock?.str || 10) - 10) / 2));
         const pipeResult = processDamagePipeline([{ type: dmgType, amount: abilityMod }], target);
         effectiveDamage = pipeResult.totalEffectiveDamage;
-        note = `Задевание (Graze): нанесён гарантированный урон ${effectiveDamage}`;
+        note = t('combatServices.sliceGrazeNote', { damage: effectiveDamage });
         // Apply damage to target
         set((state) => ({
           combatants: state.combatants.map((c) =>
@@ -148,7 +158,12 @@ export const createTargetingSlice: StateCreator<
           ),
         }));
       } else {
-        note = `${attackerName} бьет ${targetName}: Промах (${d20Result.total} против КД ${target.ac})`;
+        note = t('combatServices.sliceAttackMissNote', {
+          attacker: attackerName,
+          target: targetName,
+          total: d20Result.total,
+          ac: target.ac,
+        });
       }
     } else {
       // HIT
@@ -159,7 +174,11 @@ export const createTargetingSlice: StateCreator<
       if (isNat20) {
         const critDmg = rollDiceFormula(dmgFormula);
         rawAmount += critDmg.total;
-        dmgDetails = `КРИТ! (${dmgRoll.formula} + ${critDmg.formula}) = ${rawAmount}`;
+        dmgDetails = t('combatServices.sliceCritRollDetails', {
+          f1: dmgRoll.formula,
+          f2: critDmg.formula,
+          total: rawAmount,
+        });
       }
 
       const pipeResult = processDamagePipeline([{ type: dmgType, amount: rawAmount }], target, { isCritical: isNat20 });
@@ -207,14 +226,21 @@ export const createTargetingSlice: StateCreator<
       if (weaponMastery === 'Topple') {
         const toppleDc = 8 + (attacker.statblock?.pb || 2) + Math.max(0, Math.floor(((attacker.statblock?.str || attacker.statblock?.dex || 10) - 10) / 2));
         topplePrompt = { dc: toppleDc, targetId: target.id };
-        masteryNote = `Опрокидывание (Topple Сл ${toppleDc})`;
+        masteryNote = t('combatServices.sliceMasteryTopple', { dc: toppleDc });
       } else if (weaponMastery === 'Push') {
-        masteryNote = 'Толчок (Push 10 фт)';
+        masteryNote = t('combatServices.sliceMasteryPush');
       } else if (weaponMastery === 'Slow') {
-        masteryNote = 'Замедление (Slow -10 фт)';
+        masteryNote = t('combatServices.sliceMasterySlow');
       }
 
-      note = `${attackerName} бьет ${targetName}: Попадание ${d20Result.total} против КД ${target.ac}! Списано ${effectiveDamage} урона (${dmgDetails})`;
+      note = t('combatServices.sliceAttackHitNote', {
+        attacker: attackerName,
+        target: targetName,
+        total: d20Result.total,
+        ac: target.ac,
+        damage: effectiveDamage,
+        details: dmgDetails,
+      });
       if (masteryNote) note += ` • ${masteryNote}`;
     }
 
@@ -225,8 +251,8 @@ export const createTargetingSlice: StateCreator<
     const logEntry: DiceRollLogEntry = {
       id: crypto.randomUUID(),
       timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' }),
-      combatantName: isSecret ? `[Скрытно] ${attackerName}` : attackerName,
-      actionName: isSecret ? `[Скрытно] ${actionName}` : actionName,
+      combatantName: isSecret ? t('combatServices.sliceSecretPrefix', { name: attackerName }) : attackerName,
+      actionName: isSecret ? t('combatServices.sliceSecretPrefix', { name: actionName }) : actionName,
       targetName,
       targetId: target.id,
       isHit,
@@ -242,7 +268,9 @@ export const createTargetingSlice: StateCreator<
         formula: dmgFormula,
         total: effectiveDamage,
         damageType: localizeDamageType(dmgType),
-        details: isHit ? `${effectiveDamage} ${localizeDamageType(dmgType)} урона` : `Гарантированный урон: ${effectiveDamage}`,
+        details: isHit
+          ? t('combatServices.sliceDmgDetailsHit', { damage: effectiveDamage, type: localizeDamageType(dmgType) })
+          : t('combatServices.sliceDmgDetailsGraze', { damage: effectiveDamage }),
       } : undefined,
       weaponMastery,
       note,
@@ -278,8 +306,12 @@ export const createTargetingSlice: StateCreator<
       }
       useDiceAnimationStore.getState().triggerRoll({
         id: crypto.randomUUID(),
-        title: `${attackerName}: ${actionName} (${isNat20 ? 'КРИТ!' : 'Попадание!'})`,
-        subtitle: `По цели: ${targetName} [КД ${target.ac}]`,
+        title: t('combatServices.sliceToastHitTitle', {
+          attacker: attackerName,
+          action: actionName,
+          badge: isNat20 ? t('combatServices.rollCrit') : t('combatServices.rollHit'),
+        }),
+        subtitle: t('combatServices.sliceToastHitSubtitle', { target: targetName, ac: target.ac }),
         dice: damagePoolDice,
         modifier: dmgRollResult?.modifier || 0,
         total: effectiveDamage,
@@ -291,8 +323,12 @@ export const createTargetingSlice: StateCreator<
     } else {
       useDiceAnimationStore.getState().triggerRoll({
         id: crypto.randomUUID(),
-        title: `${attackerName}: ${actionName} (Промах)`,
-        subtitle: `Промах по ${targetName} [${d20Result.total} против КД ${target.ac}]`,
+        title: t('combatServices.sliceToastMissTitle', { attacker: attackerName, action: actionName }),
+        subtitle: t('combatServices.sliceToastMissSubtitle', {
+          target: targetName,
+          total: d20Result.total,
+          ac: target.ac,
+        }),
         sides: 20,
         r1: d20Result.d20_1,
         r2: d20Result.d20_2,
@@ -334,8 +370,9 @@ export const createTargetingSlice: StateCreator<
     const target = combatants.find((c) => c.id === targetId);
     if (!attacker || !target || attacker.isPlayer) return;
 
-    const attackerName = cleanRussianText(attacker.nameRu || attacker.name);
-    const targetName = cleanRussianText(target.nameRu || target.name);
+    const lang = getCurrentLanguage();
+    const attackerName = displayTargetName(attacker);
+    const targetName = displayTargetName(target);
 
     const multiattackAction = attacker.statblock?.actions?.find((a: any) =>
       /мультиатака|multiattack/i.test(a.name)
@@ -356,7 +393,7 @@ export const createTargetingSlice: StateCreator<
 
     for (let i = 0; i < attackSeries.length; i++) {
       const act = attackSeries[i];
-      const actName = cleanRussianText(act.name);
+      const actName = lang === 'en' ? act.name : cleanRussianText(act.name);
       const { attackBonus, damageFormula, damageType, weaponMastery } = parseActionDetails(act);
       const bonus = attackBonus ?? 0;
       const formula = damageFormula || '1d8';
@@ -375,9 +412,24 @@ export const createTargetingSlice: StateCreator<
           const { finalDmg } = computeDamageWithDefenses(abilityMod, dmgType, target);
           totalEffectiveDamage += finalDmg;
           if (finalDmg > highestHitDamage) highestHitDamage = finalDmg;
-          stepLogs.push(`#${i + 1} ${actName}: ${rollLog} vs КД ${target.ac} -> ПРОМАХ (Graze: ${finalDmg} ур.)`);
+          stepLogs.push(
+            t('combatServices.sliceMultiStepMissGraze', {
+              idx: i + 1,
+              action: actName,
+              roll: rollLog,
+              ac: target.ac,
+              dmg: finalDmg,
+            })
+          );
         } else {
-          stepLogs.push(`#${i + 1} ${actName}: ${rollLog} vs КД ${target.ac} -> ПРОМАХ`);
+          stepLogs.push(
+            t('combatServices.sliceMultiStepMiss', {
+              idx: i + 1,
+              action: actName,
+              roll: rollLog,
+              ac: target.ac,
+            })
+          );
         }
         continue;
       }
@@ -415,7 +467,16 @@ export const createTargetingSlice: StateCreator<
       }
 
       stepLogs.push(
-        `#${i + 1} ${actName}: ${rollLog} vs КД ${target.ac} -> ${isNat20 ? 'КРИТ! ' : 'ХИТ! '}${finalDmg} ур. (${dmgRoll.formula}${notice ? `, ${notice}` : ''})`
+        t('combatServices.sliceMultiStepHit', {
+          idx: i + 1,
+          action: actName,
+          roll: rollLog,
+          ac: target.ac,
+          badge: isNat20 ? `${t('combatServices.rollCrit')} ` : '',
+          dmg: finalDmg,
+          formula: dmgRoll.formula,
+          notice: notice ? `, ${notice}` : '',
+        })
       );
     }
 
@@ -430,12 +491,17 @@ export const createTargetingSlice: StateCreator<
       concPrompt = { dc: concDc, targetId: target.id };
     }
 
-    const seriesSummary = `Серия мультиатаки (${attackSeries.length} атак): ${hitsCount}/${attackSeries.length} попаданий. Нанесено ${totalEffectiveDamage} урона.`;
+    const seriesSummary = t('combatServices.sliceMultiSummary', {
+      count: attackSeries.length,
+      hits: hitsCount,
+      damage: totalEffectiveDamage,
+    });
 
     // Add to diceLog
     const isSecret = useDice3dStore.getState().isSecretRoll;
-    const logCombatantName = isSecret ? `[Скрытно] ${attackerName}` : attackerName;
-    const logActionName = isSecret ? `[Скрытно] Мультиатака (${attackSeries.length} атак)` : `Мультиатака (${attackSeries.length} атак)`;
+    const baseMultiAction = t('combatServices.sliceMultiActionName', { count: attackSeries.length });
+    const logCombatantName = isSecret ? t('combatServices.sliceSecretPrefix', { name: attackerName }) : attackerName;
+    const logActionName = isSecret ? t('combatServices.sliceSecretPrefix', { name: baseMultiAction }) : baseMultiAction;
 
     addDiceLog({
       id: crypto.randomUUID(),
@@ -468,8 +534,15 @@ export const createTargetingSlice: StateCreator<
     if (hitsCount > 0) {
       useDiceAnimationStore.getState().triggerRoll({
         id: crypto.randomUUID(),
-        title: cleanRussianText(`${attackerName}: Мультиатака (${hitsCount}/${attackSeries.length} хитов)`),
-        subtitle: `По цели: ${targetName} • Нанесено ${totalEffectiveDamage} урона`,
+        title: t('combatServices.sliceMultiHitTitle', {
+          attacker: attackerName,
+          hits: hitsCount,
+          total: attackSeries.length,
+        }),
+        subtitle: t('combatServices.sliceMultiHitSubtitle', {
+          target: targetName,
+          damage: totalEffectiveDamage,
+        }),
         dice: seriesDice.length > 0 ? seriesDice : [{ id: 'm-dmg-static', sides: 6, value: totalEffectiveDamage }],
         total: totalEffectiveDamage,
         damageType: localizeDamageType(primaryDamageType),
@@ -480,8 +553,11 @@ export const createTargetingSlice: StateCreator<
     } else {
       useDiceAnimationStore.getState().triggerRoll({
         id: crypto.randomUUID(),
-        title: cleanRussianText(`${attackerName}: Мультиатака (Все мимо)`),
-        subtitle: `Серия по цели: ${targetName} [0/${attackSeries.length} попаданий]`,
+        title: t('combatServices.sliceMultiMissTitle', { attacker: attackerName }),
+        subtitle: t('combatServices.sliceMultiMissSubtitle', {
+          target: targetName,
+          total: attackSeries.length,
+        }),
         sides: 20,
         kept: 0,
         modifier: 0,

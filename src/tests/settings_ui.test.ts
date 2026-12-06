@@ -6,6 +6,8 @@ import { useSettingsStore, resolveEffectiveTheme } from '../store/settingsStore'
 import { useCombatStore } from '../store/combatStore';
 import { SystemSelectionPanel } from '../components/settings/SystemSelectionPanel';
 import { SettingsModal } from '../components/settings/SettingsModal';
+import { BrandLogo } from '../components/brand/BrandLogo';
+import { CURRENT_APP_VERSION } from '../services/updateService';
 
 describe('Settings UI & System Selection Suite', () => {
   beforeEach(() => {
@@ -190,6 +192,15 @@ describe('Settings UI & System Selection Suite', () => {
       const htmlEn = renderToString(React.createElement(SettingsModal, { isOpen: true }));
       expect(htmlEn).toContain('TTRPG System');
       expect(htmlEn).toContain('Duplicate Campaign');
+      expect(htmlEn).toContain(`v${CURRENT_APP_VERSION}`);
+      expect(htmlEn).not.toContain('Planned for version 2.1');
+    });
+
+    it('renders BrandLogo with dynamic CURRENT_APP_VERSION instead of hardcoded 2.1', () => {
+      useSettingsStore.getState().setLanguage('en');
+      const html = renderToString(React.createElement(BrandLogo));
+      expect(html).toContain(`v${CURRENT_APP_VERSION}`);
+      expect(html).toContain('Command Center');
     });
   });
 });

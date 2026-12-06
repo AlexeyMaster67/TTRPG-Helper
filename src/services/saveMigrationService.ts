@@ -41,6 +41,30 @@ export interface SaveMigrationReport {
   error?: string;
 }
 
+type NodeFsModule = typeof import('fs');
+type NodePathModule = typeof import('path');
+
+async function loadNodeFsAndPath(): Promise<{ fs: NodeFsModule; path: NodePathModule }> {
+  const proc =
+    typeof process !== 'undefined'
+      ? (process as NodeJS.Process & { getBuiltinModule?: (id: string) => unknown })
+      : undefined;
+
+  const builtinFs = proc?.getBuiltinModule?.('node:fs') as NodeFsModule | undefined;
+  const builtinPath = proc?.getBuiltinModule?.('node:path') as NodePathModule | undefined;
+  if (builtinFs && builtinPath) {
+    return { fs: builtinFs, path: builtinPath };
+  }
+
+  const fsId = ['node', 'fs'].join(':');
+  const pathId = ['node', 'path'].join(':');
+  const [fsMod, pathMod] = await Promise.all([
+    import(/* @vite-ignore */ fsId),
+    import(/* @vite-ignore */ pathId),
+  ]);
+  return { fs: fsMod as NodeFsModule, path: pathMod as NodePathModule };
+}
+
 /**
  * Pure migration logic for combat_active.json payload.
  */
@@ -49,7 +73,6 @@ export function migrateCombatActiveData(data: any): { migrated: boolean; data: a
     return { migrated: false, data };
   }
 
-  // Already migrated
   if (data.system_id && data.system_version) {
     return { migrated: false, data };
   }
@@ -200,7 +223,6 @@ export function migrateSaveContent(
   } else if (baseName.includes('party')) {
     result = migratePartyData(parsed);
   } else {
-    // Generic fallback object migration
     result = migrateCombatActiveData(parsed);
   }
 
@@ -221,11 +243,9 @@ export function migrateSaveContent(
 
 /**
  * Node.js filesystem migration helper for unit tests and local CLI environments.
+ * Loads Node built-ins lazily without static fs/path specifiers so Vite browser builds stay warning-free.
  */
 export async function migrateDirectory(dirPath: string): Promise<SaveMigrationReport> {
-  const fs = await import('fs');
-  const path = await import('path');
-
   const report: SaveMigrationReport = {
     timestampMs: Date.now(),
     totalFilesChecked: 0,
@@ -234,6 +254,14 @@ export async function migrateDirectory(dirPath: string): Promise<SaveMigrationRe
     success: true,
   };
 
+  const isNode = typeof process !== 'undefined' && Boolean(process.versions?.node);
+  if (!isNode) {
+    report.success = false;
+    report.error = 'Directory migration requires a Node.js runtime';
+    return report;
+  }
+
+  const { fs, path } = await loadNodeFsAndPath();
   const backupDir = path.join(dirPath, 'backups');
 
   for (const filename of TARGET_SAVE_FILES) {
@@ -255,7 +283,6 @@ export async function migrateDirectory(dirPath: string): Promise<SaveMigrationRe
       const migrationRes = migrateSaveContent(filename, originalContent);
 
       if (migrationRes.migrated) {
-        // Ensure backups directory exists
         if (!fs.existsSync(backupDir)) {
           fs.mkdirSync(backupDir, { recursive: true });
         }
@@ -264,10 +291,7 @@ export async function migrateDirectory(dirPath: string): Promise<SaveMigrationRe
         const backupFileName = `${filename}.${timestampStr}.bak`;
         const backupFilePath = path.join(backupDir, backupFileName);
 
-        // Safety backup write BEFORE mutating original file
         fs.writeFileSync(backupFilePath, originalContent, 'utf-8');
-
-        // Write migrated data
         fs.writeFileSync(filePath, migrationRes.content, 'utf-8');
 
         report.migratedFilesCount++;
@@ -285,13 +309,13 @@ export async function migrateDirectory(dirPath: string): Promise<SaveMigrationRe
           skippedReason: 'Already has system_id',
         });
       }
-    } catch (err: any) {
+    } catch (err: unknown) {
       report.success = false;
       report.files.push({
         file: filename,
         attempted: true,
         migrated: false,
-        error: String(err?.message || err),
+        error: err instanceof Error ? err.message : String(err),
       });
     }
   }
@@ -343,7 +367,6 @@ export async function runSaveMigration(): Promise<SaveMigrationReport> {
           const migrationRes = migrateSaveContent(filename, content);
 
           if (migrationRes.migrated) {
-            // Ensure backups/ directory exists
             try {
               await mkdir('backups', { baseDir: BaseDirectory.AppData, recursive: true });
             } catch {
@@ -353,10 +376,7 @@ export async function runSaveMigration(): Promise<SaveMigrationReport> {
             const timestampStr = new Date().toISOString().replace(/[:.]/g, '-');
             const backupFilename = `backups/${filename}.${timestampStr}.bak`;
 
-            // Write safety backup
             await writeTextFile(backupFilename, content, { baseDir: BaseDirectory.AppData });
-
-            // Write migrated content
             await writeTextFile(filename, migrationRes.content, { baseDir: BaseDirectory.AppData });
 
             report.migratedFilesCount++;
@@ -374,31 +394,39 @@ export async function runSaveMigration(): Promise<SaveMigrationReport> {
               skippedReason: 'Already has system_id',
             });
           }
-        } catch (err: any) {
+        } catch (err: unknown) {
           report.success = false;
           report.files.push({
             file: filename,
             attempted: true,
             migrated: false,
-            error: String(err?.message || err),
+            error: err instanceof Error ? err.message : String(err),
           });
         }
       }
-    } catch (tauriErr: any) {
+    } catch (tauriErr: unknown) {
       report.success = false;
-      report.error = String(tauriErr?.message || tauriErr);
+      report.error = tauriErr instanceof Error ? tauriErr.message : String(tauriErr);
     }
   } else if (typeof localStorage !== 'undefined') {
-    // Browser fallback
-    const keyMap: Record<string, string> = {
-      'combat_active.json': 'dnd_ait_combat_active',
-      'encounters.json': 'dnd_ait_encounters',
-      'party.json': 'dnd_ait_party',
+    const keyMap: Record<string, { primary: string; legacy: string }> = {
+      'combat_active.json': {
+        primary: 'ttrpg_helper_combat_active',
+        legacy: 'dnd_ait_combat_active',
+      },
+      'encounters.json': {
+        primary: 'ttrpg_helper_encounters',
+        legacy: 'dnd_ait_encounters',
+      },
+      'party.json': {
+        primary: 'ttrpg_helper_party',
+        legacy: 'dnd_ait_party',
+      },
     };
 
-    for (const [filename, storageKey] of Object.entries(keyMap)) {
+    for (const [filename, keys] of Object.entries(keyMap)) {
       report.totalFilesChecked++;
-      const raw = localStorage.getItem(storageKey);
+      const raw = localStorage.getItem(keys.primary) || localStorage.getItem(keys.legacy);
 
       if (!raw) {
         report.files.push({
@@ -414,9 +442,9 @@ export async function runSaveMigration(): Promise<SaveMigrationReport> {
         const migrationRes = migrateSaveContent(filename, raw);
         if (migrationRes.migrated) {
           const timestamp = Date.now();
-          const backupKey = `backup_${timestamp}_${storageKey}`;
+          const backupKey = `backup_${timestamp}_${keys.primary}`;
           localStorage.setItem(backupKey, raw);
-          localStorage.setItem(storageKey, migrationRes.content);
+          localStorage.setItem(keys.primary, migrationRes.content);
 
           report.migratedFilesCount++;
           report.files.push({
@@ -433,13 +461,13 @@ export async function runSaveMigration(): Promise<SaveMigrationReport> {
             skippedReason: 'Already has system_id',
           });
         }
-      } catch (err: any) {
+      } catch (err: unknown) {
         report.success = false;
         report.files.push({
           file: filename,
           attempted: true,
           migrated: false,
-          error: String(err?.message || err),
+          error: err instanceof Error ? err.message : String(err),
         });
       }
     }

@@ -1,19 +1,71 @@
 import React, { useRef, useEffect, useState } from 'react';
+import { ZoomIn, ZoomOut, RotateCcw, ArrowLeft } from 'lucide-react';
 import { useTranslation } from '../../i18n';
 import { useWBStore } from '../../store/wbStore';
 import { WBGraphNode, WBEntityType } from '../../types/wbmd';
-import { ZoomIn, ZoomOut, RotateCcw, ArrowLeft } from 'lucide-react';
+import { Button, Card } from '../ui';
 
-const TYPE_COLORS: Record<WBEntityType, string> = {
-  npc: '#a855f7', // Purple
-  location: '#10b981', // Emerald
-  faction: '#f59e0b', // Amber
-  quest: '#3b82f6', // Blue
-  item: '#2dd4bf', // Teal
-  session: '#ec4899', // Pink
-  lore: '#94a3b8', // Slate
-  custom: '#e2e8f0', // White/Light
+interface GraphPalette {
+  bgCanvas: string;
+  edge: string;
+  labelDefault: string;
+  labelHover: string;
+  ringActive: string;
+  ringHover: string;
+  types: Record<WBEntityType, string>;
+}
+
+const DEFAULT_GRAPH_PALETTE: GraphPalette = {
+  bgCanvas: '#0b0d11',
+  edge: 'rgba(255, 255, 255, 0.16)',
+  labelDefault: '#c9cfd9',
+  labelHover: '#f3f4f6',
+  ringActive: '#f3f4f6',
+  ringHover: 'rgba(243, 244, 246, 0.7)',
+  types: {
+    npc: '#8b5cf6',
+    location: '#3dd68c',
+    faction: '#e5b84b',
+    quest: '#4f9cf9',
+    item: '#f59e0b',
+    session: '#e5484d',
+    lore: '#939cad',
+    custom: '#c9cfd9',
+  },
 };
+
+function readGraphPalette(): GraphPalette {
+  if (
+    typeof window === 'undefined' ||
+    typeof document === 'undefined' ||
+    typeof getComputedStyle !== 'function'
+  ) {
+    return DEFAULT_GRAPH_PALETTE;
+  }
+
+  const styles = getComputedStyle(document.documentElement);
+  const readVar = (name: string, fallback: string) =>
+    styles.getPropertyValue(name).trim() || fallback;
+
+  return {
+    bgCanvas: readVar('--bg-canvas', DEFAULT_GRAPH_PALETTE.bgCanvas),
+    edge: readVar('--border-strong', DEFAULT_GRAPH_PALETTE.edge),
+    labelDefault: readVar('--text-secondary', DEFAULT_GRAPH_PALETTE.labelDefault),
+    labelHover: readVar('--text-primary', DEFAULT_GRAPH_PALETTE.labelHover),
+    ringActive: readVar('--text-primary', DEFAULT_GRAPH_PALETTE.ringActive),
+    ringHover: readVar('--text-secondary', DEFAULT_GRAPH_PALETTE.ringHover),
+    types: {
+      npc: readVar('--semantic-magic', DEFAULT_GRAPH_PALETTE.types.npc),
+      location: readVar('--semantic-heal', DEFAULT_GRAPH_PALETTE.types.location),
+      faction: readVar('--accent', DEFAULT_GRAPH_PALETTE.types.faction),
+      quest: readVar('--semantic-save', DEFAULT_GRAPH_PALETTE.types.quest),
+      item: readVar('--semantic-warning', DEFAULT_GRAPH_PALETTE.types.item),
+      session: readVar('--semantic-damage', DEFAULT_GRAPH_PALETTE.types.session),
+      lore: readVar('--text-muted', DEFAULT_GRAPH_PALETTE.types.lore),
+      custom: readVar('--text-secondary', DEFAULT_GRAPH_PALETTE.types.custom),
+    },
+  };
+}
 
 export const WBGraphView: React.FC = () => {
   const { t } = useTranslation();
@@ -27,11 +79,33 @@ export const WBGraphView: React.FC = () => {
   const [pan, setPan] = useState({ x: 0, y: 0 });
   const [hoveredNode, setHoveredNode] = useState<WBGraphNode | null>(null);
 
+  const paletteRef = useRef<GraphPalette>(readGraphPalette());
   const nodesRef = useRef<WBGraphNode[]>([]);
   const edgesRef = useRef<{ source: string; target: string }[]>([]);
   const isDraggingRef = useRef(false);
   const dragStartRef = useRef({ x: 0, y: 0 });
   const draggedNodeRef = useRef<WBGraphNode | null>(null);
+  const viewRef = useRef({ pan, zoom, hoveredNodeId: hoveredNode?.id ?? null, activeNoteId });
+
+  useEffect(() => {
+    viewRef.current = { pan, zoom, hoveredNodeId: hoveredNode?.id ?? null, activeNoteId };
+  }, [pan, zoom, hoveredNode, activeNoteId]);
+
+  // Sync palette with active CSS theme variables
+  useEffect(() => {
+    paletteRef.current = readGraphPalette();
+    if (typeof document === 'undefined' || typeof MutationObserver === 'undefined') {
+      return;
+    }
+    const observer = new MutationObserver(() => {
+      paletteRef.current = readGraphPalette();
+    });
+    observer.observe(document.documentElement, {
+      attributes: true,
+      attributeFilter: ['data-system', 'class', 'style'],
+    });
+    return () => observer.disconnect();
+  }, []);
 
   // Initialize simulation positions
   useEffect(() => {
@@ -64,25 +138,42 @@ export const WBGraphView: React.FC = () => {
     let animId: number;
 
     const render = () => {
-      // Resize canvas to display
+      const palette = paletteRef.current;
+      const { pan: curPan, zoom: curZoom, hoveredNodeId, activeNoteId: curActiveId } =
+        viewRef.current;
+      const dpr = typeof window !== 'undefined' ? Math.min(2, window.devicePixelRatio || 1) : 1;
       const width = canvas.clientWidth;
       const height = canvas.clientHeight;
-      if (canvas.width !== width || canvas.height !== height) {
-        canvas.width = width;
-        canvas.height = height;
+      if (width <= 0 || height <= 0) {
+        animId = requestAnimationFrame(render);
+        return;
+      }
+      if (canvas.width !== Math.round(width * dpr) || canvas.height !== Math.round(height * dpr)) {
+        canvas.width = Math.round(width * dpr);
+        canvas.height = Math.round(height * dpr);
       }
 
-      ctx.clearRect(0, 0, width, height);
-
-      // Background grid dots
       ctx.save();
-      ctx.fillStyle = '#18181b';
+      ctx.scale(dpr, dpr);
+      ctx.fillStyle = palette.bgCanvas;
       ctx.fillRect(0, 0, width, height);
 
-      ctx.translate(width / 2 + pan.x, height / 2 + pan.y);
-      ctx.scale(zoom, zoom);
+      // Subtle background dot grid
+      const gridStep = 28 * curZoom;
+      if (gridStep >= 10) {
+        ctx.fillStyle = 'rgba(148, 163, 184, 0.12)';
+        const ox = ((width / 2 + curPan.x) % gridStep + gridStep) % gridStep;
+        const oy = ((height / 2 + curPan.y) % gridStep + gridStep) % gridStep;
+        for (let gx = ox; gx < width; gx += gridStep) {
+          for (let gy = oy; gy < height; gy += gridStep) {
+            ctx.fillRect(gx - 0.75, gy - 0.75, 1.5, 1.5);
+          }
+        }
+      }
 
-      // Force layout step
+      ctx.translate(width / 2 + curPan.x, height / 2 + curPan.y);
+      ctx.scale(curZoom, curZoom);
+
       const nodes = nodesRef.current;
       const edges = edgesRef.current;
       const nodeMap = new Map<string, WBGraphNode>();
@@ -97,8 +188,8 @@ export const WBGraphView: React.FC = () => {
           const dy = (n1.y || 0) - (n2.y || 0);
           const distSq = dx * dx + dy * dy + 0.1;
           const dist = Math.sqrt(distSq);
-          if (dist < 350) {
-            const force = 1800 / distSq;
+          if (dist < 420) {
+            const force = 2800 / distSq;
             const fx = (dx / dist) * force;
             const fy = (dy / dist) * force;
             n1.vx = (n1.vx || 0) + fx;
@@ -112,72 +203,119 @@ export const WBGraphView: React.FC = () => {
       // 2. Attraction along edges
       for (const e of edges) {
         const s = nodeMap.get(e.source);
-        const t = nodeMap.get(e.target);
-        if (s && t) {
-          const dx = (t.x || 0) - (s.x || 0);
-          const dy = (t.y || 0) - (s.y || 0);
+        const targetNode = nodeMap.get(e.target);
+        if (s && targetNode) {
+          const dx = (targetNode.x || 0) - (s.x || 0);
+          const dy = (targetNode.y || 0) - (s.y || 0);
           const dist = Math.sqrt(dx * dx + dy * dy) || 1;
-          const force = (dist - 110) * 0.04;
+          const force = (dist - 145) * 0.035;
           const fx = (dx / dist) * force;
           const fy = (dy / dist) * force;
           s.vx = (s.vx || 0) + fx;
           s.vy = (s.vy || 0) + fy;
-          t.vx = (t.vx || 0) - fx;
-          t.vy = (t.vy || 0) - fy;
+          targetNode.vx = (targetNode.vx || 0) - fx;
+          targetNode.vy = (targetNode.vy || 0) - fy;
         }
       }
 
       // 3. Center gravity & friction
       for (const n of nodes) {
         if (n !== draggedNodeRef.current) {
-          n.vx = ((n.vx || 0) - (n.x || 0) * 0.008) * 0.88;
-          n.vy = ((n.vy || 0) - (n.y || 0) * 0.008) * 0.88;
+          n.vx = ((n.vx || 0) - (n.x || 0) * 0.006) * 0.85;
+          n.vy = ((n.vy || 0) - (n.y || 0) * 0.006) * 0.85;
           n.x = (n.x || 0) + n.vx;
           n.y = (n.y || 0) + n.vy;
         }
       }
 
+      // Connected set for hover highlight
+      const connectedIds = new Set<string>();
+      if (hoveredNodeId) {
+        connectedIds.add(hoveredNodeId);
+        for (const e of edges) {
+          if (e.source === hoveredNodeId) connectedIds.add(e.target);
+          if (e.target === hoveredNodeId) connectedIds.add(e.source);
+        }
+      }
+
       // Draw Edges
-      ctx.lineWidth = 1.2;
-      ctx.strokeStyle = 'rgba(113, 113, 122, 0.35)';
       for (const e of edges) {
         const s = nodeMap.get(e.source);
-        const t = nodeMap.get(e.target);
-        if (s && t) {
-          ctx.beginPath();
-          ctx.moveTo(s.x || 0, s.y || 0);
-          ctx.lineTo(t.x || 0, t.y || 0);
-          ctx.stroke();
-        }
+        const targetNode = nodeMap.get(e.target);
+        if (!s || !targetNode) continue;
+        const isHighlighted =
+          hoveredNodeId && (e.source === hoveredNodeId || e.target === hoveredNodeId);
+        ctx.beginPath();
+        ctx.moveTo(s.x || 0, s.y || 0);
+        ctx.lineTo(targetNode.x || 0, targetNode.y || 0);
+        ctx.lineWidth = isHighlighted ? 1.8 : 1;
+        ctx.strokeStyle = isHighlighted
+          ? 'rgba(229, 184, 75, 0.72)'
+          : hoveredNodeId
+          ? 'rgba(148, 163, 184, 0.12)'
+          : 'rgba(148, 163, 184, 0.28)';
+        ctx.stroke();
       }
 
       // Draw Nodes
       for (const n of nodes) {
-        const isHovered = hoveredNode?.id === n.id;
-        const isActive = activeNoteId === n.id;
-        const nodeColor = TYPE_COLORS[n.type] || '#f59e0b';
-        const nodeRadius = Math.max(6, Math.min(18, (n.val || 10) * 0.7));
+        const isHovered = hoveredNodeId === n.id;
+        const isActive = curActiveId === n.id;
+        const isDimmed = Boolean(hoveredNodeId && !connectedIds.has(n.id));
+        const nodeColor = palette.types[n.type] || palette.types.faction;
+        const nodeRadius = Math.max(6, Math.min(12, 5 + Math.sqrt(n.val || 2) * 1.4));
+        const drawRadius = isHovered || isActive ? nodeRadius + 2 : nodeRadius;
+        const nx = n.x || 0;
+        const ny = n.y || 0;
 
+        ctx.save();
+        ctx.globalAlpha = isDimmed ? 0.3 : 1;
+
+        // Subtle outer glow for active/hovered
+        if (isActive || isHovered) {
+          ctx.beginPath();
+          ctx.arc(nx, ny, drawRadius + 5, 0, 2 * Math.PI);
+          ctx.fillStyle = isActive ? 'rgba(229, 184, 75, 0.22)' : 'rgba(255, 255, 255, 0.12)';
+          ctx.fill();
+        }
+
+        // Node circle
         ctx.beginPath();
-        ctx.arc(n.x || 0, n.y || 0, isHovered || isActive ? nodeRadius + 3 : nodeRadius, 0, 2 * Math.PI);
+        ctx.arc(nx, ny, drawRadius, 0, 2 * Math.PI);
         ctx.fillStyle = nodeColor;
         ctx.fill();
 
-        if (isActive) {
-          ctx.lineWidth = 2.5;
-          ctx.strokeStyle = '#ffffff';
-          ctx.stroke();
-        } else if (isHovered) {
-          ctx.lineWidth = 2;
-          ctx.strokeStyle = 'rgba(255, 255, 255, 0.7)';
-          ctx.stroke();
-        }
+        ctx.lineWidth = isActive ? 2 : 1.5;
+        ctx.strokeStyle = isActive
+          ? palette.ringActive
+          : isHovered
+          ? palette.ringHover
+          : palette.bgCanvas;
+        ctx.stroke();
 
-        // Draw Labels
-        ctx.font = `${isHovered ? 'bold 11px' : '10px'} system-ui, sans-serif`;
-        ctx.fillStyle = isHovered ? '#ffffff' : '#d4d4d8';
+        // Label pill below node
+        const fontSize = isHovered || isActive ? 11 : 10;
+        ctx.font = `${isHovered || isActive ? '600' : '500'} ${fontSize}px Inter, system-ui, sans-serif`;
+        const textWidth = ctx.measureText(n.title).width;
+        const pillW = textWidth + 10;
+        const pillH = fontSize + 6;
+        const pillX = nx - pillW / 2;
+        const pillY = ny + drawRadius + 6;
+
+        ctx.fillStyle = 'rgba(11, 13, 17, 0.84)';
+        ctx.beginPath();
+        ctx.roundRect(pillX, pillY, pillW, pillH, 4);
+        ctx.fill();
+        ctx.lineWidth = 0.8;
+        ctx.strokeStyle = isHovered || isActive ? 'rgba(229, 184, 75, 0.45)' : 'rgba(255, 255, 255, 0.08)';
+        ctx.stroke();
+
+        ctx.fillStyle = isHovered || isActive ? palette.labelHover : palette.labelDefault;
         ctx.textAlign = 'center';
-        ctx.fillText(n.title, n.x || 0, (n.y || 0) + nodeRadius + 12);
+        ctx.textBaseline = 'middle';
+        ctx.fillText(n.title, nx, pillY + pillH / 2 + 0.5);
+
+        ctx.restore();
       }
 
       ctx.restore();
@@ -186,9 +324,8 @@ export const WBGraphView: React.FC = () => {
 
     animId = requestAnimationFrame(render);
     return () => cancelAnimationFrame(animId);
-  }, [pan, zoom, hoveredNode, activeNoteId]);
+  }, []);
 
-  // Mouse event handling
   const handleMouseDown = (e: React.MouseEvent) => {
     const canvas = canvasRef.current;
     if (!canvas) return;
@@ -196,7 +333,6 @@ export const WBGraphView: React.FC = () => {
     const mx = (e.clientX - rect.left - canvas.clientWidth / 2 - pan.x) / zoom;
     const my = (e.clientY - rect.top - canvas.clientHeight / 2 - pan.y) / zoom;
 
-    // Check hit node
     for (const n of nodesRef.current) {
       const dx = mx - (n.x || 0);
       const dy = my - (n.y || 0);
@@ -232,7 +368,6 @@ export const WBGraphView: React.FC = () => {
       return;
     }
 
-    // Hover detect
     let found: WBGraphNode | null = null;
     for (const n of nodesRef.current) {
       const dx = mx - (n.x || 0);
@@ -279,67 +414,76 @@ export const WBGraphView: React.FC = () => {
   };
 
   return (
-    <div className="relative w-full h-full bg-zinc-950 overflow-hidden flex flex-col">
+    <div className="relative w-full h-full bg-canvas overflow-hidden flex flex-col">
       {/* Top Controls Toolbar */}
-      <div className="absolute top-3 left-3 z-20 flex items-center gap-2 bg-zinc-900/90 backdrop-blur-md p-1.5 rounded-lg border border-zinc-700/80 shadow-xl">
-        <button
-          type="button"
+      <Card
+        variant="surface"
+        className="absolute top-3 left-3 z-[var(--z-sticky,20)] flex items-center gap-1.5 p-1.5 bg-surface border-hairline shadow-panel"
+      >
+        <Button
+          variant="secondary"
+          size="xs"
           onClick={() => setViewMode('workspace')}
-          className="flex items-center gap-1.5 px-2.5 py-1 rounded bg-zinc-800 hover:bg-zinc-700 text-xs font-medium text-zinc-200 transition-colors"
+          icon={<ArrowLeft className="w-3.5 h-3.5" />}
         >
-          <ArrowLeft className="w-3.5 h-3.5" />
           <span>{t('wb.backToNotes')}</span>
-        </button>
+        </Button>
 
-        <div className="w-[1px] h-4 bg-zinc-700 mx-1" />
+        <div className="w-px h-4 bg-hairline mx-0.5" />
 
-        <button
-          type="button"
+        <Button
+          variant="icon"
+          size="xs"
           onClick={() => setZoom((z) => Math.min(3.5, z * 1.2))}
-          className="p-1 rounded hover:bg-zinc-800 text-zinc-300 hover:text-white"
           title={t('wb.zoomIn')}
+          aria-label={t('wb.zoomIn')}
         >
           <ZoomIn className="w-4 h-4" />
-        </button>
-        <button
-          type="button"
+        </Button>
+        <Button
+          variant="icon"
+          size="xs"
           onClick={() => setZoom((z) => Math.max(0.3, z * 0.8))}
-          className="p-1 rounded hover:bg-zinc-800 text-zinc-300 hover:text-white"
           title={t('wb.zoomOut')}
+          aria-label={t('wb.zoomOut')}
         >
           <ZoomOut className="w-4 h-4" />
-        </button>
-        <button
-          type="button"
+        </Button>
+        <Button
+          variant="icon"
+          size="xs"
           onClick={() => {
             setZoom(1);
             setPan({ x: 0, y: 0 });
           }}
-          className="p-1 rounded hover:bg-zinc-800 text-zinc-300 hover:text-white"
           title={t('wb.resetZoom')}
+          aria-label={t('wb.resetZoom')}
         >
           <RotateCcw className="w-4 h-4" />
-        </button>
-      </div>
+        </Button>
+      </Card>
 
       {/* Legend */}
-      <div className="absolute bottom-3 left-3 z-20 flex flex-wrap gap-2 bg-zinc-900/90 backdrop-blur-md p-2 rounded-lg border border-zinc-700/80 text-[11px] text-zinc-300 select-none shadow-xl">
-        <span className="flex items-center gap-1">
-          <span className="w-2.5 h-2.5 rounded-full bg-purple-500" /> {t('wb.legendNpc')}
+      <Card
+        variant="surface"
+        className="absolute bottom-3 left-3 z-[var(--z-sticky,20)] flex flex-wrap gap-3 px-3 py-2 bg-surface border-hairline text-[11px] text-secondary select-none shadow-panel"
+      >
+        <span className="flex items-center gap-1.5">
+          <span className="w-2.5 h-2.5 rounded-full bg-semantic-magic" /> {t('wb.legendNpc')}
         </span>
-        <span className="flex items-center gap-1">
-          <span className="w-2.5 h-2.5 rounded-full bg-emerald-500" /> {t('wb.legendLocation')}
+        <span className="flex items-center gap-1.5">
+          <span className="w-2.5 h-2.5 rounded-full bg-semantic-heal" /> {t('wb.legendLocation')}
         </span>
-        <span className="flex items-center gap-1">
-          <span className="w-2.5 h-2.5 rounded-full bg-amber-500" /> {t('wb.legendFaction')}
+        <span className="flex items-center gap-1.5">
+          <span className="w-2.5 h-2.5 rounded-full bg-accent" /> {t('wb.legendFaction')}
         </span>
-        <span className="flex items-center gap-1">
-          <span className="w-2.5 h-2.5 rounded-full bg-blue-500" /> {t('wb.legendQuest')}
+        <span className="flex items-center gap-1.5">
+          <span className="w-2.5 h-2.5 rounded-full bg-semantic-save" /> {t('wb.legendQuest')}
         </span>
-        <span className="flex items-center gap-1">
-          <span className="w-2.5 h-2.5 rounded-full bg-slate-400" /> {t('wb.legendLore')}
+        <span className="flex items-center gap-1.5">
+          <span className="w-2.5 h-2.5 rounded-full bg-muted" /> {t('wb.legendLore')}
         </span>
-      </div>
+      </Card>
 
       <canvas
         ref={canvasRef}

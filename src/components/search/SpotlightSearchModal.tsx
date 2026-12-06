@@ -1,10 +1,5 @@
 import { useState, useEffect, useRef } from 'react';
-import { dbService } from '../../services/dbService';
-import { ParsedMonster, ParsedSpell, ParsedItem } from '../../types/database';
-import { CONDITIONS_2024_DATA, ConditionInfo } from '../../engine/conditions';
-import { DND_2024_RULES, Dnd2024RuleItem } from '../../data/dnd2024Rules';
-import { useCombatStore } from '../../store/combatStore';
-import { cleanRussianText, localizeMonsterName } from '../../utils/textUtils';
+import clsx from 'clsx';
 import {
   Search,
   Sparkles,
@@ -20,9 +15,37 @@ import {
   X,
   ArrowUp,
   ArrowDown,
+  Loader2,
 } from 'lucide-react';
-import clsx from 'clsx';
-import { useSettingsStore } from '../../store/settingsStore';
+import { dbService } from '../../services/dbService';
+import { ParsedMonster, ParsedSpell, ParsedItem } from '../../types/database';
+import { CONDITIONS_2024_DATA, ConditionInfo } from '../../engine/conditions';
+import { DND_2024_RULES, Dnd2024RuleItem } from '../../data/dnd2024Rules';
+import { useCombatStore } from '../../store/combatStore';
+import { useWBStore } from '../../store/wbStore';
+import { usePartyStore } from '../../store/partyStore';
+import {
+  cleanRussianText,
+  formatSpeed,
+  localizeCreatureType,
+  localizeItemType,
+  localizeMonsterName,
+  localizeRarity,
+  localizeStat,
+} from '../../utils/textUtils';
+import { useTranslation } from '../../i18n';
+import type { SupportedLanguage } from '../../i18n';
+import {
+  Badge,
+  BadgeVariant,
+  Button,
+  Card,
+  EmptyState,
+  Input,
+  Modal,
+  Tabs,
+  TabItem,
+} from '../ui';
 
 export type SpotlightCategory = 'all' | 'monster' | 'spell' | 'item' | 'condition' | 'rule';
 
@@ -33,7 +56,7 @@ export interface SpotlightSearchResult {
   titleEn: string;
   subtitle: string;
   badge: string;
-  badgeClass: string;
+  badgeVariant: BadgeVariant;
   data: ParsedMonster | ParsedSpell | ParsedItem | ConditionInfo | Dnd2024RuleItem;
 }
 
@@ -47,8 +70,101 @@ function formatMod(score: number): string {
   return mod >= 0 ? `+${mod}` : `${mod}`;
 }
 
+function getDisplayTitle(res: SpotlightSearchResult, lang: SupportedLanguage): string {
+  return lang === 'en' ? res.titleEn || res.titleRu : res.titleRu || res.titleEn;
+}
+
+function getSecondaryTitle(res: SpotlightSearchResult, lang: SupportedLanguage): string | null {
+  const primary = getDisplayTitle(res, lang);
+  const alt = lang === 'en' ? res.titleRu : res.titleEn;
+  if (!alt || alt === primary) return null;
+  return alt;
+}
+
+function buildMarkdownSnippet(
+  res: SpotlightSearchResult,
+  lang: SupportedLanguage,
+  t: (key: string, params?: Record<string, string | number>) => string
+): string {
+  if (res.type === 'monster') {
+    const m = res.data as ParsedMonster;
+    const title = lang === 'en' ? m.name_en || m.name_ru : cleanRussianText(m.name_ru || m.name_en);
+    const size = lang === 'en' ? m.size : cleanRussianText(m.size_ru || m.size);
+    const type = localizeCreatureType(m.creature_type || m.creature_type_ru, lang);
+    const statLabels = [
+      [localizeStat('str', false, lang), m.str],
+      [localizeStat('dex', false, lang), m.dex],
+      [localizeStat('con', false, lang), m.con],
+      [localizeStat('int', false, lang), m.intellect],
+      [localizeStat('wis', false, lang), m.wis],
+      [localizeStat('cha', false, lang), m.cha],
+    ] as const;
+    const statsLine = statLabels
+      .map(([lbl, score]) => `**${lbl}:** ${score} (${formatMod(score)})`)
+      .join(' | ');
+
+    return (
+      `### ${title}\n` +
+      `*${size} ${type}, ${t('common.crShort')}: ${m.cr}*\n` +
+      `- **${t('common.acShort')}:** ${m.ac} | **${t('common.hpShort')}:** ${m.hp_average} (${m.hp_formula || ''}) | **${t('search.speed')}:** ${formatSpeed(m.speed || '30 ft.', lang)}\n` +
+      `- ${statsLine}\n` +
+      (m.actions?.length
+        ? `\n**${t('search.actions')}:**\n${m.actions
+            .map((a) => `- **${cleanRussianText(a.name)}:** ${cleanRussianText(a.desc || '')}`)
+            .join('\n')}`
+        : '')
+    );
+  }
+
+  if (res.type === 'spell') {
+    const s = res.data as ParsedSpell;
+    const title = lang === 'en' ? s.name_en || s.name_ru : cleanRussianText(s.name_ru || s.name_en);
+    const lvl = s.level === 0 ? t('search.cantrip') : t('search.spellLevel', { level: s.level });
+    const school = lang === 'en' ? s.school : cleanRussianText(s.school_ru || s.school);
+    const desc =
+      lang === 'en'
+        ? s.description_en || s.description_ru || ''
+        : cleanRussianText(s.description_ru || s.description_en || '');
+    return (
+      `### ${title}\n` +
+      `*${lvl}, ${school}*\n` +
+      `- **${t('search.castingTime')}:** ${s.casting_time}\n` +
+      `- **${t('search.range')}:** ${s.range}\n` +
+      `- **${t('search.duration')}:** ${s.duration}${s.concentration ? ` (${t('search.concentrationFull')})` : ''}\n\n` +
+      desc
+    );
+  }
+
+  if (res.type === 'item') {
+    const it = res.data as ParsedItem;
+    const title = lang === 'en' ? it.name_en || it.name_ru : cleanRussianText(it.name_ru || it.name_en);
+    const cat = localizeItemType(it.category || it.item_type, lang);
+    const rarity = localizeRarity(it.rarity, lang);
+    const desc =
+      lang === 'en'
+        ? it.description_en || it.description_ru || t('search.noDescription')
+        : cleanRussianText(it.description_ru || it.description_en || t('search.noDescription'));
+    return (
+      `### ${title}\n` +
+      `*${cat}, ${rarity}${it.attunement ? ` (${t('search.attunementRequired')})` : ''}*\n\n` +
+      desc
+    );
+  }
+
+  if (res.type === 'condition') {
+    const c = res.data as ConditionInfo;
+    const title = lang === 'en' ? c.nameEn : c.nameRu;
+    const desc = lang === 'en' ? c.descriptionEn : c.descriptionRu;
+    return `### ${t('search.badgeCondition')}: ${title}\n\n${desc}`;
+  }
+
+  const r = res.data as Dnd2024RuleItem;
+  const title = lang === 'en' ? r.nameEn : r.nameRu;
+  return `### ${title}\n*${r.categoryRu}*\n\n${r.descriptionRu}`;
+}
+
 export function SpotlightSearchModal({ isOpen, onClose }: SpotlightSearchModalProps) {
-  const isEn = useSettingsStore((s) => s.language === 'en');
+  const { t, language } = useTranslation();
   const [query, setQuery] = useState('');
   const [activeCategory, setActiveCategory] = useState<SpotlightCategory>('all');
   const [results, setResults] = useState<SpotlightSearchResult[]>([]);
@@ -60,30 +176,25 @@ export function SpotlightSearchModal({ isOpen, onClose }: SpotlightSearchModalPr
 
   const inputRef = useRef<HTMLInputElement>(null);
   const resultsContainerRef = useRef<HTMLDivElement>(null);
-
   const addCombatant = useCombatStore((s) => s.addCombatant);
 
-  // Focus input when opened
   useEffect(() => {
     if (isOpen) {
-      setTimeout(() => {
+      const id = setTimeout(() => {
         inputRef.current?.focus();
         inputRef.current?.select();
-      }, 50);
+      }, 40);
+      return () => clearTimeout(id);
     } else {
       setQuery('');
       setSelectedIndex(0);
     }
   }, [isOpen]);
 
-  // Global hotkey handler for Escape inside modal
   useEffect(() => {
-    if (!isOpen) return;
+    if (!isOpen || typeof window === 'undefined') return;
     const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        e.preventDefault();
-        onClose();
-      } else if (e.key === 'ArrowDown') {
+      if (e.key === 'ArrowDown') {
         e.preventDefault();
         setSelectedIndex((prev) => (results.length > 0 ? (prev + 1) % results.length : 0));
       } else if (e.key === 'ArrowUp') {
@@ -93,18 +204,16 @@ export function SpotlightSearchModal({ isOpen, onClose }: SpotlightSearchModalPr
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [isOpen, onClose, results.length]);
+  }, [isOpen, results.length]);
 
-  // Scroll active item into view
   useEffect(() => {
     if (!resultsContainerRef.current) return;
     const activeEl = resultsContainerRef.current.querySelector(`[data-index="${selectedIndex}"]`);
-    if (activeEl) {
+    if (activeEl && typeof activeEl.scrollIntoView === 'function') {
       activeEl.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
     }
   }, [selectedIndex]);
 
-  // Search execution debounced
   useEffect(() => {
     if (!isOpen) return;
 
@@ -116,65 +225,65 @@ export function SpotlightSearchModal({ isOpen, onClose }: SpotlightSearchModalPr
       const newResults: SpotlightSearchResult[] = [];
 
       try {
-        // 1. MONSTERS
         if (activeCategory === 'all' || activeCategory === 'monster') {
           const monsters = await dbService.searchMonsters(q, activeCategory === 'monster' ? 30 : 10);
           if (!isCancelled) {
             monsters.forEach((m) => {
+              const typeText = localizeCreatureType(m.creature_type || m.creature_type_ru, language);
               newResults.push({
                 id: `monster-${m.id}`,
                 type: 'monster',
                 titleRu: cleanRussianText(m.name_ru || m.name_en),
                 titleEn: m.name_en,
-                subtitle: `CR ${m.cr} • КД ${m.ac} • HP ${m.hp_average} • ${cleanRussianText(m.creature_type_ru || m.creature_type)}`,
-                badge: isEn ? 'Monster' : 'Монстр',
-                badgeClass: 'bg-red-950/70 text-red-300 border-red-500/40',
+                subtitle: `${t('common.crShort')} ${m.cr} • ${t('common.acShort')} ${m.ac} • ${t('common.hpShort')} ${m.hp_average} • ${typeText}`,
+                badge: t('search.badgeMonster'),
+                badgeVariant: 'damage',
                 data: m,
               });
             });
           }
         }
 
-        // 2. SPELLS
         if (activeCategory === 'all' || activeCategory === 'spell') {
           const spells = await dbService.searchSpells(q, undefined, undefined, activeCategory === 'spell' ? 30 : 10);
           if (!isCancelled) {
             spells.forEach((s) => {
-              const lvl = s.level === 0 ? 'Заговор' : `${s.level} круг`;
+              const lvl = s.level === 0 ? t('search.cantrip') : t('search.spellLevel', { level: s.level });
+              const school = language === 'en' ? s.school : cleanRussianText(s.school_ru || s.school);
               newResults.push({
                 id: `spell-${s.id}`,
                 type: 'spell',
                 titleRu: cleanRussianText(s.name_ru || s.name_en),
                 titleEn: s.name_en,
-                subtitle: `${lvl} • ${cleanRussianText(s.school_ru || s.school)} • ${s.casting_time}`,
-                badge: isEn ? 'Spell' : 'Заклинание',
-                badgeClass: 'bg-blue-950/70 text-blue-300 border-blue-500/40',
+                subtitle: `${lvl} • ${school} • ${s.casting_time}`,
+                badge: t('search.badgeSpell'),
+                badgeVariant: 'info',
                 data: s,
               });
             });
           }
         }
 
-        // 3. MAGIC ITEMS
         if (activeCategory === 'all' || activeCategory === 'item') {
           const items = await dbService.searchItems(q, undefined, activeCategory === 'item' ? 30 : 10);
           if (!isCancelled) {
             items.forEach((it) => {
+              const rarity = localizeRarity(it.rarity, language);
+              const cat = localizeItemType(it.category || it.item_type, language);
               newResults.push({
                 id: `item-${it.id}`,
                 type: 'item',
                 titleRu: cleanRussianText(it.name_ru || it.name_en),
                 titleEn: it.name_en,
-                subtitle: `${cleanRussianText(it.rarity || 'Обычный')} • ${cleanRussianText(it.category || 'Предмет')}`,
-                badge: isEn ? 'Item' : 'Предмет',
-                badgeClass: 'bg-amber-950/70 text-amber-300 border-amber-500/40',
+                subtitle: `${rarity} • ${cat}`,
+                badge: t('search.badgeItem'),
+                badgeVariant: 'warning',
                 data: it,
               });
             });
           }
         }
 
-        // 4. CONDITIONS (D&D 2024)
         if (activeCategory === 'all' || activeCategory === 'condition') {
           const allConditions = Object.values(CONDITIONS_2024_DATA);
           const matchedConditions = q
@@ -182,25 +291,26 @@ export function SpotlightSearchModal({ isOpen, onClose }: SpotlightSearchModalPr
                 (c) =>
                   c.nameRu.toLowerCase().includes(q) ||
                   c.nameEn.toLowerCase().includes(q) ||
-                  c.descriptionRu.toLowerCase().includes(q)
+                  c.descriptionRu.toLowerCase().includes(q) ||
+                  c.descriptionEn.toLowerCase().includes(q)
               )
             : allConditions;
 
           matchedConditions.forEach((c) => {
+            const desc = language === 'en' ? c.descriptionEn : c.descriptionRu;
             newResults.push({
               id: `condition-${c.type}`,
               type: 'condition',
               titleRu: c.nameRu,
               titleEn: c.nameEn,
-              subtitle: c.descriptionRu.slice(0, 80) + '...',
-              badge: isEn ? 'Condition' : 'Состояние',
-              badgeClass: 'bg-purple-950/70 text-purple-300 border-purple-500/40',
+              subtitle: `${desc.slice(0, 80)}...`,
+              badge: t('search.badgeCondition'),
+              badgeVariant: 'magic',
               data: c,
             });
           });
         }
 
-        // 5. D&D 2024 RULES & WEAPON MASTERIES
         if (activeCategory === 'all' || activeCategory === 'rule') {
           const matchedRules = q
             ? DND_2024_RULES.filter(
@@ -209,7 +319,7 @@ export function SpotlightSearchModal({ isOpen, onClose }: SpotlightSearchModalPr
                   r.nameEn.toLowerCase().includes(q) ||
                   r.summaryRu.toLowerCase().includes(q) ||
                   r.descriptionRu.toLowerCase().includes(q) ||
-                  r.tags.some((t) => t.toLowerCase().includes(q))
+                  r.tags.some((tag) => tag.toLowerCase().includes(q))
               )
             : DND_2024_RULES;
 
@@ -221,7 +331,7 @@ export function SpotlightSearchModal({ isOpen, onClose }: SpotlightSearchModalPr
               titleEn: r.nameEn,
               subtitle: r.summaryRu,
               badge: r.categoryRu,
-              badgeClass: 'bg-emerald-950/70 text-emerald-300 border-emerald-500/40',
+              badgeVariant: 'heal',
               data: r,
             });
           });
@@ -244,11 +354,10 @@ export function SpotlightSearchModal({ isOpen, onClose }: SpotlightSearchModalPr
       isCancelled = true;
       clearTimeout(timer);
     };
-  }, [query, activeCategory, isOpen]);
+  }, [query, activeCategory, isOpen, language, t]);
 
   const activeResult: SpotlightSearchResult | undefined = results[selectedIndex];
 
-  // Action: Add monster to combat
   const handleAddToCombat = () => {
     if (!activeResult || activeResult.type !== 'monster') return;
     const m = activeResult.data as ParsedMonster;
@@ -260,7 +369,7 @@ export function SpotlightSearchModal({ isOpen, onClose }: SpotlightSearchModalPr
       maxHp: m.hp_average || 10,
       hp: m.hp_average || 10,
       ac: m.ac || 10,
-      speed: m.speed || '30 фт.',
+      speed: formatSpeed(m.speed || '30 ft.', language),
       initiative: 0,
       initBonus: m.init_bonus || 0,
       statblock: m,
@@ -269,428 +378,397 @@ export function SpotlightSearchModal({ isOpen, onClose }: SpotlightSearchModalPr
     setTimeout(() => setAddedToCombat(false), 2000);
   };
 
-  // Action: Copy formatted Markdown
   const handleCopyMarkdown = () => {
     if (!activeResult) return;
-    let md = '';
-
-    if (activeResult.type === 'monster') {
-      const m = activeResult.data as ParsedMonster;
-      md = `### ${m.name_ru || m.name_en} (${m.name_en})\n` +
-        `*${m.size_ru || m.size} ${m.creature_type_ru || m.creature_type}, Опасность: ${m.cr}*\n` +
-        `- **КД:** ${m.ac} | **Хиты:** ${m.hp_average} (${m.hp_formula || ''}) | **Скорость:** ${m.speed}\n` +
-        `- **СИЛ:** ${m.str} (${formatMod(m.str)}) | **ЛОВ:** ${m.dex} (${formatMod(m.dex)}) | **ТЕЛ:** ${m.con} (${formatMod(m.con)})\n` +
-        `- **ИНТ:** ${m.intellect} (${formatMod(m.intellect)}) | **МДР:** ${m.wis} (${formatMod(m.wis)}) | **ХАР:** ${m.cha} (${formatMod(m.cha)})\n\n` +
-        (m.actions?.length ? `**Действия:**\n${m.actions.map((a: any) => `- **${a.name}:** ${a.desc || ''}`).join('\n')}` : '');
-    } else if (activeResult.type === 'spell') {
-      const s = activeResult.data as ParsedSpell;
-      md = `### ${s.name_ru || s.name_en} (${s.name_en})\n` +
-        `*${s.level === 0 ? 'Заговор' : `${s.level} круг`}, ${s.school_ru || s.school}*\n` +
-        `- **Время накладывания:** ${s.casting_time}\n` +
-        `- **Дистанция:** ${s.range}\n` +
-        `- **Длительность:** ${s.duration}${s.concentration ? ' (Концентрация)' : ''}\n\n` +
-        `${s.description_ru || ''}`;
-    } else if (activeResult.type === 'item') {
-      const it = activeResult.data as ParsedItem;
-      md = `### ${it.name_ru || it.name_en} (${it.name_en})\n` +
-        `*${it.category}, ${it.rarity}${it.attunement ? ' (требуется настройка)' : ''}*\n\n` +
-        `${it.description_ru || it.description_en || ''}`;
-    } else if (activeResult.type === 'condition') {
-      const c = activeResult.data as ConditionInfo;
-      md = `### Состояние: ${c.nameRu} (${c.nameEn})\n\n${c.descriptionRu}`;
-    } else if (activeResult.type === 'rule') {
-      const r = activeResult.data as Dnd2024RuleItem;
-      md = `### Правило: ${r.nameRu}\n*${r.categoryRu}*\n\n${r.descriptionRu}`;
-    }
-
+    const md = buildMarkdownSnippet(activeResult, language, t);
     navigator.clipboard.writeText(md).catch(() => {});
     setCopied(true);
     setTimeout(() => setCopied(false), 2000);
   };
 
-  // Action: Add to Session Notes
-  const handleAddToNotes = () => {
+  const handleAddToNotes = async () => {
     if (!activeResult) return;
     try {
-      const existing = JSON.parse(localStorage.getItem('dnd_master_notes') || '[]');
-      existing.unshift({
-        id: `note-${Date.now()}`,
-        title: `${activeResult.titleRu} (${activeResult.badge})`,
-        subtitle: activeResult.subtitle,
-        timestamp: Date.now(),
-      });
-      localStorage.setItem('dnd_master_notes', JSON.stringify(existing));
+      const snippet = buildMarkdownSnippet(activeResult, language, t);
+      const wb = useWBStore.getState();
+
+      if (!wb.vaultPath) {
+        await wb.initVault();
+      }
+
+      const currentState = useWBStore.getState();
+      const displayTitle = getDisplayTitle(activeResult, language) || t('search.insertedNoteTitle');
+
+      if (currentState.activeNoteId && currentState.notes[currentState.activeNoteId]) {
+        const base = currentState.activeNoteContent.trimEnd();
+        const nextContent = base ? `${base}\n\n${snippet}\n` : `${snippet}\n`;
+        currentState.updateActiveContent(nextContent);
+        await currentState.saveActiveNote();
+      } else {
+        const entityType = activeResult.type === 'item' ? 'item' : 'lore';
+        await currentState.createNote('', displayTitle, entityType, snippet);
+      }
+
+      usePartyStore.getState().showToast(t('search.insertedToNotesToast', { title: displayTitle }));
       setAddedToNotes(true);
       setTimeout(() => setAddedToNotes(false), 2000);
-    } catch (e) {
-      console.warn(e);
+    } catch (err) {
+      console.warn('[SpotlightSearchModal] Failed to insert note:', err);
     }
   };
 
-  if (!isOpen) return null;
+  const categoryTabs: TabItem<SpotlightCategory>[] = [
+    { id: 'all', label: t('search.allCategories'), icon: <Sparkles className="h-3.5 w-3.5" /> },
+    { id: 'monster', label: t('search.monsters'), icon: <Swords className="h-3.5 w-3.5" /> },
+    { id: 'spell', label: t('search.spells'), icon: <Zap className="h-3.5 w-3.5" /> },
+    { id: 'item', label: t('search.items'), icon: <Package className="h-3.5 w-3.5" /> },
+    { id: 'condition', label: t('search.conditions'), icon: <AlertCircle className="h-3.5 w-3.5" /> },
+    { id: 'rule', label: t('search.rules'), icon: <BookOpen className="h-3.5 w-3.5" /> },
+  ];
 
   return (
-    <div
-      className="fixed inset-0 z-50 flex items-start justify-center pt-10 sm:pt-14 p-4 bg-black/75 backdrop-blur-md animate-in fade-in duration-150 select-none font-sans"
-      onClick={onClose}
+    <Modal
+      isOpen={isOpen}
+      onClose={onClose}
+      size="lg"
+      hideHeader
+      bodyClassName="p-0 flex flex-col overflow-hidden"
+      className="h-[82vh] max-h-[760px]"
     >
-      <div
-        className="relative flex flex-col w-full max-w-5xl h-[85vh] max-h-[800px] bg-[rgba(18,22,30,0.92)] backdrop-blur-2xl border border-[rgba(255,255,255,0.08)] rounded-glass-xl shadow-[0_25px_60px_rgba(0,0,0,0.85)] overflow-hidden font-sans"
-        onClick={(e) => e.stopPropagation()}
-      >
-        {/* Search Header Bar */}
-        <div className="flex items-center gap-3 px-4 py-3 bg-[rgba(14,18,25,0.7)] border-b border-[rgba(255,255,255,0.08)] flex-shrink-0">
-          <Search className="h-5 w-5 text-gold flex-shrink-0" />
-          <input
-            ref={inputRef}
-            type="text"
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            placeholder={isEn ? "Quick search: goblin, fireball, battleaxe, slow, cover..." : "Быстрый поиск по D&D 2024: гоблин, огненный шар, топор, замедление, укрытие..."}
-            className="flex-1 bg-transparent text-sm sm:text-base text-gray-100 placeholder-gray-500 outline-none font-sans"
-          />
-          {query && (
-            <button
-              type="button"
-              onClick={() => setQuery('')}
-              className="text-xs text-gray-400 hover:text-white px-1.5 py-0.5 rounded-glass hover:bg-white/10 transition-colors cursor-pointer flex items-center justify-center"
-            >
-              <X className="h-3.5 w-3.5" />
-            </button>
+      {/* Search Bar */}
+      <div className="flex items-center gap-2.5 px-4 py-3 bg-surface border-b border-hairline shrink-0">
+        <Input
+          ref={inputRef}
+          type="text"
+          value={query}
+          onChange={(e) => setQuery(e.target.value)}
+          onClear={() => setQuery('')}
+          placeholder={t('search.placeholder')}
+          icon={<Search className="h-4 w-4 text-accent" />}
+          className="h-9 text-sm"
+        />
+        <kbd className="hidden sm:inline-flex items-center px-2 py-1 rounded-xs bg-canvas border border-hairline text-[10px] text-muted font-mono shrink-0">
+          ESC
+        </kbd>
+        <Button
+          variant="icon"
+          size="sm"
+          onClick={onClose}
+          aria-label={t('ui.closeModal')}
+          title={t('ui.closeModal')}
+        >
+          <X className="h-4 w-4" />
+        </Button>
+      </div>
+
+      {/* Category Filter Tabs */}
+      <div className="px-4 py-2 bg-canvas border-b border-hairline shrink-0 overflow-x-auto no-scrollbar">
+        <Tabs
+          variant="segmented"
+          size="sm"
+          activeId={activeCategory}
+          onChange={setActiveCategory}
+          items={categoryTabs}
+        />
+      </div>
+
+      {/* Split Results + Preview */}
+      <div className="flex-1 flex flex-col md:flex-row min-h-0 overflow-hidden divide-y md:divide-y-0 md:divide-x divide-hairline">
+        {/* Left: Results List */}
+        <div
+          ref={resultsContainerRef}
+          className="w-full md:w-[330px] lg:w-[360px] flex-shrink-0 overflow-y-auto bg-canvas p-2 space-y-1"
+        >
+          {isLoading && results.length === 0 ? (
+            <EmptyState
+              compact
+              icon={<Loader2 className="h-5 w-5 animate-spin text-accent" />}
+              title={t('search.searching')}
+            />
+          ) : results.length === 0 ? (
+            <EmptyState
+              compact
+              icon={<Search className="h-5 w-5 text-muted" />}
+              title={`${t('search.noResults')} "${query}"`}
+              description={t('search.tryChanging')}
+            />
+          ) : (
+            results.map((res, idx) => {
+              const isSelected = idx === selectedIndex;
+              const primaryTitle = getDisplayTitle(res, language);
+              const secondaryTitle = getSecondaryTitle(res, language);
+
+              return (
+                <Card
+                  key={res.id}
+                  data-index={idx}
+                  variant="interactive"
+                  active={isSelected}
+                  role="button"
+                  tabIndex={0}
+                  aria-pressed={isSelected}
+                  onClick={() => setSelectedIndex(idx)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' || e.key === ' ') {
+                      e.preventDefault();
+                      setSelectedIndex(idx);
+                    }
+                  }}
+                  className={clsx(
+                    'p-2.5 flex flex-col gap-1 border-l-2 outline-none focus-visible:ring-1 focus-visible:ring-[var(--focus-ring)]',
+                    isSelected ? 'border-l-accent' : 'border-l-transparent'
+                  )}
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-xs font-semibold text-primary truncate">
+                      {primaryTitle}
+                    </span>
+                    <Badge variant={res.badgeVariant} size="sm" className="shrink-0">
+                      {res.badge}
+                    </Badge>
+                  </div>
+
+                  <div className="flex items-center justify-between gap-2 text-[11px]">
+                    <span className="text-muted truncate">{res.subtitle}</span>
+                    {secondaryTitle && (
+                      <span className="text-dim italic text-[10px] truncate max-w-[110px]">
+                        {secondaryTitle}
+                      </span>
+                    )}
+                  </div>
+                </Card>
+              );
+            })
           )}
-          <kbd className="hidden sm:inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-black/40 border border-[rgba(255,255,255,0.12)] text-[10px] text-gray-400 font-mono">
-            {isEn ? 'ESC to close' : 'ESC закрыть'}
-          </kbd>
         </div>
 
-        {/* Filter Category Tabs */}
-        <div className="flex items-center gap-1.5 px-4 py-2 bg-[rgba(14,18,25,0.5)] border-b border-[rgba(255,255,255,0.08)] overflow-x-auto flex-shrink-0 scrollbar-none">
-          {(
-            [
-              { id: 'all', label: isEn ? 'All Categories' : 'Все категории', icon: Sparkles },
-              { id: 'monster', label: isEn ? 'Monsters' : 'Монстры', icon: Swords },
-              { id: 'spell', label: isEn ? 'Spells' : 'Заклинания', icon: Zap },
-              { id: 'item', label: isEn ? 'Items' : 'Предметы', icon: Package },
-              { id: 'condition', label: isEn ? 'Conditions' : 'Состояния', icon: AlertCircle },
-              { id: 'rule', label: isEn ? 'Rules' : 'Правила 2024', icon: BookOpen },
-            ] as const
-          ).map((tab) => {
-            const Icon = tab.icon;
-            const isActive = activeCategory === tab.id;
-            return (
-              <button
-                key={tab.id}
-                type="button"
-                onClick={() => setActiveCategory(tab.id)}
-                className={clsx(
-                  'flex items-center gap-1.5 px-3 py-1 rounded text-xs font-medium whitespace-nowrap transition-all',
-                  isActive
-                    ? 'bg-gold text-black font-bold shadow-sm'
-                    : 'text-gray-400 hover:text-gray-200 hover:bg-[#1a232b]'
-                )}
-              >
-                <Icon className={clsx('h-3.5 w-3.5', isActive ? 'text-black' : 'text-gold')} />
-                <span>{tab.label}</span>
-              </button>
-            );
-          })}
-        </div>
-
-        {/* Split Body: Left List + Right Rich Preview */}
-        <div className="flex-1 flex flex-col md:flex-row overflow-hidden divide-y md:divide-y-0 md:divide-x divide-[#2e3b46]">
-          {/* LEFT: Results List */}
-          <div
-            ref={resultsContainerRef}
-            className="w-full md:w-[420px] flex-shrink-0 overflow-y-auto bg-[#12181e] p-2 space-y-1 divide-y divide-[#1e2832]"
-          >
-            {isLoading && results.length === 0 ? (
-              <div className="p-8 text-center text-xs text-gray-400 italic">
-                {isEn ? 'Searching database...' : 'Поиск по базе данных...'}
-              </div>
-            ) : results.length === 0 ? (
-              <div className="p-8 text-center space-y-2">
-                <Search className="h-8 w-8 text-gray-600 mx-auto" />
-                <p className="text-xs text-gray-400">{isEn ? `No results found for "${query}"` : `Ничего не найдено по запросу «${query}»`}</p>
-                <p className="text-[11px] text-gray-500">{isEn ? "Try changing category or search terms" : "Попробуйте изменить категорию или формулировку"}</p>
-              </div>
-            ) : (
-              results.map((res, idx) => {
-                const isSelected = idx === selectedIndex;
-                return (
-                  <div
-                    key={res.id}
-                    data-index={idx}
-                    onClick={() => setSelectedIndex(idx)}
-                    className={clsx(
-                      'p-2.5 rounded-sm cursor-pointer transition-all flex flex-col gap-1',
-                      isSelected
-                        ? 'bg-[#202b35] border-l-4 border-gold shadow-sm'
-                        : 'hover:bg-[#172027] border-l-4 border-transparent'
-                    )}
-                  >
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="text-xs font-bold text-gray-100 truncate font-serif">
-                        {res.titleRu}
-                      </span>
-                      <span
-                        className={clsx(
-                          'px-1.5 py-0.2 rounded text-[10px] font-mono font-medium border flex-shrink-0',
-                          res.badgeClass
-                        )}
-                      >
-                        {res.badge}
-                      </span>
-                    </div>
-
-                    <div className="flex items-center justify-between gap-2 text-[11px]">
-                      <span className="text-gray-400 truncate">{res.subtitle}</span>
-                      {res.titleEn && res.titleEn !== res.titleRu && (
-                        <span className="text-gray-500 italic text-[10px] truncate max-w-[120px]">
-                          {res.titleEn}
-                        </span>
-                      )}
-                    </div>
-                  </div>
-                );
-              })
-            )}
-          </div>
-
-          {/* RIGHT: Rich Preview Card */}
-          <div className="flex-1 flex flex-col overflow-y-auto bg-[#151d24] p-4 sm:p-6">
-            {activeResult ? (
-              <div className="flex flex-col h-full space-y-4">
-                {/* Top Action Bar */}
-                <div className="flex items-center justify-between gap-2 pb-3 border-b border-[#2e3b46] flex-wrap">
-                  <div className="flex items-center gap-2">
-                    <span
-                      className={clsx(
-                        'px-2 py-0.5 rounded text-xs font-mono font-bold border',
-                        activeResult.badgeClass
-                      )}
-                    >
-                      {activeResult.badge}
+        {/* Right: Rich Preview */}
+        <div className="flex-1 flex flex-col overflow-y-auto bg-surface p-4 sm:p-5 min-w-0">
+          {activeResult ? (
+            <div className="flex flex-col h-full space-y-4">
+              {/* Top Action Bar */}
+              <div className="flex items-center justify-between gap-2 pb-3 border-b border-hairline flex-wrap">
+                <div className="flex items-center gap-2 min-w-0">
+                  <Badge variant={activeResult.badgeVariant} size="sm">
+                    {activeResult.badge}
+                  </Badge>
+                  {getSecondaryTitle(activeResult, language) && (
+                    <span className="text-xs text-muted italic truncate">
+                      {getSecondaryTitle(activeResult, language)}
                     </span>
-                    <span className="text-xs text-gray-400 italic">
-                      {activeResult.titleEn}
-                    </span>
-                  </div>
-
-                  <div className="flex items-center gap-1.5">
-                    {/* Monster Add to Combat Button */}
-                    {activeResult.type === 'monster' && (
-                      <button
-                        type="button"
-                        onClick={handleAddToCombat}
-                        className="flex items-center gap-1 px-3 py-1 rounded bg-crimson/80 hover:bg-crimson text-white font-bold text-xs transition-all shadow-sm active:scale-95"
-                        title={isEn ? "Add this creature to combat tracker" : "Добавить это существо в боевой трекер"}
-                      >
-                        {addedToCombat ? (
-                          <>
-                            <Check className="h-3.5 w-3.5 text-emerald-300" />
-                            <span>{isEn ? "Added!" : "Добавлено!"}</span>
-                          </>
-                        ) : (
-                          <>
-                            <Plus className="h-3.5 w-3.5" />
-                            <span>{isEn ? "To Combat" : "В бой"}</span>
-                          </>
-                        )}
-                      </button>
-                    )}
-
-                    {/* Add to Notes Button */}
-                    <button
-                      type="button"
-                      onClick={handleAddToNotes}
-                      className="flex items-center gap-1 px-2.5 py-1 rounded bg-[#1f2933] border border-[#2e3b46] hover:border-gold text-xs text-gray-200 transition-colors"
-                      title={isEn ? "Save to GM notes" : "Сохранить в заметки Мастера"}
-                    >
-                      {addedToNotes ? (
-                        <>
-                          <Check className="h-3.5 w-3.5 text-emerald-400" />
-                          <span className="text-emerald-400">{isEn ? "In Notes" : "В заметках"}</span>
-                        </>
-                      ) : (
-                        <>
-                          <FileText className="h-3.5 w-3.5 text-gold" />
-                          <span>{isEn ? "To Notes" : "В заметки"}</span>
-                        </>
-                      )}
-                    </button>
-
-                    {/* Copy Markdown Button */}
-                    <button
-                      type="button"
-                      onClick={handleCopyMarkdown}
-                      className="flex items-center gap-1 px-2.5 py-1 rounded bg-[#1f2933] border border-[#2e3b46] hover:border-gold text-xs text-gray-200 transition-colors"
-                      title={isEn ? "Copy description to clipboard" : "Скопировать описание в буфер обмена"}
-                    >
-                      {copied ? (
-                        <>
-                          <Check className="h-3.5 w-3.5 text-emerald-400" />
-                          <span className="text-emerald-400">{isEn ? "Copied" : "Скопировано"}</span>
-                        </>
-                      ) : (
-                        <>
-                          <Copy className="h-3.5 w-3.5" />
-                          <span>{isEn ? "Copy" : "Скопировать"}</span>
-                        </>
-                      )}
-                    </button>
-                  </div>
+                  )}
                 </div>
 
-                {/* Content Renderer by Type */}
-                <div className="flex-1 space-y-3">
-                  {/* Type 1: Monster Preview */}
+                <div className="flex items-center gap-1.5 shrink-0">
                   {activeResult.type === 'monster' && (
-                    <MonsterPreview monster={activeResult.data as ParsedMonster} />
+                    <Button
+                      variant="danger"
+                      size="xs"
+                      onClick={handleAddToCombat}
+                      title={t('search.toCombatTitle')}
+                      icon={
+                        addedToCombat ? (
+                          <Check className="h-3.5 w-3.5 text-semantic-heal" />
+                        ) : (
+                          <Plus className="h-3.5 w-3.5" />
+                        )
+                      }
+                    >
+                      {addedToCombat ? t('search.added') : t('search.toCombat')}
+                    </Button>
                   )}
 
-                  {/* Type 2: Spell Preview */}
-                  {activeResult.type === 'spell' && (
-                    <SpellPreview spell={activeResult.data as ParsedSpell} />
-                  )}
+                  <Button
+                    variant="secondary"
+                    size="xs"
+                    onClick={handleAddToNotes}
+                    title={t('search.toNotesTitle')}
+                    icon={
+                      addedToNotes ? (
+                        <Check className="h-3.5 w-3.5 text-semantic-heal" />
+                      ) : (
+                        <FileText className="h-3.5 w-3.5 text-accent" />
+                      )
+                    }
+                  >
+                    {addedToNotes ? t('search.inNotes') : t('search.toNotes')}
+                  </Button>
 
-                  {/* Type 3: Item Preview */}
-                  {activeResult.type === 'item' && (
-                    <ItemPreview item={activeResult.data as ParsedItem} />
-                  )}
-
-                  {/* Type 4: Condition Preview */}
-                  {activeResult.type === 'condition' && (
-                    <ConditionPreview condition={activeResult.data as ConditionInfo} />
-                  )}
-
-                  {/* Type 5: Rule Preview */}
-                  {activeResult.type === 'rule' && (
-                    <RulePreview rule={activeResult.data as Dnd2024RuleItem} />
-                  )}
+                  <Button
+                    variant="secondary"
+                    size="xs"
+                    onClick={handleCopyMarkdown}
+                    title={t('search.copyTitle')}
+                    icon={
+                      copied ? (
+                        <Check className="h-3.5 w-3.5 text-semantic-heal" />
+                      ) : (
+                        <Copy className="h-3.5 w-3.5" />
+                      )
+                    }
+                  >
+                    {copied ? t('search.copied') : t('search.copy')}
+                  </Button>
                 </div>
               </div>
-            ) : (
-              <div className="flex-1 flex flex-col items-center justify-center text-center p-8 text-gray-500">
-                <Search className="h-12 w-12 stroke-[1.5] mb-2 opacity-50 text-gold" />
-                <p className="text-sm font-serif">{isEn ? "Select an item from the list on the left to preview" : "Выберите элемент из списка слева для предпросмотра"}</p>
-                <p className="text-xs text-gray-500 mt-1">{isEn ? "Use navigation arrows" : "Используйте стрелки навигации"}</p>
+
+              <div className="flex-1 space-y-3">
+                {activeResult.type === 'monster' && (
+                  <MonsterPreview monster={activeResult.data as ParsedMonster} />
+                )}
+                {activeResult.type === 'spell' && (
+                  <SpellPreview spell={activeResult.data as ParsedSpell} />
+                )}
+                {activeResult.type === 'item' && (
+                  <ItemPreview item={activeResult.data as ParsedItem} />
+                )}
+                {activeResult.type === 'condition' && (
+                  <ConditionPreview condition={activeResult.data as ConditionInfo} />
+                )}
+                {activeResult.type === 'rule' && (
+                  <RulePreview rule={activeResult.data as Dnd2024RuleItem} />
+                )}
               </div>
-            )}
-          </div>
-        </div>
-
-        {/* Footer Navigation Bar */}
-        <div className="flex items-center justify-between px-4 py-2 bg-[#0e1419] border-t border-[#2e3b46] text-[11px] text-gray-400 flex-shrink-0">
-          <div className="flex items-center gap-3">
-            <span>
-              {isEn ? "Found results: " : "Найдено результатов: "}<strong className="text-gold-light">{results.length}</strong>
-            </span>
-          </div>
-
-          <div className="flex items-center gap-2">
-            <span className="hidden sm:inline">{isEn ? "Navigation:" : "Навигация:"}</span>
-            <kbd className="px-1.5 py-0.5 rounded bg-[#1c262f] border border-[#2e3b46] font-mono text-[10px] text-gray-300 inline-flex items-center">
-              <ArrowUp className="h-3 w-3" />
-            </kbd>
-            <kbd className="px-1.5 py-0.5 rounded bg-[#1c262f] border border-[#2e3b46] font-mono text-[10px] text-gray-300 inline-flex items-center">
-              <ArrowDown className="h-3 w-3" />
-            </kbd>
-            <kbd className="px-1.5 py-0.5 rounded bg-[#1c262f] border border-[#2e3b46] font-mono text-[10px] text-gray-300">
-              ESC
-            </kbd>
-          </div>
+            </div>
+          ) : (
+            <EmptyState
+              icon={<Search className="h-5 w-5 text-accent" />}
+              title={t('search.selectPreviewTitle')}
+              description={t('search.selectPreviewDesc')}
+              className="my-auto"
+            />
+          )}
         </div>
       </div>
-    </div>
+
+      {/* Footer Navigation Hint */}
+      <div className="flex items-center justify-between px-4 py-2 bg-canvas border-t border-hairline text-[11px] text-muted shrink-0">
+        <span>{t('search.foundResults', { count: results.length })}</span>
+
+        <div className="flex items-center gap-1.5">
+          <span className="hidden sm:inline">{t('search.navigationHint')}:</span>
+          <kbd className="px-1.5 py-0.5 rounded-xs bg-elevated border border-hairline font-mono text-[10px] text-secondary inline-flex items-center">
+            <ArrowUp className="h-3 w-3" />
+          </kbd>
+          <kbd className="px-1.5 py-0.5 rounded-xs bg-elevated border border-hairline font-mono text-[10px] text-secondary inline-flex items-center">
+            <ArrowDown className="h-3 w-3" />
+          </kbd>
+          <kbd className="px-1.5 py-0.5 rounded-xs bg-elevated border border-hairline font-mono text-[10px] text-secondary">
+            ESC
+          </kbd>
+        </div>
+      </div>
+    </Modal>
   );
 }
 
 /* ================= SUB-RENDERERS FOR RICH PREVIEW ================= */
 
 function MonsterPreview({ monster: m }: { monster: ParsedMonster }) {
-  const isEn = useSettingsStore((s) => s.language === 'en');
+  const { t, language } = useTranslation();
   const stats = [
-    { label: isEn ? 'STR' : 'СИЛ', score: m.str },
-    { label: isEn ? 'DEX' : 'ЛОВ', score: m.dex },
-    { label: isEn ? 'CON' : 'ТЕЛ', score: m.con },
-    { label: isEn ? 'INT' : 'ИНТ', score: m.intellect },
-    { label: isEn ? 'WIS' : 'МДР', score: m.wis },
-    { label: isEn ? 'CHA' : 'ХАР', score: m.cha },
+    { label: localizeStat('str', false, language), score: m.str },
+    { label: localizeStat('dex', false, language), score: m.dex },
+    { label: localizeStat('con', false, language), score: m.con },
+    { label: localizeStat('int', false, language), score: m.intellect },
+    { label: localizeStat('wis', false, language), score: m.wis },
+    { label: localizeStat('cha', false, language), score: m.cha },
   ];
+
+  const name = language === 'en' ? m.name_en || m.name_ru : cleanRussianText(m.name_ru || m.name_en);
+  const size = language === 'en' ? m.size : cleanRussianText(m.size_ru || m.size);
+  const creatureType = localizeCreatureType(m.creature_type || m.creature_type_ru, language);
 
   return (
     <div className="space-y-3 font-sans">
       <div>
-        <h2 className="text-xl font-bold font-serif text-white tracking-wide">
-          {cleanRussianText(m.name_ru || m.name_en)}
-        </h2>
-        <p className="text-xs text-gray-400 italic font-serif">
-          {cleanRussianText(m.size_ru || m.size)} {cleanRussianText(m.creature_type_ru || m.creature_type)}, {cleanRussianText(m.alignment || 'без мировоззрения')}
+        <h2 className="text-lg font-heading font-semibold text-primary tracking-tight">{name}</h2>
+        <p className="text-xs text-muted italic">
+          {size} {creatureType}, {cleanRussianText(m.alignment || t('search.unaligned'))}
         </p>
       </div>
 
-      {/* Quick 4-box stat strip */}
-      <div className="grid grid-cols-4 gap-2 bg-[#10171d] p-2.5 rounded border border-[#2e3b46] text-center">
+      <Card variant="subtle" className="grid grid-cols-4 gap-2 p-2.5 text-center">
         <div>
-          <span className="text-[10px] text-gray-400 uppercase font-bold block">{isEn ? "Armor Class" : "Класс брони"}</span>
-          <span className="text-sm font-bold text-gold-light font-mono">{m.ac}</span>
+          <span className="text-[10px] text-muted uppercase font-semibold block">
+            {t('search.armorClass')}
+          </span>
+          <span className="text-sm font-bold text-accent font-mono tabular-nums">{m.ac}</span>
         </div>
         <div>
-          <span className="text-[10px] text-gray-400 uppercase font-bold block">{isEn ? "Hit Points" : "Хиты"}</span>
-          <span className="text-sm font-bold text-red-300 font-mono">
-            {m.hp_average} <span className="text-[10px] text-gray-500">({m.hp_formula || ''})</span>
+          <span className="text-[10px] text-muted uppercase font-semibold block">
+            {t('search.hitPoints')}
+          </span>
+          <span className="text-sm font-bold text-semantic-damage font-mono tabular-nums">
+            {m.hp_average}{' '}
+            <span className="text-[10px] text-dim font-normal">({m.hp_formula || ''})</span>
           </span>
         </div>
         <div>
-          <span className="text-[10px] text-gray-400 uppercase font-bold block">{isEn ? "Speed" : "Скорость"}</span>
-          <span className="text-sm font-bold text-gray-200 font-mono">{cleanRussianText(m.speed || '30 фт.')}</span>
+          <span className="text-[10px] text-muted uppercase font-semibold block">
+            {t('search.speed')}
+          </span>
+          <span className="text-xs font-semibold text-secondary font-mono">
+            {formatSpeed(m.speed || '30 ft.', language)}
+          </span>
         </div>
         <div>
-          <span className="text-[10px] text-gray-400 uppercase font-bold block">{isEn ? "Challenge (CR)" : "Опасность (CR)"}</span>
-          <span className="text-sm font-bold text-amber-300 font-mono">{m.cr}</span>
+          <span className="text-[10px] text-muted uppercase font-semibold block">
+            {t('search.challengeRating')}
+          </span>
+          <span className="text-sm font-bold text-semantic-warning font-mono tabular-nums">{m.cr}</span>
         </div>
-      </div>
+      </Card>
 
-      {/* Ability Score Boxes */}
-      <div className="grid grid-cols-6 gap-1 text-center">
+      <div className="grid grid-cols-6 gap-1.5 text-center">
         {stats.map((st) => (
-          <div key={st.label} className="bg-[#121920] p-1.5 rounded border border-[#283540]">
-            <span className="text-[9px] font-bold text-gray-400 block">{st.label}</span>
-            <span className="text-xs font-bold text-gold-light font-mono">{formatMod(st.score)}</span>
-            <span className="text-[10px] text-gray-400 font-mono block">({st.score})</span>
-          </div>
+          <Card key={st.label} variant="subtle" className="p-1.5">
+            <span className="text-[10px] font-semibold text-muted block">{st.label}</span>
+            <span className="text-xs font-bold text-accent font-mono tabular-nums">
+              {formatMod(st.score)}
+            </span>
+            <span className="text-[10px] text-dim font-mono block tabular-nums">({st.score})</span>
+          </Card>
         ))}
       </div>
 
-      {/* Traits */}
       {m.traits && m.traits.length > 0 && (
-        <div className="space-y-1.5 pt-2 border-t border-[#2e3b46]">
-          <span className="text-[10px] font-bold text-gray-400 uppercase tracking-wider block">{isEn ? "Traits" : "Особенности"}</span>
-          {m.traits.map((t, idx) => (
+        <div className="space-y-1.5 pt-2 border-t border-hairline">
+          <span className="text-[10px] font-semibold text-muted uppercase tracking-wider block">
+            {t('search.traits')}
+          </span>
+          {m.traits.map((tr, idx) => (
             <div key={idx} className="text-xs leading-relaxed">
-              <strong className="text-gold-light font-serif">{cleanRussianText(t.name)}. </strong>
-              <span className="text-gray-300">{cleanRussianText(t.desc)}</span>
+              <strong className="text-primary">{cleanRussianText(tr.name)}. </strong>
+              <span className="text-secondary">{cleanRussianText(tr.desc)}</span>
             </div>
           ))}
         </div>
       )}
 
-      {/* Actions */}
       {m.actions && m.actions.length > 0 && (
-        <div className="space-y-2 pt-2 border-t border-[#2e3b46]">
-          <span className="text-[10px] font-bold text-red-400 uppercase tracking-wider block">{isEn ? "Actions" : "Действия"}</span>
+        <div className="space-y-2 pt-2 border-t border-hairline">
+          <span className="text-[10px] font-semibold text-semantic-damage uppercase tracking-wider block">
+            {t('search.actions')}
+          </span>
           {m.actions.map((act, idx) => (
-            <div key={idx} className="p-2 rounded bg-[#10161b] border border-[#283540] space-y-1 text-xs">
-              <div className="flex items-center justify-between">
-                <span className="font-serif font-bold text-white text-xs">{cleanRussianText(act.name)}</span>
+            <Card key={idx} variant="subtle" className="p-2.5 space-y-1 text-xs">
+              <div className="flex items-center justify-between gap-2">
+                <span className="font-semibold text-primary text-xs">
+                  {cleanRussianText(act.name)}
+                </span>
                 {act.damage_dice && (
-                  <span className="px-1.5 py-0.2 rounded bg-red-950/60 border border-red-500/40 text-red-200 text-[10px] font-mono">
+                  <Badge variant="damage" size="sm" className="font-mono">
                     {act.damage_dice}
-                  </span>
+                  </Badge>
                 )}
               </div>
-              {act.desc && <p className="text-gray-300 leading-relaxed text-[11px]">{cleanRussianText(act.desc)}</p>}
-            </div>
+              {act.desc && (
+                <p className="text-secondary leading-relaxed text-[11px]">
+                  {cleanRussianText(act.desc)}
+                </p>
+              )}
+            </Card>
           ))}
         </div>
       )}
@@ -699,61 +777,79 @@ function MonsterPreview({ monster: m }: { monster: ParsedMonster }) {
 }
 
 function SpellPreview({ spell: s }: { spell: ParsedSpell }) {
-  const isEn = useSettingsStore((s) => s.language === 'en');
-  const lvl = s.level === 0 ? 'Заговор' : `${s.level} круг`;
+  const { t, language } = useTranslation();
+  const lvl = s.level === 0 ? t('search.cantrip') : t('search.spellLevel', { level: s.level });
+  const name = language === 'en' ? s.name_en || s.name_ru : cleanRussianText(s.name_ru || s.name_en);
+  const school = language === 'en' ? s.school : cleanRussianText(s.school_ru || s.school);
+  const materials = language === 'en' ? s.materials_en || s.materials_ru : s.materials_ru;
+  const description =
+    language === 'en'
+      ? s.description_en || s.description_ru || t('search.noDescription')
+      : cleanRussianText(s.description_ru || s.description_en || t('search.noDescription'));
+  const higherLevels =
+    language === 'en' ? s.higher_levels_en || s.higher_levels_ru : s.higher_levels_ru;
 
   return (
     <div className="space-y-3 font-sans">
       <div>
-        <h2 className="text-xl font-bold font-serif text-white tracking-wide">
-          {cleanRussianText(s.name_ru || s.name_en)}
-        </h2>
-        <p className="text-xs text-blue-300 font-serif italic">
-          {lvl}, школа {cleanRussianText(s.school_ru || s.school)}
+        <h2 className="text-lg font-heading font-semibold text-primary tracking-tight">{name}</h2>
+        <p className="text-xs text-semantic-save italic">
+          {lvl}, {t('search.schoolLabel')} {school}
         </p>
       </div>
 
-      {/* Metadata strip */}
-      <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 bg-[#10171d] p-2.5 rounded border border-[#2e3b46] text-xs">
+      <Card variant="subtle" className="grid grid-cols-2 sm:grid-cols-4 gap-2 p-2.5 text-xs">
         <div>
-          <span className="text-[10px] text-gray-400 font-bold block">{isEn ? "Casting Time" : "Время накладывания"}</span>
-          <span className="text-gray-200 font-medium">{s.casting_time}</span>
+          <span className="text-[10px] text-muted font-semibold block">
+            {t('search.castingTime')}
+          </span>
+          <span className="text-secondary font-medium">{s.casting_time}</span>
         </div>
         <div>
-          <span className="text-[10px] text-gray-400 font-bold block">{isEn ? "Range" : "Дистанция"}</span>
-          <span className="text-gray-200 font-medium">{s.range}</span>
+          <span className="text-[10px] text-muted font-semibold block">{t('search.range')}</span>
+          <span className="text-secondary font-medium">{s.range}</span>
         </div>
         <div>
-          <span className="text-[10px] text-gray-400 font-bold block">{isEn ? "Duration" : "Длительность"}</span>
-          <span className="text-gray-200 font-medium">
+          <span className="text-[10px] text-muted font-semibold block">{t('search.duration')}</span>
+          <span className="text-secondary font-medium">
             {s.duration}
-            {s.concentration && <span className="text-amber-400 ml-1">(Конц.)</span>}
+            {s.concentration && (
+              <span className="text-semantic-warning ml-1">
+                ({t('search.concentrationShort')})
+              </span>
+            )}
           </span>
         </div>
         <div>
-          <span className="text-[10px] text-gray-400 font-bold block">{isEn ? "Components" : "Компоненты"}</span>
-          <span className="text-gray-200 font-mono text-[11px]">
-            {[s.components_v && 'В', s.components_s && 'С', s.components_m && 'М'].filter(Boolean).join(', ')}
+          <span className="text-[10px] text-muted font-semibold block">
+            {t('search.components')}
+          </span>
+          <span className="text-secondary font-mono text-[11px]">
+            {[
+              s.components_v && t('search.compV'),
+              s.components_s && t('search.compS'),
+              s.components_m && t('search.compM'),
+            ]
+              .filter(Boolean)
+              .join(', ')}
           </span>
         </div>
-      </div>
+      </Card>
 
-      {s.materials_ru && (
-        <div className="text-[11px] text-gray-400 bg-[#10151a] p-2 rounded border border-[#283540] italic">
-          Материалы: {cleanRussianText(s.materials_ru)}
-        </div>
+      {materials && (
+        <Card variant="subtle" className="text-[11px] text-muted p-2 italic">
+          {t('search.materials')}: {cleanRussianText(materials)}
+        </Card>
       )}
 
-      {/* Description */}
-      <div className="text-xs text-gray-200 leading-relaxed font-serif whitespace-pre-line space-y-2 pt-2 border-t border-[#2e3b46]">
-        <p>{cleanRussianText(s.description_ru)}</p>
+      <div className="text-xs text-secondary leading-relaxed whitespace-pre-line space-y-2 pt-2 border-t border-hairline">
+        <p>{description}</p>
       </div>
 
-      {/* Higher levels */}
-      {s.higher_levels_ru && (
-        <div className="pt-2 border-t border-[#2e3b46] text-xs">
-          <strong className="text-gold-light font-serif">На более высоких кругах: </strong>
-          <span className="text-gray-300 font-serif leading-relaxed">{cleanRussianText(s.higher_levels_ru)}</span>
+      {higherLevels && (
+        <div className="pt-2 border-t border-hairline text-xs">
+          <strong className="text-accent">{t('search.higherLevels')}: </strong>
+          <span className="text-secondary leading-relaxed">{cleanRussianText(higherLevels)}</span>
         </div>
       )}
     </div>
@@ -761,118 +857,117 @@ function SpellPreview({ spell: s }: { spell: ParsedSpell }) {
 }
 
 function ItemPreview({ item: it }: { item: ParsedItem }) {
-  const isEn = useSettingsStore((s) => s.language === 'en');
+  const { t, language } = useTranslation();
+  const name = language === 'en' ? it.name_en || it.name_ru : cleanRussianText(it.name_ru || it.name_en);
+  const category = localizeItemType(it.category || it.item_type, language);
+  const rarity = localizeRarity(it.rarity, language);
+  const description =
+    language === 'en'
+      ? it.description_en || it.description_ru || t('search.noDescription')
+      : cleanRussianText(it.description_ru || it.description_en || t('search.noDescription'));
+
   return (
     <div className="space-y-3 font-sans">
       <div>
-        <h2 className="text-xl font-bold font-serif text-white tracking-wide">
-          {cleanRussianText(it.name_ru || it.name_en)}
-        </h2>
-        <p className="text-xs text-amber-300 font-serif italic">
-          {cleanRussianText(it.category || 'Предмет')}, {cleanRussianText(it.rarity || 'Обычный')}
-          {it.attunement ? ' (требуется настройка)' : ''}
+        <h2 className="text-lg font-heading font-semibold text-primary tracking-tight">{name}</h2>
+        <p className="text-xs text-semantic-warning italic">
+          {category}, {rarity}
+          {it.attunement ? ` (${t('search.attunementRequired')})` : ''}
         </p>
       </div>
 
-      {/* Details Box */}
-      <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 bg-[#10171d] p-2.5 rounded border border-[#2e3b46] text-xs">
+      <Card variant="subtle" className="grid grid-cols-2 sm:grid-cols-4 gap-2 p-2.5 text-xs">
         <div>
-          <span className="text-[10px] text-gray-400 font-bold block">{isEn ? "Cost" : "Стоимость"}</span>
-          <span className="text-gold-light font-bold font-mono">
-            {it.cost_gp !== null ? `${it.cost_gp} зм` : '—'}
+          <span className="text-[10px] text-muted font-semibold block">{t('search.cost')}</span>
+          <span className="text-accent font-semibold font-mono tabular-nums">
+            {it.cost_gp !== null ? `${it.cost_gp} ${t('search.gpUnit')}` : '—'}
           </span>
         </div>
         <div>
-          <span className="text-[10px] text-gray-400 font-bold block">{isEn ? "Weight" : "Вес"}</span>
-          <span className="text-gray-200 font-medium">
-            {it.weight_lb !== null ? `${it.weight_lb} фнт` : '—'}
+          <span className="text-[10px] text-muted font-semibold block">{t('search.weight')}</span>
+          <span className="text-secondary font-medium font-mono tabular-nums">
+            {it.weight_lb !== null ? `${it.weight_lb} ${t('search.lbUnit')}` : '—'}
           </span>
         </div>
         <div>
-          <span className="text-[10px] text-gray-400 font-bold block">{isEn ? "Damage / AC" : "Урон / КД"}</span>
-          <span className="text-gray-200 font-mono">
-            {it.damage_formula || it.ac || '—'}
-          </span>
+          <span className="text-[10px] text-muted font-semibold block">{t('search.damageAc')}</span>
+          <span className="text-secondary font-mono">{it.damage_formula || it.ac || '—'}</span>
         </div>
         <div>
-          <span className="text-[10px] text-gray-400 font-bold block">{isEn ? "Mastery" : "Мастерство"}</span>
-          <span className="text-emerald-300 font-medium">
+          <span className="text-[10px] text-muted font-semibold block">{t('search.mastery')}</span>
+          <span className="text-semantic-heal font-medium">
             {cleanRussianText(it.weapon_mastery_ru || it.weapon_mastery || '—')}
           </span>
         </div>
-      </div>
+      </Card>
 
-      {/* Description */}
-      <div className="text-xs text-gray-200 leading-relaxed font-serif whitespace-pre-line space-y-2 pt-2 border-t border-[#2e3b46]">
-        <p>{isEn ? (it.description_en || it.description_ru || "No description") : cleanRussianText(it.description_ru || it.description_en || "Нет описания")}</p>
+      <div className="text-xs text-secondary leading-relaxed whitespace-pre-line space-y-2 pt-2 border-t border-hairline">
+        <p>{description}</p>
       </div>
     </div>
   );
 }
 
 function ConditionPreview({ condition: c }: { condition: ConditionInfo }) {
-  const isEn = useSettingsStore((s) => s.language === 'en');
+  const { t, language } = useTranslation();
+  const primaryTitle = language === 'en' ? c.nameEn : c.nameRu;
+  const secondaryTitle = language === 'en' ? c.nameRu : c.nameEn;
+  const primaryDesc = language === 'en' ? c.descriptionEn : c.descriptionRu;
+
   return (
     <div className="space-y-3 font-sans">
       <div className="flex items-center gap-2">
-        <h2 className="text-xl font-bold font-serif text-white tracking-wide">
-          {c.nameRu}
+        <h2 className="text-lg font-heading font-semibold text-primary tracking-tight">
+          {primaryTitle}
         </h2>
-        <span className="text-xs text-gray-400 font-mono">({c.nameEn})</span>
+        <span className="text-xs text-muted font-mono">({secondaryTitle})</span>
       </div>
 
-      <div className="p-4 rounded bg-[#10171d] border border-[#2e3b46] space-y-3">
+      <Card variant="subtle" className="p-4 space-y-3">
         <div className="flex items-center gap-2">
           <span
-            className="w-3 h-3 rounded-full"
+            className="w-2.5 h-2.5 rounded-full shrink-0"
             style={{ backgroundColor: c.badgeColor }}
           />
-          <span className="text-xs font-bold uppercase tracking-wider text-gray-300">
-            {isEn ? "Condition Rules" : "Механика состояния D&D 2024"}
+          <span className="text-[11px] font-semibold uppercase tracking-wider text-secondary">
+            {t('search.conditionRules')}
           </span>
         </div>
 
-        <p className="text-xs text-gray-200 leading-relaxed font-serif whitespace-pre-line">
-          {c.descriptionRu}
-        </p>
-
-        {c.descriptionEn && (
-          <p className="text-[11px] text-gray-400 leading-relaxed italic border-t border-[#283540] pt-2">
-            {c.descriptionEn}
-          </p>
-        )}
-      </div>
+        <p className="text-xs text-secondary leading-relaxed whitespace-pre-line">{primaryDesc}</p>
+      </Card>
     </div>
   );
 }
 
 function RulePreview({ rule: r }: { rule: Dnd2024RuleItem }) {
-  const isEn = useSettingsStore((s) => s.language === 'en');
+  const { t, language } = useTranslation();
+  const title = language === 'en' ? r.nameEn : r.nameRu;
+
   return (
     <div className="space-y-3 font-sans">
       <div>
-        <h2 className="text-xl font-bold font-serif text-white tracking-wide">
-          {r.nameRu}
-        </h2>
-        <p className="text-xs text-emerald-300 font-serif italic">
+        <h2 className="text-lg font-heading font-semibold text-primary tracking-tight">{title}</h2>
+        <p className="text-xs text-semantic-heal italic">
           {r.categoryRu} • {r.source || "Player's Handbook 2024"}
         </p>
       </div>
 
       {r.triggerRu && (
-        <div className="text-xs bg-[#10171d] p-2.5 rounded border border-[#2e3b46] flex items-center gap-2">
-          <span className="text-gold font-bold">{isEn ? "Trigger:" : "Срабатывание:"}</span>
-          <span className="text-gray-200">{r.triggerRu}</span>
-        </div>
+        <Card variant="subtle" className="text-xs p-2.5 flex items-center gap-2">
+          <span className="text-accent font-semibold">{t('search.trigger')}:</span>
+          <span className="text-secondary">{r.triggerRu}</span>
+        </Card>
       )}
 
-      {/* Summary */}
-      <div className="p-3 rounded bg-emerald-950/30 border border-emerald-500/40 text-xs text-emerald-200 font-medium">
+      <Card
+        variant="surface"
+        className="p-3 border-semantic-heal/30 bg-semantic-heal/10 text-xs text-primary font-medium"
+      >
         {r.summaryRu}
-      </div>
+      </Card>
 
-      {/* Detailed Description */}
-      <div className="text-xs text-gray-200 leading-relaxed font-serif whitespace-pre-line space-y-2 pt-2 border-t border-[#2e3b46]">
+      <div className="text-xs text-secondary leading-relaxed whitespace-pre-line space-y-2 pt-2 border-t border-hairline">
         <p>{r.descriptionRu}</p>
       </div>
     </div>

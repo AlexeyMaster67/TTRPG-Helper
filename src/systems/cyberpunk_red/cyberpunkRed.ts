@@ -23,7 +23,7 @@ import {
 } from '../../types/system';
 import { SYSTEM_REGISTRY } from '../registry';
 import { rollDie } from '../../engine/rolls';
-import { getCurrentLanguage } from '../../i18n';
+import { t, getCurrentLanguage } from '../../i18n';
 import { SupportedLanguage } from '../../i18n/types';
 import {
   CyberpunkRollContext,
@@ -227,15 +227,17 @@ export class CyberpunkRedEngine implements SystemRuleEngine {
     const targetDefense = stats.dv ?? (dex > 0 || evasion > 0 ? dex + evasion + 10 : stats.ac ?? 10);
 
     const isHit = attackRoll > targetDefense;
-    const lang = getCurrentLanguage();
 
-    const details = lang === 'en'
-      ? (isHit
-          ? `Hit: ${attackRoll} vs Defense ${targetDefense}${isCritRoll ? ' (Critical Roll!)' : ''}`
-          : `Miss: ${attackRoll} vs Defense ${targetDefense}`)
-      : (isHit
-          ? `Попадание: ${attackRoll} против Защиты ${targetDefense}${isCritRoll ? ' (Критический бросок!)' : ''}`
-          : `Промах: ${attackRoll} против Защиты ${targetDefense}`);
+    const details = isHit
+      ? t('combatServices.sysCprHit', {
+          roll: attackRoll,
+          ac: targetDefense,
+          crit: isCritRoll ? t('combatServices.sysCprCritSuffix') : '',
+        })
+      : t('combatServices.sysCprMiss', {
+          roll: attackRoll,
+          ac: targetDefense,
+        });
 
     return {
       isHit,
@@ -314,27 +316,21 @@ export class CyberpunkRedEngine implements SystemRuleEngine {
       (c) => c.id !== 'seriously_wounded' && c.id !== 'mortally_wounded'
     )];
 
-    const lang = getCurrentLanguage();
-
     if (isMortallyWounded) {
       statusEffectsApplied.push('Mortally Wounded');
       updatedConditions.push({
         id: 'mortally_wounded',
-        name: lang === 'ru' ? 'Смертельно ранен (Mortally Wounded)' : 'Mortally Wounded',
+        name: t('combatServices.sysCprMortallyWounded'),
         level: 1,
-        notes: lang === 'ru'
-          ? 'Должен совершать Death Save каждый раунд. Штраф -4 к действиям.'
-          : 'Must make a Death Save at the start of each turn. -4 penalty to actions.',
+        notes: t('combatServices.sysCprMortallyWoundedDesc'),
       });
     } else if (isSeriouslyWounded) {
       statusEffectsApplied.push('Seriously Wounded');
       updatedConditions.push({
         id: 'seriously_wounded',
-        name: lang === 'ru' ? 'Тяжело ранен (Seriously Wounded)' : 'Seriously Wounded',
+        name: t('combatServices.sysCprSeriouslyWounded'),
         level: 1,
-        notes: lang === 'ru'
-          ? 'Штраф -2 ко всем действиям при HP <= 50%.'
-          : '-2 penalty to all actions when HP <= 50%.',
+        notes: t('combatServices.sysCprSeriouslyWoundedDesc'),
       });
     }
 
@@ -413,19 +409,19 @@ export class CyberpunkRedEngine implements SystemRuleEngine {
     const isSuccess = !isCriticalFailure && effectiveRoll < bodyStat;
     const isDead = !isSuccess;
 
-    const lang = getCurrentLanguage();
-
-    const details = lang === 'en'
-      ? (isSuccess
-          ? `Death save succeeded: ${effectiveRoll} (Die ${roll} + Penalty ${penalty}) < BODY ${bodyStat}`
-          : isCriticalFailure
-          ? `Critical Failure (Natural 10)! Character dies.`
-          : `Death save failed: ${effectiveRoll} >= BODY ${bodyStat}. Character dies.`)
-      : (isSuccess
-          ? `Успешный спасбросок от смерти: ${effectiveRoll} (кубик ${roll} + штраф ${penalty}) < ТЕЛО ${bodyStat}`
-          : isCriticalFailure
-          ? `Критический провал (Натуральная 10)! Персонаж погибает.`
-          : `Провал спасброска от смерти: ${effectiveRoll} >= ТЕЛО ${bodyStat}. Персонаж погибает.`);
+    const details = isSuccess
+      ? t('combatServices.sysCprDeathSavePass', {
+          effective: effectiveRoll,
+          roll,
+          penalty,
+          body: bodyStat,
+        })
+      : isCriticalFailure
+      ? t('combatServices.sysCprDeathSaveCritFail')
+      : t('combatServices.sysCprDeathSaveFail', {
+          effective: effectiveRoll,
+          body: bodyStat,
+        });
 
     return {
       roll,
@@ -452,16 +448,13 @@ export class CyberpunkRedEngine implements SystemRuleEngine {
 
     const conditions = [...(creature.conditions || [])];
     const isPsychotic = newHumanity <= 0;
-    const lang = getCurrentLanguage();
 
     if (isPsychotic && !conditions.some((c) => c.id === 'cyberpsychosis')) {
       conditions.push({
         id: 'cyberpsychosis',
-        name: lang === 'ru' ? 'Киберпсихоз (Cyberpsychosis)' : 'Cyberpsychosis',
+        name: t('combatServices.sysCprCyberpsychosis'),
         level: 1,
-        notes: lang === 'ru'
-          ? 'Человечность исчерпана. Персонаж теряет самоконтроль и становится неуправляемым.'
-          : 'Humanity depleted. Character loses control and enters violent psychosis.',
+        notes: t('combatServices.sysCprCyberpsychosisDesc'),
       });
     }
 

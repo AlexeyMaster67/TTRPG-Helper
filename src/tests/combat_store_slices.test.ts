@@ -27,7 +27,8 @@ describe('useCombatStore Modular Slices Architecture', () => {
 
       const samples = createSampleCombatants();
       expect(samples.length).toBeGreaterThanOrEqual(4);
-      expect(samples[0].name).toContain('Вампир');
+      expect(samples[0].name).toContain('Vampire');
+      expect(samples[0].nameRu).toContain('Вампир');
 
       const conMod = getCombatantConMod(samples[0]);
       expect(typeof conMod).toBe('number');

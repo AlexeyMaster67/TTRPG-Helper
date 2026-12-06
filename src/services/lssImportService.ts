@@ -2,6 +2,7 @@ import { ParsedLssCharacter } from '../types/lss';
 import { PartyMember } from '../types/party';
 import { Combatant } from '../types/combat';
 import { MonsterAction } from '../types/database';
+import { t } from '../i18n';
 
 function extractVal(obj: any, path: string[]): any {
   if (!obj) return undefined;
@@ -55,7 +56,7 @@ export class LssImportService {
       try {
         raw = JSON.parse(input);
       } catch (err) {
-        throw new Error(`Невалидный JSON: ${(err as Error).message}`);
+        throw new Error(t('combatServices.lssInvalidJsonPrefix', { message: (err as Error).message }));
       }
     } else {
       raw = input;
@@ -79,14 +80,14 @@ export class LssImportService {
       extractVal(raw, ['name']) ||
       extractVal(raw, ['info', 'name']) ||
       defaultName ||
-      'Безымянный герой';
+      t('combatServices.lssUnnamedHero');
 
     // 2. Class, Level, Race
     const charClassRaw =
       extractVal(raw, ['info', 'charClass']) ||
       extractVal(raw, ['info', 'class']) ||
       extractVal(raw, ['charClass']) ||
-      'Воин';
+      t('combatServices.lssDefaultClass');
 
     const levelRaw =
       extractVal(raw, ['info', 'level']) ||
@@ -97,7 +98,7 @@ export class LssImportService {
     const race =
       extractVal(raw, ['info', 'race']) ||
       extractVal(raw, ['race']) ||
-      'Гуманоид';
+      t('combatServices.lssDefaultRace');
 
     const classAndLevel = String(charClassRaw).includes(String(level))
       ? String(charClassRaw)
@@ -141,8 +142,8 @@ export class LssImportService {
     const speedRaw =
       extractVal(raw, ['vitality', 'speed']) ||
       extractVal(raw, ['speed']) ||
-      '30 фт.';
-    const speed = typeof speedRaw === 'number' ? `${speedRaw} фт.` : String(speedRaw);
+      t('combatServices.lssDefaultSpeed');
+    const speed = typeof speedRaw === 'number' ? `${speedRaw} ${t('combatServices.lssSpeedUnit')}` : String(speedRaw);
 
     // 5. Initiative & Passive Perception
     const initRaw =
@@ -174,32 +175,37 @@ export class LssImportService {
     if (Array.isArray(weaponsList)) {
       weaponsList.forEach((w: any) => {
         if (!w) return;
-        const wName = extractVal(w, ['name']) || 'Атака оружием';
+        const wName = extractVal(w, ['name']) || t('combatServices.lssWeaponAttack');
         const wMod = extractVal(w, ['mod']) || extractVal(w, ['attack_bonus']) || extractVal(w, ['bonus']);
         let attack_bonus = 0;
         if (typeof wMod === 'number') attack_bonus = wMod;
         else if (typeof wMod === 'string') attack_bonus = parseInt(wMod.replace('+', ''), 10) || 0;
 
         const damage_dice = extractVal(w, ['dmg']) || extractVal(w, ['damage_dice']) || extractVal(w, ['damage']) || '1d8';
-        const damage_type = extractVal(w, ['type']) || extractVal(w, ['damage_type']) || 'Рубящий';
+        const damage_type = extractVal(w, ['type']) || extractVal(w, ['damage_type']) || t('combatServices.lssSlashing');
 
         actions.push({
           name: String(wName),
           attack_bonus,
           damage_dice: String(damage_dice),
           damage_type: String(damage_type),
-          desc: `${wName} (+${attack_bonus} к попаданию, ${damage_dice} ${damage_type})`,
+          desc: t('combatServices.lssWeaponDesc', {
+            name: String(wName),
+            bonus: attack_bonus,
+            dice: String(damage_dice),
+            type: String(damage_type),
+          }),
         });
       });
     }
 
     if (actions.length === 0) {
       actions.push({
-        name: 'Основное оружие',
+        name: t('combatServices.lssPrimaryWeapon'),
         attack_bonus: 2 + dexMod,
         damage_dice: '1d8+' + Math.max(0, dexMod),
-        damage_type: 'Рубящий',
-        desc: 'Базовая атака персонажа.',
+        damage_type: t('combatServices.lssSlashing'),
+        desc: t('combatServices.lssBasicAttackDesc'),
       });
     }
 
@@ -282,17 +288,17 @@ export class LssImportService {
         name_en: char.name,
         name_ru: char.name,
         size: 'Medium',
-        size_ru: 'Средний',
+        size_ru: 'Medium',
         creature_type: 'humanoid',
-        creature_type_ru: char.race || 'гуманоид',
-        alignment: 'герой',
+        creature_type_ru: char.race || t('combatServices.lssDefaultRace', undefined, 'ru'),
+        alignment: t('combatServices.lssHeroAlignment'),
         ac: char.ac,
         hp_average: char.maxHp,
         hp_formula: '',
         speed: char.speed,
         init_bonus: char.initiativeBonus,
         passive_init: 10 + char.initiativeBonus,
-        cr: `Герой ур.${char.level}`,
+        cr: t('combatServices.lssHeroCr', { level: char.level }),
         pb: 2 + Math.floor((char.level - 1) / 4),
         str: char.stats.str,
         dex: char.stats.dex,
@@ -306,12 +312,12 @@ export class LssImportService {
         damage_resistances: '',
         damage_immunities: '',
         condition_immunities: '',
-        senses: `Пасс. Внимание ${char.passivePerception}`,
-        languages: 'Общий',
+        senses: t('combatServices.lssPassivePerception', { value: char.passivePerception }),
+        languages: t('combatServices.lssCommonLang'),
         source: 'LSS Import',
         is_srd: true,
         spells: [],
-        traits: char.notes ? [{ name: 'Способности и снаряжение', desc: char.notes }] : [],
+        traits: char.notes ? [{ name: t('combatServices.lssTraitsTitle'), desc: char.notes }] : [],
         actions: char.actions,
         bonus_actions: [],
         reactions: [],

@@ -1,8 +1,12 @@
 import { create } from 'zustand';
-import { WBNote, WBFolder, WBMetaData, WBEntityType, WBMapPin } from '../types/wbmd';
+import { WBNote, WBFolder, WBMetaData, WBEntityType, WBMapPin, WBAtlasMap, WBAtlasScope } from '../types/wbmd';
+import { createDefaultAtlasData, AtlasData } from '../engine/worldAtlasGenerator';
 import { wbStorageService } from '../services/wbStorageService';
 import { wbIndexEngine, WBVaultIndex } from '../services/wbIndexEngine';
 import { parseFrontmatter, serializeFrontmatter } from '../utils/wbMarkdownParser';
+import { useSettingsStore } from './settingsStore';
+import { wbEn } from '../i18n/modules/wb.en';
+import { wbRu } from '../i18n/modules/wb.ru';
 
 interface WBState {
   vaultPath: string | null;
@@ -22,6 +26,8 @@ interface WBState {
   graphIndex: WBVaultIndex | null;
   mapPins: WBMapPin[];
   activeMapImage: string | null;
+  atlasMaps: WBAtlasMap[];
+  activeAtlasMapId: string | null;
 
   // Actions
   initVault: (targetPath?: string) => Promise<void>;
@@ -46,10 +52,70 @@ interface WBState {
   addMapPin: (pin: WBMapPin) => void;
   removeMapPin: (pinId: string) => void;
   setActiveMapImage: (url: string | null) => void;
+  createAtlasMap: (name: string, scope?: WBAtlasScope, mode?: 'atlas' | 'image', imageUrl?: string | null) => string;
+  selectAtlasMap: (mapId: string) => void;
+  updateAtlasMap: (mapId: string, updates: Partial<WBAtlasMap>) => void;
+  updateAtlasData: (mapId: string, updater: (prev: AtlasData) => AtlasData) => void;
+  deleteAtlasMap: (mapId: string) => void;
   restoreRussianStarterNotes: () => Promise<void>;
+  restoreEnglishStarterNotes: () => Promise<void>;
 }
 
 let saveTimeout: ReturnType<typeof setTimeout> | null = null;
+
+const ATLAS_STORAGE_KEY = 'ttrpg_wb_atlas_maps_v1';
+const PINS_STORAGE_KEY = 'ttrpg_wb_map_pins_v1';
+
+function loadPersistedAtlasMaps(): { atlasMaps: WBAtlasMap[]; activeAtlasMapId: string | null } {
+  if (typeof window === 'undefined') return { atlasMaps: [], activeAtlasMapId: null };
+  try {
+    const raw = window.localStorage.getItem(ATLAS_STORAGE_KEY);
+    if (!raw) return { atlasMaps: [], activeAtlasMapId: null };
+    const parsed = JSON.parse(raw);
+    if (Array.isArray(parsed?.atlasMaps)) {
+      return {
+        atlasMaps: parsed.atlasMaps,
+        activeAtlasMapId: parsed.activeAtlasMapId ?? parsed.atlasMaps[0]?.id ?? null,
+      };
+    }
+  } catch {
+    // ignore corrupted storage
+  }
+  return { atlasMaps: [], activeAtlasMapId: null };
+}
+
+function savePersistedAtlasMaps(atlasMaps: WBAtlasMap[], activeAtlasMapId: string | null) {
+  if (typeof window === 'undefined') return;
+  try {
+    window.localStorage.setItem(ATLAS_STORAGE_KEY, JSON.stringify({ atlasMaps, activeAtlasMapId }));
+  } catch {
+    // ignore quota errors
+  }
+}
+
+function loadPersistedPins(): WBMapPin[] {
+  if (typeof window === 'undefined') return [];
+  try {
+    const raw = window.localStorage.getItem(PINS_STORAGE_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+}
+
+function savePersistedPins(pins: WBMapPin[]) {
+  if (typeof window === 'undefined') return;
+  try {
+    window.localStorage.setItem(PINS_STORAGE_KEY, JSON.stringify(pins));
+  } catch {
+    // ignore
+  }
+}
+
+const initialAtlasState = loadPersistedAtlasMaps();
+const initialPinsState = loadPersistedPins();
 
 export const useWBStore = create<WBState>((set, get) => ({
   vaultPath: null,
@@ -67,8 +133,10 @@ export const useWBStore = create<WBState>((set, get) => ({
   editorMode: 'split',
   viewMode: 'workspace',
   graphIndex: null,
-  mapPins: [],
-  activeMapImage: null,
+  mapPins: initialPinsState,
+  activeMapImage: initialAtlasState.atlasMaps.find((m) => m.id === initialAtlasState.activeAtlasMapId)?.imageUrl ?? null,
+  atlasMaps: initialAtlasState.atlasMaps,
+  activeAtlasMapId: initialAtlasState.activeAtlasMapId,
 
   initVault: async (targetPath?: string) => {
     const path = targetPath || get().vaultPath || 'virtual:default';
@@ -207,17 +275,20 @@ export const useWBStore = create<WBState>((set, get) => ({
 
   createNote: async (
     folderRel = '',
-    title = 'Новая Заметка',
+    title?: string,
     type: WBEntityType = 'custom',
     initialContent?: string
   ): Promise<string> => {
     const { vaultPath, notes } = get();
     const targetVault = vaultPath || 'virtual:default';
+    const lang = useSettingsStore.getState?.()?.language === 'ru' ? 'ru' : 'en';
+    const defaultTitle = lang === 'ru' ? wbRu.wb.newNoteDefault : wbEn.wb.newNoteDefault;
+    const resolvedTitle = title?.trim() || defaultTitle;
 
     const newNote = await wbStorageService.createNote(
       targetVault,
       folderRel,
-      title,
+      resolvedTitle,
       initialContent,
       type
     );
@@ -331,11 +402,135 @@ export const useWBStore = create<WBState>((set, get) => ({
   setSearchQuery: (query) => set({ searchQuery: query }),
   setActiveTagFilter: (tag) => set({ activeTagFilter: tag }),
 
-  addMapPin: (pin) => set((s) => ({ mapPins: [...s.mapPins, pin] })),
-  removeMapPin: (pinId) => set((s) => ({ mapPins: s.mapPins.filter((p) => p.id !== pinId) })),
-  setActiveMapImage: (url) => set({ activeMapImage: url }),
+  addMapPin: (pin) =>
+    set((s) => {
+      const nextPins = s.mapPins.some((p) => p.id === pin.id)
+        ? s.mapPins.map((p) => (p.id === pin.id ? pin : p))
+        : [...s.mapPins, pin];
+      savePersistedPins(nextPins);
+      return { mapPins: nextPins };
+    }),
+  removeMapPin: (pinId) =>
+    set((s) => {
+      const nextPins = s.mapPins.filter((p) => p.id !== pinId);
+      savePersistedPins(nextPins);
+      return { mapPins: nextPins };
+    }),
+  setActiveMapImage: (url) =>
+    set((s) => {
+      if (s.activeAtlasMapId) {
+        const nextMaps = s.atlasMaps.map((m) =>
+          m.id === s.activeAtlasMapId ? { ...m, mode: 'image' as const, imageUrl: url, updatedAt: Date.now() } : m
+        );
+        savePersistedAtlasMaps(nextMaps, s.activeAtlasMapId);
+        return { activeMapImage: url, atlasMaps: nextMaps };
+      }
+      if (url) {
+        const id = `atlas_${Date.now()}`;
+        const newMap: WBAtlasMap = {
+          id,
+          name: 'World Map',
+          scope: 'world',
+          mode: 'image',
+          imageUrl: url,
+          createdAt: Date.now(),
+          updatedAt: Date.now(),
+        };
+        const nextMaps = [...s.atlasMaps, newMap];
+        savePersistedAtlasMaps(nextMaps, id);
+        return { activeMapImage: url, atlasMaps: nextMaps, activeAtlasMapId: id };
+      }
+      return { activeMapImage: url };
+    }),
+  createAtlasMap: (name, scope = 'world', mode = 'atlas', imageUrl = null) => {
+    const id = `atlas_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
+    const now = Date.now();
+    const newMap: WBAtlasMap = {
+      id,
+      name: name.trim() || 'New Atlas',
+      scope,
+      mode,
+      atlasData:
+        mode === 'atlas'
+          ? createDefaultAtlasData({
+              seed: `${name.trim() || 'atlas'}-${now.toString(36).slice(-4)}`,
+              preset: scope === 'city' ? 'region' : 'continent',
+            })
+          : undefined,
+      imageUrl: mode === 'image' ? imageUrl : null,
+      createdAt: now,
+      updatedAt: now,
+    };
+    set((s) => {
+      const nextMaps = [...s.atlasMaps, newMap];
+      savePersistedAtlasMaps(nextMaps, id);
+      return {
+        atlasMaps: nextMaps,
+        activeAtlasMapId: id,
+        activeMapImage: newMap.imageUrl ?? null,
+      };
+    });
+    return id;
+  },
+  selectAtlasMap: (mapId) =>
+    set((s) => {
+      const target = s.atlasMaps.find((m) => m.id === mapId);
+      if (!target) return s;
+      savePersistedAtlasMaps(s.atlasMaps, mapId);
+      return {
+        activeAtlasMapId: mapId,
+        activeMapImage: target.imageUrl ?? null,
+      };
+    }),
+  updateAtlasMap: (mapId, updates) =>
+    set((s) => {
+      const nextMaps = s.atlasMaps.map((m) =>
+        m.id === mapId ? { ...m, ...updates, updatedAt: Date.now() } : m
+      );
+      savePersistedAtlasMaps(nextMaps, s.activeAtlasMapId);
+      const active = nextMaps.find((m) => m.id === s.activeAtlasMapId);
+      return {
+        atlasMaps: nextMaps,
+        activeMapImage: active?.imageUrl ?? s.activeMapImage,
+      };
+    }),
+  updateAtlasData: (mapId, updater) =>
+    set((s) => {
+      const nextMaps = s.atlasMaps.map((m) => {
+        if (m.id !== mapId) return m;
+        const base = m.atlasData ?? createDefaultAtlasData();
+        return {
+          ...m,
+          mode: 'atlas' as const,
+          atlasData: updater(base),
+          updatedAt: Date.now(),
+        };
+      });
+      savePersistedAtlasMaps(nextMaps, s.activeAtlasMapId);
+      return { atlasMaps: nextMaps };
+    }),
+  deleteAtlasMap: (mapId) =>
+    set((s) => {
+      const nextMaps = s.atlasMaps.filter((m) => m.id !== mapId);
+      const nextActiveId =
+        s.activeAtlasMapId === mapId ? nextMaps[0]?.id ?? null : s.activeAtlasMapId;
+      const nextPins = s.mapPins.filter((p) => p.mapId !== mapId);
+      savePersistedAtlasMaps(nextMaps, nextActiveId);
+      savePersistedPins(nextPins);
+      const active = nextMaps.find((m) => m.id === nextActiveId);
+      return {
+        atlasMaps: nextMaps,
+        activeAtlasMapId: nextActiveId,
+        activeMapImage: active?.imageUrl ?? null,
+        mapPins: nextPins,
+      };
+    }),
   restoreRussianStarterNotes: async () => {
     wbStorageService.restoreRussianStarterNotes();
+    await get().initVault('virtual:default');
+  },
+  restoreEnglishStarterNotes: async () => {
+    wbStorageService.restoreEnglishStarterNotes();
     await get().initVault('virtual:default');
   },
 }));

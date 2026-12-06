@@ -4,6 +4,7 @@ import { audioService } from '../services/audioService';
 import { broadcastService } from '../services/broadcastService';
 import { rollD20, rollDiceFormula } from '../engine/rolls';
 import { RollMode } from '../types/dnd5e';
+import { useTranslation } from '../i18n';
 
 export interface UseDiceRollOptions {
   title?: string;
@@ -14,18 +15,21 @@ export interface UseDiceRollOptions {
 }
 
 export function useDiceRoll() {
+  const { t } = useTranslation();
   const is3dEnabled = useDice3dStore((s) => s.is3dEnabled);
   const isSecretRollGlobal = useDice3dStore((s) => s.isSecretRoll);
   const rollDice3d = useDice3dStore((s) => s.rollDice3d);
   const addDiceLog = useCombatStore((s) => s.addDiceLog);
 
   const rollD20Check = ({
-    title = 'Проверка d20',
-    rollerName = 'Мастер',
+    title: rawTitle,
+    rollerName: rawRollerName,
     modifier = 0,
     mode = 'normal',
     isSecret,
   }: UseDiceRollOptions = {}) => {
+    const title = rawTitle ?? t('combatServices.diceDefaultCheck');
+    const rollerName = rawRollerName ?? t('combatServices.diceMaster');
     const effectiveSecret = isSecret !== undefined ? isSecret : isSecretRollGlobal;
 
     // 1. Play sound
@@ -35,8 +39,8 @@ export function useDiceRoll() {
     const res = rollD20(mode, modifier);
 
     let modeText = '';
-    if (mode === 'advantage') modeText = ' (Преимущество)';
-    if (mode === 'disadvantage') modeText = ' (Помеха)';
+    if (mode === 'advantage') modeText = t('combatServices.diceAdvantageSuffix');
+    if (mode === 'disadvantage') modeText = t('combatServices.diceDisadvantageSuffix');
 
     let dicePart = `d20(${res.keptRoll})`;
     if (res.d20_2 !== undefined) {
@@ -62,15 +66,15 @@ export function useDiceRoll() {
     });
 
     const note = res.isNatural20
-      ? `КРИТИЧЕСКИЙ УСПЕХ! ${breakdown}`
+      ? `${t('combatServices.diceCritSuccess')} ${breakdown}`
       : res.isNatural1
-      ? `КРИТИЧЕСКИЙ ПРОВАЛ! ${breakdown}`
+      ? `${t('combatServices.diceCritFail')} ${breakdown}`
       : breakdown;
 
     addDiceLog({
       id: crypto.randomUUID(),
       timestamp: timeStr,
-      combatantName: effectiveSecret ? `[Скрытно] ${rollerName}` : rollerName,
+      combatantName: effectiveSecret ? t('combatServices.diceSecretPrefix', { roller: rollerName }) : rollerName,
       actionName: `${title}${modStr}`,
       attackRoll: {
         d20: res.keptRoll,
@@ -123,11 +127,13 @@ export function useDiceRoll() {
   const rollFormula = (
     formula: string,
     {
-      title = 'Бросок урона',
-      rollerName = 'Мастер',
+      title: rawTitle,
+      rollerName: rawRollerName,
       isSecret,
     }: { title?: string; rollerName?: string; isSecret?: boolean } = {}
   ) => {
+    const title = rawTitle ?? t('combatServices.diceDefaultDamage');
+    const rollerName = rawRollerName ?? t('combatServices.diceMaster');
     const effectiveSecret = isSecret !== undefined ? isSecret : isSecretRollGlobal;
     audioService.playDiceRoll();
 
@@ -151,12 +157,12 @@ export function useDiceRoll() {
     addDiceLog({
       id: crypto.randomUUID(),
       timestamp: timeStr,
-      combatantName: effectiveSecret ? `[Скрытно] ${rollerName}` : rollerName,
+      combatantName: effectiveSecret ? t('combatServices.diceSecretPrefix', { roller: rollerName }) : rollerName,
       actionName: `${title}: ${formula}`,
       damageRoll: {
         formula,
         total: evaluated.total,
-        damageType: 'Универсальный',
+        damageType: t('combatServices.diceUniversalDamage'),
         details: `${formula} = ${evaluated.total}`,
       },
       note: `${formula} = ${evaluated.total}`,

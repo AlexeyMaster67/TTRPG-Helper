@@ -6,12 +6,9 @@ import {
   CustomAudioTrack,
   TrackCategory,
 } from '../../services/audioService';
-
-export type LocalAudioTrack = CustomAudioTrack;
 import {
   Volume2,
   VolumeX,
-  X,
   Play,
   Pause,
   Square,
@@ -40,7 +37,18 @@ import {
   Folder,
 } from 'lucide-react';
 import clsx from 'clsx';
-import { useSettingsStore } from '../../store/settingsStore';
+import { useTranslation } from '../../i18n';
+import { Drawer } from '../ui/Drawer';
+import { Tabs, TabItem } from '../ui/Tabs';
+import { Button } from '../ui/Button';
+import { Input } from '../ui/Input';
+import { Switch, RangeSlider } from '../ui/Switch';
+import { Card } from '../ui/Card';
+import { Badge } from '../ui/Badge';
+import { SectionHeader } from '../ui/SectionHeader';
+import { EmptyState } from '../ui/EmptyState';
+
+export type LocalAudioTrack = CustomAudioTrack;
 
 interface SoundboardDrawerProps {
   isOpen: boolean;
@@ -51,68 +59,56 @@ type FilterCategory = 'all' | 'combat' | 'town' | 'dungeon' | 'nature' | 'sfx';
 
 interface CategoryOption {
   id: FilterCategory;
-  label: string;
-  labelEn: string;
+  labelKey: string;
   category: TrackCategory;
   subcategory?: string;
   icon: React.ReactNode;
-  color: string;
 }
 
 const CATEGORY_OPTIONS: CategoryOption[] = [
   {
     id: 'combat',
-    label: 'Бой',
-    labelEn: 'Combat',
+    labelKey: 'soundboard.catCombat',
     category: 'combat',
-    icon: <Swords className="h-3.5 w-3.5" />,
-    color: 'text-red-400 border-red-500/40 bg-red-950/40',
+    icon: <Swords className="h-3.5 w-3.5 text-semantic-damage" />,
   },
   {
     id: 'town',
-    label: 'Таверна / Город',
-    labelEn: 'Tavern / City',
+    labelKey: 'soundboard.catTown',
     category: 'music',
     subcategory: 'town',
-    icon: <Music className="h-3.5 w-3.5" />,
-    color: 'text-amber-300 border-amber-500/40 bg-amber-950/40',
+    icon: <Music className="h-3.5 w-3.5 text-accent" />,
   },
   {
     id: 'dungeon',
-    label: 'Исследование / Подземелье',
-    labelEn: 'Exploration / Dungeon',
+    labelKey: 'soundboard.catDungeon',
     category: 'ambient',
     subcategory: 'dungeon',
-    icon: <Key className="h-3.5 w-3.5" />,
-    color: 'text-cyan-300 border-cyan-500/40 bg-cyan-950/40',
+    icon: <Key className="h-3.5 w-3.5 text-semantic-save" />,
   },
   {
     id: 'nature',
-    label: 'Природа / Амбиент',
-    labelEn: 'Nature / Ambient',
+    labelKey: 'soundboard.catNature',
     category: 'ambient',
     subcategory: 'nature',
-    icon: <Trees className="h-3.5 w-3.5" />,
-    color: 'text-emerald-300 border-emerald-500/40 bg-emerald-950/40',
+    icon: <Trees className="h-3.5 w-3.5 text-semantic-heal" />,
   },
   {
     id: 'sfx',
-    label: 'Спецэффекты (SFX)',
-    labelEn: 'Sound Effects (SFX)',
+    labelKey: 'soundboard.catSfx',
     category: 'sfx',
-    icon: <Zap className="h-3.5 w-3.5" />,
-    color: 'text-purple-300 border-purple-500/40 bg-purple-950/40',
+    icon: <Zap className="h-3.5 w-3.5 text-semantic-magic" />,
   },
 ];
 
-const AMBIENT_DESCS_EN: Record<AmbientTrackId, string> = {
-  tavern: 'Warm murmur of voices, clinking mugs, and a crackling hearth',
-  dungeon: 'Low ominous drone, echoes, and dripping water',
-  rain: 'Sound of pouring rain with distant rumbles of thunder',
-  campfire: 'Crackling embers, night rustle, and crickets',
-  drums: 'Rhythmic pulse of war drums and battlefield tension',
-};
-
+interface SfxButtonDef {
+  id: string;
+  titleKey: string;
+  descKey: string;
+  icon: React.ReactNode;
+  accentClass: string;
+  onPlay: () => void;
+}
 
 function formatTime(seconds: number): string {
   if (isNaN(seconds) || seconds < 0) return '00:00';
@@ -122,11 +118,10 @@ function formatTime(seconds: number): string {
 }
 
 export function SoundboardDrawer({ isOpen, onClose }: SoundboardDrawerProps) {
-  const language = useSettingsStore((s) => s.language);
+  const { t, language } = useTranslation();
   const isRu = language === 'ru';
   const [activeTab, setActiveTab] = useState<'player' | 'sfx'>('player');
 
-  // AudioService synced state
   const [volume, setVolume] = useState<number>(audioService.getVolume());
   const [isMuted, setIsMuted] = useState<boolean>(audioService.getIsMuted());
   const [currentAmbient, setCurrentAmbient] = useState<AmbientTrackId | null>(
@@ -149,7 +144,6 @@ export function SoundboardDrawer({ isOpen, onClose }: SoundboardDrawerProps) {
     audioService.getAllCategoryVolumes()
   );
 
-  // UI state
   const [selectedFilter, setSelectedFilter] = useState<FilterCategory>('all');
   const [uploadCategory, setUploadCategory] = useState<FilterCategory>('combat');
   const [searchQuery, setSearchQuery] = useState<string>('');
@@ -158,7 +152,6 @@ export function SoundboardDrawer({ isOpen, onClose }: SoundboardDrawerProps) {
 
   const fileInputRef = useRef<HTMLInputElement>(null);
 
-  // Subscribe to audioService updates
   useEffect(() => {
     const unsub = audioService.subscribe(() => {
       setVolume(audioService.getVolume());
@@ -174,9 +167,6 @@ export function SoundboardDrawer({ isOpen, onClose }: SoundboardDrawerProps) {
     return unsub;
   }, []);
 
-  if (!isOpen) return null;
-
-  // Master Volume Controls
   const handleVolumeChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     audioService.setVolume(parseFloat(e.target.value));
   };
@@ -189,7 +179,6 @@ export function SoundboardDrawer({ isOpen, onClose }: SoundboardDrawerProps) {
     audioService.stopAll();
   };
 
-  // Drag and drop handlers
   const handleDragOver = (e: React.DragEvent) => {
     e.preventDefault();
     e.stopPropagation();
@@ -208,7 +197,6 @@ export function SoundboardDrawer({ isOpen, onClose }: SoundboardDrawerProps) {
     e.preventDefault();
     e.stopPropagation();
     setIsDragging(false);
-
     if (e.dataTransfer.files && e.dataTransfer.files.length > 0) {
       const option = CATEGORY_OPTIONS.find((c) => c.id === uploadCategory);
       const targetCategory = option?.category || 'music';
@@ -225,7 +213,6 @@ export function SoundboardDrawer({ isOpen, onClose }: SoundboardDrawerProps) {
     }
   };
 
-  // Filtered tracks
   const filteredTracks = customTracks.filter((track) => {
     const query = searchQuery.trim().toLowerCase();
     const matchesSearch =
@@ -261,212 +248,382 @@ export function SoundboardDrawer({ isOpen, onClose }: SoundboardDrawerProps) {
       );
     }
     if (selectedFilter === 'sfx') return track.category === 'sfx';
-
     return true;
   });
 
-  // Calculate track counts per category
-  const counts = {
+  const counts: Record<FilterCategory, number> = {
     all: customTracks.length,
-    combat: customTracks.filter((t) => t.category === 'combat').length,
+    combat: customTracks.filter((tr) => tr.category === 'combat').length,
     town: customTracks.filter(
-      (t) =>
-        t.category === 'music' ||
-        t.subcategory === 'town' ||
-        /таверна|город|tavern|town/i.test(t.name)
+      (tr) =>
+        tr.category === 'music' ||
+        tr.subcategory === 'town' ||
+        /таверна|город|tavern|town/i.test(tr.name)
     ).length,
     dungeon: customTracks.filter(
-      (t) =>
-        t.subcategory === 'dungeon' ||
-        (t.category === 'ambient' && /подземелье|пещера|dungeon|cave/i.test(t.name))
+      (tr) =>
+        tr.subcategory === 'dungeon' ||
+        (tr.category === 'ambient' && /подземелье|пещера|dungeon|cave/i.test(tr.name))
     ).length,
     nature: customTracks.filter(
-      (t) =>
-        t.subcategory === 'nature' ||
-        (t.category === 'ambient' &&
-          t.subcategory !== 'dungeon' &&
-          !/подземелье|dungeon/i.test(t.name))
+      (tr) =>
+        tr.subcategory === 'nature' ||
+        (tr.category === 'ambient' &&
+          tr.subcategory !== 'dungeon' &&
+          !/подземелье|dungeon/i.test(tr.name))
     ).length,
-    sfx: customTracks.filter((t) => t.category === 'sfx').length,
+    sfx: customTracks.filter((tr) => tr.category === 'sfx').length,
   };
 
   const getTrackBadge = (track: CustomAudioTrack) => {
     if (track.category === 'combat') {
-      return { label: isRu ? 'Бой' : 'Combat', icon: <Swords className="h-3.5 w-3.5" />, color: 'text-red-400 bg-red-950/60 border-red-800/60' };
+      return { label: t('soundboard.catCombat'), variant: 'damage' as const, icon: <Swords className="h-3 w-3" /> };
     }
     if (track.category === 'sfx') {
-      return { label: 'SFX', icon: <Zap className="h-3.5 w-3.5" />, color: 'text-purple-300 bg-purple-950/60 border-purple-800/60' };
+      return { label: 'SFX', variant: 'magic' as const, icon: <Zap className="h-3 w-3" /> };
     }
     if (track.subcategory === 'dungeon' || /подземелье|dungeon|cave/i.test(track.name)) {
-      return { label: isRu ? 'Подземелье' : 'Dungeon', icon: <Key className="h-3.5 w-3.5" />, color: 'text-cyan-300 bg-cyan-950/60 border-cyan-800/60' };
+      return { label: t('soundboard.catDungeonShort'), variant: 'info' as const, icon: <Key className="h-3 w-3" /> };
     }
     if (track.category === 'ambient' || track.subcategory === 'nature') {
-      return { label: isRu ? 'Природа' : 'Nature', icon: <Trees className="h-3.5 w-3.5" />, color: 'text-emerald-300 bg-emerald-950/60 border-emerald-800/60' };
+      return { label: t('soundboard.catNatureShort'), variant: 'heal' as const, icon: <Trees className="h-3 w-3" /> };
     }
-    return { label: isRu ? 'Таверна / Город' : 'Tavern / City', icon: <Music className="h-3.5 w-3.5" />, color: 'text-amber-300 bg-amber-950/60 border-amber-800/60' };
+    return { label: t('soundboard.catTown'), variant: 'accent' as const, icon: <Music className="h-3 w-3" /> };
   };
 
-  return (
-    <div
-      className="fixed inset-0 z-50 flex justify-end bg-black/75 backdrop-blur-md select-none animate-in fade-in duration-150"
-      onDragOver={handleDragOver}
-      onDragLeave={handleDragLeave}
-      onDrop={handleDrop}
-    >
-      {/* Drag & drop overlay indicator */}
-      {isDragging && (
-        <div className="absolute inset-0 z-50 flex flex-col items-center justify-center bg-black/85 backdrop-blur-xl border-4 border-dashed border-[#f5b920] animate-pulse pointer-events-none">
-          <Upload className="w-16 h-16 text-[#f5b920] mb-4" />
-          <h3 className="text-xl font-bold text-white mb-2">{isRu ? "Отпустите аудиофайлы здесь" : "Drop audio files here"}</h3>
-          <p className="text-sm text-gold-light">
-            {isRu ? "Файлы добавятся в категорию: " : "Files will be added to: "}«{CATEGORY_OPTIONS.find((c) => c.id === uploadCategory)?.[isRu ? "label" : "labelEn"]}»
-          </p>
-        </div>
-      )}
+  const sfxButtons: SfxButtonDef[] = [
+    {
+      id: 'crit',
+      titleKey: 'soundboard.sfxCritTitle',
+      descKey: 'soundboard.sfxCritDesc',
+      icon: <Award className="w-4 h-4 text-semantic-damage" />,
+      accentClass: 'border-semantic-damage/40 hover:border-semantic-damage',
+      onPlay: () => audioService.playCriticalHit(),
+    },
+    {
+      id: 'fail',
+      titleKey: 'soundboard.sfxFailTitle',
+      descKey: 'soundboard.sfxFailDesc',
+      icon: <ShieldAlert className="w-4 h-4 text-semantic-warning" />,
+      accentClass: 'border-semantic-warning/40 hover:border-semantic-warning',
+      onPlay: () => audioService.playSadHorn(),
+    },
+    {
+      id: 'sword',
+      titleKey: 'soundboard.sfxSwordTitle',
+      descKey: 'soundboard.sfxSwordDesc',
+      icon: <Swords className="w-4 h-4 text-semantic-save" />,
+      accentClass: 'border-semantic-save/40 hover:border-semantic-save',
+      onPlay: () => audioService.playSwordStrike(),
+    },
+    {
+      id: 'magic',
+      titleKey: 'soundboard.sfxMagicTitle',
+      descKey: 'soundboard.sfxMagicDesc',
+      icon: <Sparkles className="w-4 h-4 text-semantic-magic" />,
+      accentClass: 'border-semantic-magic/40 hover:border-semantic-magic',
+      onPlay: () => audioService.playMagicBurst(),
+    },
+    {
+      id: 'dragon',
+      titleKey: 'soundboard.sfxDragonTitle',
+      descKey: 'soundboard.sfxDragonDesc',
+      icon: <Flame className="w-4 h-4 text-semantic-damage" />,
+      accentClass: 'border-semantic-damage/30 hover:border-semantic-damage',
+      onPlay: () => audioService.playDragonRoar(),
+    },
+    {
+      id: 'coins',
+      titleKey: 'soundboard.sfxCoinsTitle',
+      descKey: 'soundboard.sfxCoinsDesc',
+      icon: <Coins className="w-4 h-4 text-accent" />,
+      accentClass: 'border-border-accent hover:border-accent',
+      onPlay: () => audioService.playCoins(),
+    },
+    {
+      id: 'notif',
+      titleKey: 'soundboard.sfxNotifTitle',
+      descKey: 'soundboard.sfxNotifDesc',
+      icon: <Bell className="w-4 h-4 text-semantic-info" />,
+      accentClass: 'border-semantic-info/40 hover:border-semantic-info',
+      onPlay: () => audioService.playNotification(),
+    },
+    {
+      id: 'timer',
+      titleKey: 'soundboard.sfxTimerTitle',
+      descKey: 'soundboard.sfxTimerDesc',
+      icon: <Clock className="w-4 h-4 text-semantic-heal" />,
+      accentClass: 'border-semantic-heal/40 hover:border-semantic-heal',
+      onPlay: () => audioService.playTimer(),
+    },
+  ];
 
-      {/* Hidden file input */}
-      <input
-        ref={fileInputRef}
-        type="file"
-        accept="audio/*,.mp3,.wav,.ogg,.webm,.flac,.m4a"
-        multiple
-        onChange={handleFileInputChange}
-        className="hidden"
+  const tabItems: TabItem<'player' | 'sfx'>[] = [
+    {
+      id: 'player',
+      label: `${t('soundboard.tabPlayer')} (${customTracks.length})`,
+      icon: <FolderOpen className="w-3.5 h-3.5" />,
+      title: t('soundboard.tabPlayerTooltip'),
+    },
+    {
+      id: 'sfx',
+      label: t('soundboard.tabSfx'),
+      icon: <Sparkles className="w-3.5 h-3.5" />,
+      title: t('soundboard.tabSfxTooltip'),
+    },
+  ];
+
+  const getAmbientIcon = (id: AmbientTrackId) => {
+    switch (id) {
+      case 'tavern':
+        return <Music className="h-5 w-5 text-accent" />;
+      case 'dungeon':
+        return <Key className="h-5 w-5 text-semantic-save" />;
+      case 'rain':
+        return <CloudRain className="h-5 w-5 text-semantic-info" />;
+      case 'campfire':
+        return <Flame className="h-5 w-5 text-semantic-warning" />;
+      case 'drums':
+        return <Swords className="h-5 w-5 text-semantic-damage" />;
+      default:
+        return <Music className="h-5 w-5 text-accent" />;
+    }
+  };
+
+  const nowPlayingFooter = currentCustomTrack ? (
+    <div className="w-full flex flex-col gap-2">
+      <div className="flex items-center justify-between text-xs gap-2">
+        <div className="min-w-0">
+          <span className="font-semibold text-primary text-xs truncate block">
+            {currentCustomTrack.name}
+          </span>
+          <span className="text-[10px] text-muted flex items-center gap-1 mt-0.5">
+            <Folder className="h-3 w-3 inline text-dim" />
+            <span>{getTrackBadge(currentCustomTrack).label}</span>
+          </span>
+        </div>
+        <div className="font-mono tabular-nums text-[11px] text-muted shrink-0">
+          <span className="text-primary">{formatTime(currentTime)}</span> /{' '}
+          <span>{formatTime(duration)}</span>
+        </div>
+      </div>
+
+      <RangeSlider
+        min="0"
+        max={duration || 100}
+        step="0.5"
+        value={currentTime}
+        onChange={(e) => audioService.seek(parseFloat(e.target.value))}
+        aria-label={t('soundboard.trackPositionAria')}
+        title={t('soundboard.trackPositionTooltip', {
+          cur: formatTime(currentTime),
+          dur: formatTime(duration),
+        })}
       />
 
-      <div
-        className="w-full max-w-md sm:max-w-xl h-full bg-[rgba(18,22,30,0.96)] backdrop-blur-2xl border-l border-[rgba(255,255,255,0.08)] shadow-[0_0_50px_rgba(0,0,0,0.85)] flex flex-col overflow-hidden text-gray-100 animate-in slide-in-from-right duration-200"
-        onClick={(e) => e.stopPropagation()}
-      >
-        {/* Header */}
-        <div className="p-4 bg-[rgba(14,18,25,0.85)] border-b border-[rgba(255,255,255,0.08)] flex items-center justify-between gap-2 shrink-0">
-          <div className="flex items-center gap-2.5">
-            <div className="p-2 rounded-glass bg-purple-500/15 border border-purple-500/30 text-purple-300 shadow-[0_0_12px_rgba(168,85,247,0.25)]">
-              <Music className="w-5 h-5" />
-            </div>
-            <div>
-              <h2 className="text-sm font-bold text-white flex items-center gap-1.5">
-                <span>{isRu ? "Звуковая панель и плеер" : "Soundboard & Player"}</span>
-                <span
-                  className={clsx(
-                    'text-[10px] font-mono px-2 py-0.5 rounded-full border',
-                    isCustomPlaying
-                      ? 'bg-amber-950/80 text-amber-300 border-amber-700/60 animate-pulse'
-                      : currentAmbient
-                      ? 'bg-purple-950/80 text-purple-300 border-purple-700/60'
-                      : 'bg-gray-800 text-gray-400 border-gray-700'
-                  )}
-                >
-                  {isCustomPlaying
-                    ? `${isRu ? 'Трек' : 'Track'}: ${currentCustomTrack?.name.slice(0, 15)}...`
-                    : currentAmbient
-                    ? (isRu ? 'Эмбиент' : 'Ambient')
-                    : (isRu ? 'Готов' : 'Ready')}
-                </span>
-              </h2>
-              <p className="text-[11px] text-gray-400">
-                {isRu ? "100% оффлайн локальный аудиоплеер, плейлисты и Web Audio SFX" : "100% offline local audio player, playlists, and Web Audio SFX"}
-              </p>
-            </div>
-          </div>
+      <div className="flex items-center justify-between pt-0.5">
+        <Switch
+          checked={currentCustomTrack.isLooping}
+          onChange={() => audioService.toggleLoop(currentCustomTrack.id)}
+          size="sm"
+          label={
+            <span className="inline-flex items-center gap-1 text-[11px] text-secondary">
+              <Repeat className="w-3 h-3" />
+              {t('soundboard.loop')}
+            </span>
+          }
+        />
 
-          <button
-            type="button"
-            onClick={onClose}
-            className="p-1.5 rounded-glass text-gray-400 hover:text-white hover:bg-white/10 transition-colors cursor-pointer"
-            title={isRu ? "Закрыть панель (Ctrl+B)" : "Close drawer (Ctrl+B)"}
+        <div className="flex items-center gap-1.5">
+          <Button
+            variant="icon"
+            size="sm"
+            onClick={() => audioService.playPrevTrack()}
+            title={t('soundboard.prevTrack')}
           >
-            <X className="w-5 h-5" />
-          </button>
+            <SkipBack className="w-4 h-4" />
+          </Button>
+
+          <Button
+            variant="primary"
+            size="sm"
+            onClick={() =>
+              isCustomPlaying ? audioService.pauseTrack() : audioService.resumeTrack()
+            }
+            className="w-8 h-8 rounded-full px-0"
+            title={isCustomPlaying ? t('soundboard.pause') : t('soundboard.play')}
+          >
+            {isCustomPlaying ? (
+              <Pause className="w-4 h-4 fill-current" />
+            ) : (
+              <Play className="w-4 h-4 fill-current ml-0.5" />
+            )}
+          </Button>
+
+          <Button
+            variant="icon"
+            size="sm"
+            onClick={() => audioService.playNextTrack()}
+            title={t('soundboard.nextTrack')}
+          >
+            <SkipForward className="w-4 h-4" />
+          </Button>
         </div>
 
-        {/* Master Controls: Volume, Mute & Stop All */}
-        <div className="p-3 bg-[rgba(24,29,40,0.7)] border-b border-[rgba(255,255,255,0.08)] flex flex-col gap-2 shrink-0">
+        <Button
+          variant="ghost"
+          size="xs"
+          onClick={() => audioService.stopTrack()}
+          title={t('soundboard.stopTrack')}
+          className="text-muted hover:text-semantic-damage"
+        >
+          <Square className="w-3.5 h-3.5 fill-current" />
+        </Button>
+      </div>
+    </div>
+  ) : undefined;
+
+  return (
+    <Drawer
+      isOpen={isOpen}
+      onClose={onClose}
+      side="right"
+      widthClassName="w-full max-w-md sm:max-w-xl"
+      icon={<Music className="w-4 h-4" />}
+      title={t('soundboard.drawerTitle')}
+      subtitle={t('soundboard.drawerSubtitle')}
+      bodyClassName="p-0 flex flex-col overflow-hidden"
+      headerActions={
+        <div className="flex items-center gap-1.5">
+          <Badge
+            variant={isCustomPlaying ? 'accent' : currentAmbient ? 'magic' : 'neutral'}
+            size="sm"
+          >
+            {isCustomPlaying
+              ? t('soundboard.trackBadge', {
+                  name: currentCustomTrack?.name.slice(0, 15) || '',
+                })
+              : currentAmbient
+              ? t('soundboard.ambientBadge')
+              : t('soundboard.readyBadge')}
+          </Badge>
+          <Button
+            variant="ghost"
+            size="xs"
+            onClick={onClose}
+            title={t('soundboard.closeDrawerTitle')}
+            className="font-mono text-[10px] text-dim px-1.5"
+          >
+            Ctrl+B
+          </Button>
+        </div>
+      }
+      footer={nowPlayingFooter}
+    >
+      <div
+        className="relative flex-1 flex flex-col overflow-hidden"
+        onDragOver={handleDragOver}
+        onDragLeave={handleDragLeave}
+        onDrop={handleDrop}
+      >
+        {isDragging && (
+          <div className="absolute inset-0 z-50 flex flex-col items-center justify-center bg-surface-translucent backdrop-blur-md border-2 border-dashed border-accent pointer-events-none">
+            <Upload className="w-12 h-12 text-accent mb-3" />
+            <h3 className="text-base font-semibold text-primary mb-1">{t('soundboard.dropTitle')}</h3>
+            <p className="text-xs text-muted">
+              {t('soundboard.dropSubtitle', {
+                cat: t(CATEGORY_OPTIONS.find((c) => c.id === uploadCategory)?.labelKey || 'soundboard.catCombat'),
+              })}
+            </p>
+          </div>
+        )}
+
+        <input
+          ref={fileInputRef}
+          type="file"
+          accept="audio/*,.mp3,.wav,.ogg,.webm,.flac,.m4a"
+          multiple
+          onChange={handleFileInputChange}
+          className="hidden"
+        />
+
+        {/* Master Controls */}
+        <div className="p-3.5 bg-elevated/60 border-b border-hairline flex flex-col gap-2 shrink-0">
           <div className="flex items-center justify-between text-xs">
             <div className="flex items-center gap-2">
-              <span className="text-gray-400 font-bold uppercase tracking-wider text-[10px]">
-                {isRu ? "Общая громкость" : "Master Volume"}
+              <span className="text-muted font-semibold uppercase tracking-wider text-[10px]">
+                {t('soundboard.masterVolume')}
               </span>
-              <button
-                type="button"
+              <Button
+                variant={showVolumeMixer ? 'primary' : 'outline'}
+                size="xs"
+                active={showVolumeMixer}
                 onClick={() => setShowVolumeMixer(!showVolumeMixer)}
-                className={clsx(
-                  'text-[10px] px-1.5 py-0.5 rounded border transition-colors flex items-center gap-1 cursor-pointer',
-                  showVolumeMixer
-                    ? 'bg-gold/20 text-gold border-gold/40'
-                    : 'bg-black/30 text-gray-400 border-white/5 hover:text-white'
-                )}
-                title={isRu ? "Настроить баланс громкости по категориям" : "Adjust volume balance by category"}
+                title={t('soundboard.mixerTooltip')}
+                icon={<SlidersHorizontal className="w-3 h-3" />}
               >
-                <SlidersHorizontal className="w-3 h-3" />
-                <span>{isRu ? "Микшер" : "Mixer"}</span>
-              </button>
+                {t('soundboard.mixer')}
+              </Button>
             </div>
-            <span className="font-mono text-gold-light font-bold">
-              {isMuted ? (isRu ? 'Выключен' : 'Muted') : `${Math.round(volume * 100)}%`}
+            <span className="font-mono tabular-nums text-accent font-semibold">
+              {isMuted ? t('soundboard.muted') : `${Math.round(volume * 100)}%`}
             </span>
           </div>
 
-          <div className="flex items-center gap-3">
-            <button
-              type="button"
+          <div className="flex items-center gap-2.5">
+            <Button
+              variant={isMuted ? 'danger' : 'outline'}
+              size="xs"
               onClick={handleToggleMute}
-              className={clsx(
-                'p-1.5 rounded transition-colors cursor-pointer',
-                isMuted
-                  ? 'bg-red-950/70 text-red-400 border border-red-700/60 shadow-[0_0_8px_rgba(239,68,68,0.3)]'
-                  : 'bg-card text-gray-300 hover:text-white border border-border-subtle'
-              )}
-              title={isMuted ? (isRu ? 'Включить звук' : 'Unmute') : (isRu ? 'Заглушить' : 'Mute')}
+              title={isMuted ? t('soundboard.unmute') : t('soundboard.mute')}
+              className="px-2"
             >
               {isMuted ? <VolumeX className="w-4 h-4" /> : <Volume2 className="w-4 h-4" />}
-            </button>
+            </Button>
 
-            <input
-              type="range"
-              min="0"
-              max="1"
-              step="0.01"
-              value={isMuted ? 0 : volume}
-              onChange={handleVolumeChange}
-              aria-label={isRu ? "Общая громкость" : "Master Volume"}
-              title={isRu ? `Громкость: ${Math.round(volume * 100)}%` : `Volume: ${Math.round(volume * 100)}%`}
-              className="flex-1 accent-[#f5b920] h-1.5 bg-[#252f3a] rounded-lg cursor-pointer"
-            />
+            <div className="flex-1 min-w-0">
+              <RangeSlider
+                min="0"
+                max="1"
+                step="0.01"
+                value={isMuted ? 0 : volume}
+                onChange={handleVolumeChange}
+                aria-label={t('soundboard.masterVolume')}
+                title={t('soundboard.volumeTooltip', { pct: Math.round(volume * 100) })}
+              />
+            </div>
 
             {(currentAmbient || isCustomPlaying) && (
-              <button
-                type="button"
+              <Button
+                variant="danger"
+                size="xs"
                 onClick={handleStopAll}
-                className="px-2.5 py-1 rounded bg-red-950/80 border border-red-700/60 text-red-300 text-xs font-bold hover:bg-red-900 flex items-center gap-1.5 transition-all shadow-sm active:scale-95 cursor-pointer"
-                title={isRu ? "Остановить все воспроизведения" : "Stop all playback"}
+                title={t('soundboard.stopAllTooltip')}
+                icon={<Square className="w-3 h-3 fill-current" />}
               >
-                <Square className="w-3 h-3 fill-current" />
-                <span className="text-[10px]">{isRu ? "СТОП ВСЁ" : "STOP ALL"}</span>
-              </button>
+                {t('soundboard.stopAllUpper')}
+              </Button>
             )}
           </div>
 
-          {/* Expandable Category Volume Mixer */}
           {showVolumeMixer && (
-            <div className="mt-2 pt-2 border-t border-white/10 grid grid-cols-2 sm:grid-cols-4 gap-2 animate-in fade-in duration-150">
+            <div className="mt-1 pt-2 border-t border-hairline grid grid-cols-2 sm:grid-cols-4 gap-2">
               {(
                 [
-                  { id: 'combat', label: isRu ? 'Бой' : 'Combat' },
-                  { id: 'music', label: isRu ? 'Таверна' : 'Tavern' },
-                  { id: 'ambient', label: isRu ? 'Амбиент' : 'Ambient' },
+                  { id: 'combat', label: t('soundboard.catCombat') },
+                  { id: 'music', label: t('soundboard.tavernShort') },
+                  { id: 'ambient', label: t('soundboard.ambientShort') },
                   { id: 'sfx', label: 'SFX' },
                 ] as const
               ).map((cat) => (
-                <div key={cat.id} className="p-2 rounded bg-black/40 border border-white/5 space-y-1">
-                  <div className="flex justify-between text-[10px] text-gray-400 font-bold">
+                <Card key={cat.id} variant="subtle" className="p-2 space-y-1">
+                  <div className="flex justify-between text-[10px] text-muted font-semibold">
                     <span>{cat.label}</span>
-                    <span className="font-mono text-gold-light">
+                    <span className="font-mono tabular-nums text-accent">
                       {Math.round((categoryVolumes[cat.id] ?? 0.8) * 100)}%
                     </span>
                   </div>
-                  <input
-                    type="range"
+                  <RangeSlider
                     min="0"
                     max="1"
                     step="0.05"
@@ -474,252 +631,198 @@ export function SoundboardDrawer({ isOpen, onClose }: SoundboardDrawerProps) {
                     onChange={(e) =>
                       audioService.setCategoryVolume(cat.id, parseFloat(e.target.value))
                     }
-                    aria-label={isRu ? `Громкость: ${cat.label}` : `Volume: ${cat.label}`}
-                    title={isRu ? `Громкость категории ${cat.label}: ${Math.round((categoryVolumes[cat.id] ?? 0.8) * 100)}%` : `${cat.label} category volume: ${Math.round((categoryVolumes[cat.id] ?? 0.8) * 100)}%`}
-                    className="w-full accent-gold h-1 bg-[#222a36] rounded cursor-pointer"
+                    aria-label={t('soundboard.categoryVolumeAria', { cat: cat.label })}
+                    title={t('soundboard.categoryVolumeTooltip', {
+                      cat: cat.label,
+                      pct: Math.round((categoryVolumes[cat.id] ?? 0.8) * 100),
+                    })}
                   />
-                </div>
+                </Card>
               ))}
             </div>
           )}
         </div>
 
-        {/* Tab Switcher */}
-        <div className="flex items-center border-b border-[rgba(255,255,255,0.08)] bg-[rgba(14,18,25,0.6)] px-4 pt-2 gap-2 shrink-0">
-          <button
-            type="button"
-            onClick={() => setActiveTab('player')}
-            className={clsx(
-              'flex items-center gap-1.5 pb-2 px-3 text-xs font-bold border-b-2 transition-all cursor-pointer',
-              activeTab === 'player'
-                ? 'border-[#f5b920] text-gold-light'
-                : 'border-transparent text-gray-400 hover:text-gray-200'
-            )}
-            title={isRu ? "Перейти к аудиоплееру и трекам" : "Switch to Audio Player & Tracks"}
-          >
-            <FolderOpen className="w-3.5 h-3.5 text-gold" />
-            <span>{isRu ? "Плеер и Музыка" : "Player & Music"} ({customTracks.length})</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => setActiveTab('sfx')}
-            className={clsx(
-              'flex items-center gap-1.5 pb-2 px-3 text-xs font-bold border-b-2 transition-all cursor-pointer',
-              activeTab === 'sfx'
-                ? 'border-purple-400 text-purple-200'
-                : 'border-transparent text-gray-400 hover:text-gray-200'
-            )}
-            title={isRu ? "Перейти к спецэффектам и звукам" : "Switch to SFX & Sound Effects"}
-          >
-            <Sparkles className="w-3.5 h-3.5 text-purple-400" />
-            <span>{isRu ? "Быстрые SFX и Эффекты" : "Quick SFX & Effects"}</span>
-          </button>
+        {/* Navigation Tabs */}
+        <div className="px-4 pt-1 bg-surface shrink-0">
+          <Tabs
+            items={tabItems}
+            activeId={activeTab}
+            onChange={setActiveTab}
+            variant="underline"
+            size="sm"
+          />
         </div>
 
-        {/* Drawer Scrollable Content */}
+        {/* Scrollable Content */}
         <div className="flex-1 overflow-y-auto p-4 space-y-4">
           {activeTab === 'player' ? (
-            /* ================= TAB 1: PLAYER & PLAYLIST ================= */
             <div className="space-y-4">
-              {/* Add Tracks Drop Zone & Controls */}
-              <div className="p-3.5 rounded-glass bg-[rgba(24,30,42,0.65)] border border-white/10 space-y-3">
+              <Card variant="subtle" className="p-3.5 space-y-3">
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
                   <div>
-                    <h3 className="text-xs font-bold text-white flex items-center gap-1.5">
-                      <Upload className="w-4 h-4 text-gold" />
-                      <span>{isRu ? "Добавить локальные треки" : "Add Local Tracks"}</span>
+                    <h3 className="text-xs font-semibold text-primary flex items-center gap-1.5">
+                      <Upload className="w-4 h-4 text-accent" />
+                      <span>{t('soundboard.addLocalTracks')}</span>
                     </h3>
-                    <p className="text-[11px] text-gray-400 mt-0.5">
-                      {isRu ? "MP3, WAV, OGG, WebM, FLAC, M4A — сохраняются в память IndexedDB" : "MP3, WAV, OGG, WebM, FLAC, M4A — saved locally to IndexedDB"}
+                    <p className="text-[11px] text-muted mt-0.5">
+                      {t('soundboard.addLocalTracksHint')}
                     </p>
                   </div>
 
-                  <button
-                    type="button"
+                  <Button
+                    variant="primary"
+                    size="sm"
                     onClick={() => fileInputRef.current?.click()}
-                    title={isRu ? "Выбрать аудиофайлы на компьютере" : "Choose audio files on your computer"}
-                    className="px-3.5 py-1.5 rounded bg-[#f5b920] hover:bg-[#fac742] active:bg-[#e0a312] text-black font-bold text-xs shadow-md transition-all flex items-center justify-center gap-1.5 cursor-pointer shrink-0"
+                    title={t('soundboard.chooseFilesTooltip')}
+                    icon={<FolderOpen className="w-4 h-4" />}
+                    className="shrink-0"
                   >
-                    <FolderOpen className="w-4 h-4" />
-                    <span>{isRu ? "Выбрать файлы на ПК" : "Choose Files on PC"}</span>
-                  </button>
+                    {t('soundboard.chooseFilesBtn')}
+                  </Button>
                 </div>
 
-                {/* Upload Category Selector */}
-                <div className="pt-2 border-t border-white/5">
-                  <span className="text-[10px] text-gray-400 uppercase tracking-wider font-bold block mb-1.5">
-                    {isRu ? "Категория для новых треков:" : "Category for new tracks:"}
+                <div className="pt-2 border-t border-hairline">
+                  <span className="text-[10px] text-muted uppercase tracking-wider font-semibold block mb-1.5">
+                    {t('soundboard.uploadCategoryLabel')}
                   </span>
                   <div className="flex flex-wrap gap-1.5">
                     {CATEGORY_OPTIONS.map((opt) => (
-                      <button
+                      <Button
                         key={opt.id}
-                        type="button"
+                        variant={uploadCategory === opt.id ? 'primary' : 'outline'}
+                        size="xs"
+                        active={uploadCategory === opt.id}
                         onClick={() => setUploadCategory(opt.id)}
-                        title={isRu ? `Добавлять новые треки в категорию «${opt.label}»` : `Add new tracks to «${opt.labelEn}» category`}
-                        className={clsx(
-                          'px-2 py-1 rounded text-[11px] font-medium transition-all cursor-pointer flex items-center gap-1 border',
-                          uploadCategory === opt.id
-                            ? `${opt.color} font-bold shadow-sm ring-1 ring-gold/40`
-                            : 'bg-[#141922] text-gray-400 border-white/5 hover:text-white hover:bg-white/5'
-                        )}
+                        title={t('soundboard.uploadCategoryTooltip', { cat: t(opt.labelKey) })}
+                        icon={opt.icon}
                       >
-                        <span>{opt.icon}</span>
-                        <span>{isRu ? opt.label : opt.labelEn}</span>
-                      </button>
+                        {t(opt.labelKey)}
+                      </Button>
                     ))}
                   </div>
                 </div>
 
-                {/* Drag hint */}
-                <div className="p-2 rounded bg-black/30 border border-dashed border-white/10 text-center">
-                  <span className="text-[11px] text-gray-400 flex items-center justify-center gap-1.5">
-                    <Lightbulb className="h-3.5 w-3.5 text-amber-400 flex-shrink-0" />
-                    <span>{isRu ? "Или просто перетащите аудиофайлы мышью прямо в это окно" : "Or drag and drop audio files directly into this window"}</span>
+                <div className="p-2 rounded bg-canvas border border-dashed border-hairline text-center">
+                  <span className="text-[11px] text-muted flex items-center justify-center gap-1.5">
+                    <Lightbulb className="h-3.5 w-3.5 text-accent flex-shrink-0" />
+                    <span>{t('soundboard.dragHint')}</span>
                   </span>
                 </div>
-              </div>
+              </Card>
 
-              {/* Playlist Filters & Search */}
               <div className="space-y-2">
-                {/* Search Bar */}
-                <div className="relative">
-                  <Search className="w-3.5 h-3.5 absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" />
-                  <input
-                    type="text"
-                    value={searchQuery}
-                    onChange={(e) => setSearchQuery(e.target.value)}
-                    placeholder={isRu ? "Поиск по названию трека или тегу..." : "Search by track name or tag..."}
-                    aria-label={isRu ? "Поиск треков" : "Search tracks"}
-                    className="w-full pl-8 pr-7 py-1.5 rounded bg-[#10141d] border border-white/10 text-xs text-white placeholder-gray-500 focus:outline-none focus:border-gold"
-                  />
-                  {searchQuery && (
-                    <button
-                      type="button"
-                      onClick={() => setSearchQuery('')}
-                      title={isRu ? "Очистить поиск" : "Clear search"}
-                      className="absolute right-2.5 top-1/2 -translate-y-1/2 text-gray-400 hover:text-white text-xs cursor-pointer flex items-center justify-center"
-                    >
-                      <X className="h-3.5 w-3.5" />
-                    </button>
-                  )}
-                </div>
+                <Input
+                  icon={<Search className="w-3.5 h-3.5" />}
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  onClear={() => setSearchQuery('')}
+                  placeholder={t('soundboard.searchPlaceholder')}
+                  aria-label={t('soundboard.searchAria')}
+                />
 
-                {/* Category Filter Pills: Бой, Таверна/Город, Исследование/Подземелье, Природа/Амбиент */}
                 <div className="flex items-center gap-1.5 overflow-x-auto pb-1 no-scrollbar">
-                  <button
-                    type="button"
+                  <Button
+                    variant={selectedFilter === 'all' ? 'primary' : 'outline'}
+                    size="xs"
+                    active={selectedFilter === 'all'}
                     onClick={() => setSelectedFilter('all')}
-                    title={isRu ? "Показать все треки" : "Show all tracks"}
-                    className={clsx(
-                      'px-2.5 py-1 rounded-full text-[11px] font-medium whitespace-nowrap transition-all cursor-pointer flex items-center gap-1 border',
-                      selectedFilter === 'all'
-                        ? 'bg-[#f5b920] text-black font-bold border-gold shadow-sm'
-                        : 'bg-[#18202b] text-gray-300 hover:bg-[#202937] hover:text-white border-white/5'
-                    )}
+                    title={t('soundboard.filterAllTooltip')}
+                    className="whitespace-nowrap rounded-full"
                   >
-                    <span>{isRu ? "Все" : "All"}</span>
-                    <span className="opacity-75 text-[10px]">({counts.all})</span>
-                  </button>
+                    <span>{t('soundboard.filterAll')}</span>
+                    <span className="opacity-75 text-[10px] font-mono tabular-nums">({counts.all})</span>
+                  </Button>
 
                   {CATEGORY_OPTIONS.map((opt) => {
                     const count = counts[opt.id] ?? 0;
+                    const active = selectedFilter === opt.id;
                     return (
-                      <button
+                      <Button
                         key={opt.id}
-                        type="button"
+                        variant={active ? 'primary' : 'outline'}
+                        size="xs"
+                        active={active}
                         onClick={() => setSelectedFilter(opt.id)}
-                        title={isRu ? `Фильтр по категории «${opt.label}»` : `Filter by category «${opt.labelEn}»`}
-                        className={clsx(
-                          'px-2.5 py-1 rounded-full text-[11px] font-medium whitespace-nowrap transition-all cursor-pointer flex items-center gap-1 border',
-                          selectedFilter === opt.id
-                            ? `${opt.color} font-bold shadow-sm ring-1 ring-gold/40`
-                            : 'bg-[#18202b] text-gray-300 hover:bg-[#202937] hover:text-white border-white/5'
-                        )}
+                        title={t('soundboard.filterCatTooltip', { cat: t(opt.labelKey) })}
+                        icon={opt.icon}
+                        className="whitespace-nowrap rounded-full"
                       >
-                        <span>{opt.icon}</span>
-                        <span>{isRu ? opt.label : opt.labelEn}</span>
-                        <span className="opacity-75 text-[10px]">({count})</span>
-                      </button>
+                        <span>{t(opt.labelKey)}</span>
+                        <span className="opacity-75 text-[10px] font-mono tabular-nums">({count})</span>
+                      </Button>
                     );
                   })}
                 </div>
               </div>
 
-              {/* Tracks List */}
               <div className="space-y-1.5">
                 {filteredTracks.length === 0 ? (
-                  <div className="p-8 text-center rounded-glass bg-black/20 border border-white/5 space-y-2">
-                    <Music className="w-8 h-8 text-gray-500 mx-auto" />
-                    <p className="text-xs text-gray-400">
-                      {customTracks.length === 0
-                        ? (isRu ? 'Саундборд пуст. Добавьте локальные треки с ПК через кнопку выше.' : 'Soundboard is empty. Add local tracks from PC using the button above.')
-                        : (isRu ? 'Нет треков в выбранной категории или по запросу.' : 'No tracks found in selected category or search query.')}
-                    </p>
-                  </div>
+                  <EmptyState
+                    compact
+                    icon={<Music className="w-5 h-5" />}
+                    title={
+                      customTracks.length === 0
+                        ? t('soundboard.emptyBoard')
+                        : t('soundboard.emptyFilter')
+                    }
+                    className="rounded-lg bg-canvas border border-hairline"
+                  />
                 ) : (
                   filteredTracks.map((track) => {
                     const isActive = currentCustomTrack?.id === track.id;
                     const badge = getTrackBadge(track);
 
                     return (
-                      <div
+                      <Card
                         key={track.id}
+                        variant="interactive"
+                        active={isActive}
                         onClick={() => audioService.playTrack(track.id)}
                         className={clsx(
-                          'p-2.5 rounded border flex items-center justify-between gap-3 cursor-pointer transition-all group',
-                          isActive
-                            ? 'bg-gradient-to-r from-[#2c2214] to-[#18202f] border-[#f5b920] shadow-[0_0_15px_rgba(245,185,32,0.25)] text-white'
-                            : 'bg-[#141922] border-white/5 hover:border-gold/40 hover:bg-[#1a202c] text-gray-200'
+                          'p-2.5 flex items-center justify-between gap-3 cursor-pointer',
+                          isActive && 'border-border-accent bg-active'
                         )}
                       >
-                        {/* Play button & Title */}
                         <div className="flex items-center gap-2.5 min-w-0 flex-1">
-                          <button
-                            type="button"
+                          <Button
+                            variant={isActive && isCustomPlaying ? 'primary' : 'outline'}
+                            size="xs"
                             onClick={(e) => {
                               e.stopPropagation();
                               audioService.playTrack(track.id);
                             }}
-                            className={clsx(
-                              'w-7 h-7 rounded-full flex items-center justify-center shrink-0 transition-transform active:scale-90 cursor-pointer',
+                            className="w-7 h-7 rounded-full px-0 shrink-0"
+                            title={
                               isActive && isCustomPlaying
-                                ? 'bg-[#f5b920] text-black shadow-md'
-                                : 'bg-white/10 hover:bg-white/20 text-white'
-                            )}
-                            title={isActive && isCustomPlaying ? (isRu ? 'Пауза' : 'Pause') : (isRu ? 'Воспроизвести' : 'Play')}
+                                ? t('soundboard.pause')
+                                : t('soundboard.play')
+                            }
                           >
                             {isActive && isCustomPlaying ? (
                               <Pause className="w-3.5 h-3.5 fill-current" />
                             ) : (
                               <Play className="w-3.5 h-3.5 fill-current ml-0.5" />
                             )}
-                          </button>
+                          </Button>
 
                           <div className="min-w-0 flex-1">
                             <h4
                               className={clsx(
-                                'text-xs font-bold truncate',
-                                isActive ? 'text-gold-light' : 'text-gray-200'
+                                'text-xs font-semibold truncate',
+                                isActive ? 'text-accent' : 'text-primary'
                               )}
                             >
                               {track.name}
                             </h4>
 
                             <div className="flex items-center gap-2 mt-0.5">
-                              <span
-                                className={clsx(
-                                  'text-[9px] font-mono px-1.5 py-0.2 rounded border flex items-center gap-1',
-                                  badge.color
-                                )}
-                              >
-                                <span>{badge.icon}</span>
-                                <span>{badge.label}</span>
-                              </span>
+                              <Badge variant={badge.variant} size="sm" icon={badge.icon}>
+                                {badge.label}
+                              </Badge>
 
                               {track.duration ? (
-                                <span className="text-[10px] text-gray-500 font-mono">
+                                <span className="text-[10px] text-dim font-mono tabular-nums">
                                   {formatTime(track.duration)}
                                 </span>
                               ) : null}
@@ -727,255 +830,146 @@ export function SoundboardDrawer({ isOpen, onClose }: SoundboardDrawerProps) {
                           </div>
                         </div>
 
-                        {/* Actions: Loop toggle & Delete */}
                         <div className="flex items-center gap-1 shrink-0">
-                          <button
-                            type="button"
+                          <Button
+                            variant={track.isLooping ? 'primary' : 'ghost'}
+                            size="xs"
+                            active={track.isLooping}
                             onClick={(e) => {
                               e.stopPropagation();
                               audioService.toggleLoop(track.id);
                             }}
-                            className={clsx(
-                              'p-1.5 rounded transition-colors cursor-pointer',
+                            title={
                               track.isLooping
-                                ? 'bg-gold/20 text-gold-light'
-                                : 'text-gray-500 hover:text-gray-300'
-                            )}
-                            title={track.isLooping ? (isRu ? 'Повтор включен' : 'Loop enabled') : (isRu ? 'Повтор выключен' : 'Loop disabled')}
+                                ? t('soundboard.loopOn')
+                                : t('soundboard.loopOff')
+                            }
                           >
                             <Repeat className="w-3.5 h-3.5" />
-                          </button>
+                          </Button>
 
-                          <button
-                            type="button"
+                          <Button
+                            variant="ghost"
+                            size="xs"
                             onClick={(e) => {
                               e.stopPropagation();
                               audioService.deleteTrack(track.id);
                             }}
-                            className="p-1.5 rounded text-gray-500 hover:text-red-400 hover:bg-red-950/40 transition-colors cursor-pointer"
-                            title={isRu ? "Удалить трек из саундборда" : "Delete track from soundboard"}
+                            title={t('soundboard.deleteTrackTooltip')}
+                            className="text-dim hover:text-semantic-damage"
                           >
                             <Trash2 className="w-3.5 h-3.5" />
-                          </button>
+                          </Button>
                         </div>
-                      </div>
+                      </Card>
                     );
                   })
                 )}
               </div>
             </div>
           ) : (
-            /* ================= TAB 2: PROCEDURAL SFX & AMBIENTS ================= */
             <div className="space-y-5">
-              {/* Section 1: Quick Tabletop SFX */}
               <div>
-                <h3 className="text-xs font-bold uppercase tracking-wider text-gray-400 mb-2.5 flex items-center gap-1.5">
-                  <Zap className="w-3.5 h-3.5 text-gold" />
-                  <span>{isRu ? "Быстрые звуки за столом (SFX)" : "Tabletop Quick Sounds (SFX)"}</span>
-                </h3>
-
+                <SectionHeader
+                  title={t('soundboard.sfxSectionTitle')}
+                  icon={<Zap className="w-3.5 h-3.5 text-accent" />}
+                />
                 <div className="grid grid-cols-2 gap-2">
-                  {/* 1. Крит (Natural 20 fanfare) */}
-                  <button
-                    type="button"
-                    onClick={() => audioService.playCriticalHit()}
-                    title={isRu ? "Воспроизвести: Крит (Нат 20)" : "Play: Crit (Nat 20)"}
-                    className="p-3 rounded bg-[#1c222b] hover:bg-[#252d3a] border border-red-500/40 hover:border-red-400 text-left transition-all active:scale-95 group flex flex-col gap-1 shadow-sm cursor-pointer"
-                  >
-                    <div className="flex items-center gap-1.5 text-red-400 font-bold text-xs">
-                      <Award className="w-4 h-4 text-red-400 group-hover:scale-110 transition-transform" />
-                      <span>{isRu ? "Крит (Нат 20)" : "Crit (Nat 20)"}</span>
-                    </div>
-                    <span className="text-[10px] text-gray-400">{isRu ? "Победные фанфары" : "Victory fanfare"}</span>
-                  </button>
-
-                  {/* 2. Провал (Natural 1 sad horn) */}
-                  <button
-                    type="button"
-                    onClick={() => audioService.playSadHorn()}
-                    title={isRu ? "Воспроизвести: Провал (Нат 1)" : "Play: Fail (Nat 1)"}
-                    className="p-3 rounded bg-[#1c222b] hover:bg-[#252d3a] border border-amber-600/40 hover:border-amber-500 text-left transition-all active:scale-95 group flex flex-col gap-1 shadow-sm cursor-pointer"
-                  >
-                    <div className="flex items-center gap-1.5 text-amber-400 font-bold text-xs">
-                      <ShieldAlert className="w-4 h-4 text-amber-400 group-hover:scale-110 transition-transform" />
-                      <span>{isRu ? "Провал (Нат 1)" : "Fail (Nat 1)"}</span>
-                    </div>
-                    <span className="text-[10px] text-gray-400">{isRu ? "Печальная труба" : "Sad horn"}</span>
-                  </button>
-
-                  {/* 3. Удар меча */}
-                  <button
-                    type="button"
-                    onClick={() => audioService.playSwordStrike()}
-                    title={isRu ? "Воспроизвести: Удар меча" : "Play: Sword Strike"}
-                    className="p-3 rounded bg-[#1c222b] hover:bg-[#252d3a] border border-blue-500/40 hover:border-blue-400 text-left transition-all active:scale-95 group flex flex-col gap-1 shadow-sm cursor-pointer"
-                  >
-                    <div className="flex items-center gap-1.5 text-blue-300 font-bold text-xs">
-                      <Swords className="w-4 h-4 text-blue-400 group-hover:scale-110 transition-transform" />
-                      <span>{isRu ? "Удар меча" : "Sword Strike"}</span>
-                    </div>
-                    <span className="text-[10px] text-gray-400">{isRu ? "Звон стали и лязг" : "Steel clatter & clash"}</span>
-                  </button>
-
-                  {/* 4. Магический взрыв */}
-                  <button
-                    type="button"
-                    onClick={() => audioService.playMagicBurst()}
-                    title={isRu ? "Воспроизвести: Магический взрыв" : "Play: Magic Burst"}
-                    className="p-3 rounded bg-[#1c222b] hover:bg-[#252d3a] border border-purple-500/40 hover:border-purple-400 text-left transition-all active:scale-95 group flex flex-col gap-1 shadow-sm cursor-pointer"
-                  >
-                    <div className="flex items-center gap-1.5 text-purple-300 font-bold text-xs">
-                      <Sparkles className="w-4 h-4 text-purple-400 group-hover:scale-110 transition-transform" />
-                      <span>{isRu ? "Магический взрыв" : "Magic Burst"}</span>
-                    </div>
-                    <span className="text-[10px] text-gray-400">{isRu ? "Грохот и искры" : "Thunder & sparks"}</span>
-                  </button>
-
-                  {/* 5. Драконий рык */}
-                  <button
-                    type="button"
-                    onClick={() => audioService.playDragonRoar()}
-                    title={isRu ? "Воспроизвести: Драконий рык" : "Play: Dragon Roar"}
-                    className="p-3 rounded bg-[#1c222b] hover:bg-[#252d3a] border border-orange-500/40 hover:border-orange-400 text-left transition-all active:scale-95 group flex flex-col gap-1 shadow-sm cursor-pointer"
-                  >
-                    <div className="flex items-center gap-1.5 text-orange-400 font-bold text-xs">
-                      <Flame className="w-4 h-4 text-orange-400 group-hover:scale-110 transition-transform" />
-                      <span>{isRu ? "Драконий рык" : "Dragon Roar"}</span>
-                    </div>
-                    <span className="text-[10px] text-gray-400">{isRu ? "Грозный утробный рев" : "Fierce guttural roar"}</span>
-                  </button>
-
-                  {/* 6. Монеты */}
-                  <button
-                    type="button"
-                    onClick={() => audioService.playCoins()}
-                    title={isRu ? "Воспроизвести: Монеты" : "Play: Coins"}
-                    className="p-3 rounded bg-[#1c222b] hover:bg-[#252d3a] border border-yellow-500/40 hover:border-yellow-400 text-left transition-all active:scale-95 group flex flex-col gap-1 shadow-sm cursor-pointer"
-                  >
-                    <div className="flex items-center gap-1.5 text-yellow-300 font-bold text-xs">
-                      <Coins className="w-4 h-4 text-yellow-400 group-hover:scale-110 transition-transform" />
-                      <span>{isRu ? "Монеты" : "Coins"}</span>
-                    </div>
-                    <span className="text-[10px] text-gray-400">{isRu ? "Звон золота в мешочке" : "Gold coin pouch chimes"}</span>
-                  </button>
-
-                  {/* 7. Уведомление */}
-                  <button
-                    type="button"
-                    onClick={() => audioService.playNotification()}
-                    title={isRu ? "Воспроизвести: Уведомление" : "Play: Notification"}
-                    className="p-3 rounded bg-[#1c222b] hover:bg-[#252d3a] border border-cyan-500/40 hover:border-cyan-400 text-left transition-all active:scale-95 group flex flex-col gap-1 shadow-sm cursor-pointer"
-                  >
-                    <div className="flex items-center gap-1.5 text-cyan-300 font-bold text-xs">
-                      <Bell className="w-4 h-4 text-cyan-400 group-hover:scale-110 transition-transform" />
-                      <span>{isRu ? "Уведомление" : "Notification"}</span>
-                    </div>
-                    <span className="text-[10px] text-gray-400">{isRu ? "Кристальный звон" : "Crystal bell chime"}</span>
-                  </button>
-
-                  {/* 8. Таймер */}
-                  <button
-                    type="button"
-                    onClick={() => audioService.playTimer()}
-                    title={isRu ? "Воспроизвести: Таймер" : "Play: Timer"}
-                    className="p-3 rounded bg-[#1c222b] hover:bg-[#252d3a] border border-emerald-500/40 hover:border-emerald-400 text-left transition-all active:scale-95 group flex flex-col gap-1 shadow-sm cursor-pointer"
-                  >
-                    <div className="flex items-center gap-1.5 text-emerald-300 font-bold text-xs">
-                      <Clock className="w-4 h-4 text-emerald-400 group-hover:scale-110 transition-transform" />
-                      <span>{isRu ? "Таймер" : "Timer"}</span>
-                    </div>
-                    <span className="text-[10px] text-gray-400">{isRu ? "Тиканье и гонг" : "Ticking & gong"}</span>
-                  </button>
+                  {sfxButtons.map((sfx) => (
+                    <Card
+                      key={sfx.id}
+                      variant="interactive"
+                      className={clsx('p-3 cursor-pointer flex flex-col gap-1', sfx.accentClass)}
+                      onClick={sfx.onPlay}
+                      role="button"
+                      tabIndex={0}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter' || e.key === ' ') {
+                          e.preventDefault();
+                          sfx.onPlay();
+                        }
+                      }}
+                      title={`${t('soundboard.play')}: ${t(sfx.titleKey)}`}
+                    >
+                      <div className="flex items-center gap-1.5 text-primary font-semibold text-xs">
+                        {sfx.icon}
+                        <span>{t(sfx.titleKey)}</span>
+                      </div>
+                      <span className="text-[11px] text-muted">{t(sfx.descKey)}</span>
+                    </Card>
+                  ))}
                 </div>
               </div>
 
-              {/* Section 2: Procedural Ambient Generators */}
               <div>
-                <div className="flex items-center justify-between mb-2.5">
-                  <h3 className="text-xs font-bold uppercase tracking-wider text-gray-400 flex items-center gap-1.5">
-                    <Music className="w-3.5 h-3.5 text-purple-400" />
-                    <span>{isRu ? "Процедурные эмбиенты (Синтез)" : "Procedural Ambients (Synthesis)"}</span>
-                  </h3>
-                  {currentAmbient && (
-                    <span className="flex items-center gap-1 text-[10px] text-emerald-400 font-mono">
-                      <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
-                      {isRu ? 'Играет' : 'Playing'}
-                    </span>
-                  )}
-                </div>
+                <SectionHeader
+                  title={t('soundboard.ambientSectionTitle')}
+                  icon={<Music className="w-3.5 h-3.5 text-semantic-magic" />}
+                  action={
+                    currentAmbient && (
+                      <Badge variant="heal" size="sm">
+                        {t('soundboard.playingBadge')}
+                      </Badge>
+                    )
+                  }
+                />
 
                 <div className="space-y-2">
-                  {AMBIENT_TRACKS.map((t) => {
-                    const isActive = currentAmbient === t.id;
-                    const ambientName = isRu ? t.name : (t.nameEn || t.name);
-                    const ambientDesc = isRu ? t.desc : (AMBIENT_DESCS_EN[t.id] || t.desc);
+                  {AMBIENT_TRACKS.map((track) => {
+                    const isActive = currentAmbient === track.id;
+                    const ambientName = isRu ? track.name : (track.nameEn || track.name);
+                    const ambientDesc = isRu ? track.desc : (track.descEn || track.desc);
 
                     return (
-                      <div
-                        key={t.id}
-                        onClick={() => audioService.toggleAmbientTrack(t.id)}
+                      <Card
+                        key={track.id}
+                        variant="interactive"
+                        active={isActive}
+                        onClick={() => audioService.toggleAmbientTrack(track.id)}
                         className={clsx(
-                          'p-3 rounded border flex items-center justify-between gap-3 cursor-pointer transition-all',
-                          isActive
-                            ? 'bg-gradient-to-r from-[#201728] to-[#171c26] border-purple-500 shadow-[0_0_15px_rgba(168,85,247,0.25)]'
-                            : 'bg-[#171c23] border-border-subtle hover:border-gold/40 hover:bg-[#1a2029]'
+                          'p-3 flex items-center justify-between gap-3 cursor-pointer',
+                          isActive && 'border-semantic-magic bg-active'
                         )}
                       >
                         <div className="flex items-center gap-3 min-w-0">
-                          <span className="shrink-0">
-                            {t.id === 'tavern' ? (
-                              <Music className="h-6 w-6 text-amber-400" />
-                            ) : t.id === 'dungeon' ? (
-                              <Key className="h-6 w-6 text-cyan-400" />
-                            ) : t.id === 'rain' ? (
-                              <CloudRain className="h-6 w-6 text-sky-400" />
-                            ) : t.id === 'campfire' ? (
-                              <Flame className="h-6 w-6 text-orange-400" />
-                            ) : t.id === 'drums' ? (
-                              <Swords className="h-6 w-6 text-red-400" />
-                            ) : (
-                              <Music className="h-6 w-6 text-gold" />
-                            )}
-                          </span>
+                          <span className="shrink-0">{getAmbientIcon(track.id)}</span>
                           <div className="min-w-0">
                             <div className="flex items-center gap-2">
                               <h4
                                 className={clsx(
-                                  'text-xs font-bold truncate',
-                                  isActive ? 'text-purple-200' : 'text-gray-200'
+                                  'text-xs font-semibold truncate',
+                                  isActive ? 'text-accent' : 'text-primary'
                                 )}
                               >
                                 {ambientName}
                               </h4>
                               {isActive && (
-                                <span className="text-[9px] font-mono px-1 py-0.2 rounded bg-purple-950 text-purple-300 border border-purple-700">
-                                  {isRu ? 'АКТИВЕН' : 'ACTIVE'}
-                                </span>
+                                <Badge variant="magic" size="sm">
+                                  {t('soundboard.activeUpper')}
+                                </Badge>
                               )}
                             </div>
-                            <p className="text-[10px] text-gray-400 truncate mt-0.5">
-                              {ambientDesc}
-                            </p>
+                            <p className="text-[11px] text-muted truncate mt-0.5">{ambientDesc}</p>
                           </div>
                         </div>
 
-                        <button
-                          type="button"
-                          title={isActive ? (isRu ? 'Остановить эмбиент' : 'Stop ambient') : (isRu ? 'Запустить эмбиент' : 'Play ambient')}
-                          className={clsx(
-                            'p-2 rounded-full border transition-all shrink-0 cursor-pointer',
+                        <Button
+                          variant={isActive ? 'primary' : 'outline'}
+                          size="xs"
+                          className="w-8 h-8 rounded-full px-0 shrink-0"
+                          title={
                             isActive
-                              ? 'bg-purple-600 border-purple-400 text-white shadow-md'
-                              : 'bg-card border-border-subtle text-gray-400 hover:text-white'
-                          )}
+                              ? t('soundboard.stopAmbient')
+                              : t('soundboard.playAmbient')
+                          }
                         >
                           {isActive ? (
                             <Square className="w-3.5 h-3.5 fill-current" />
                           ) : (
                             <Play className="w-3.5 h-3.5 fill-current ml-0.5" />
                           )}
-                        </button>
-                      </div>
+                        </Button>
+                      </Card>
                     );
                   })}
                 </div>
@@ -983,105 +977,7 @@ export function SoundboardDrawer({ isOpen, onClose }: SoundboardDrawerProps) {
             </div>
           )}
         </div>
-
-        {/* ================= FIXED BOTTOM NOW PLAYING BAR ================= */}
-        {currentCustomTrack && (
-          <div className="p-3 bg-[rgba(14,18,25,0.98)] border-t border-[rgba(255,255,255,0.1)] flex flex-col gap-2 shrink-0">
-            {/* Track Info & Scrubber */}
-            <div className="flex items-center justify-between text-xs">
-              <div className="truncate pr-2">
-                <span className="font-bold text-white text-xs truncate block">
-                  {currentCustomTrack.name}
-                </span>
-                <span className="text-[10px] text-gray-400 flex items-center gap-1">
-                  <Folder className="h-3 w-3 inline text-text-muted" />
-                  <span>{getTrackBadge(currentCustomTrack).label}</span>
-                </span>
-              </div>
-              <div className="font-mono text-[11px] text-gray-400 shrink-0">
-                <span className="text-white">{formatTime(currentTime)}</span> /{' '}
-                <span>{formatTime(duration)}</span>
-              </div>
-            </div>
-
-            {/* Scrubber slider */}
-            <input
-              type="range"
-              min="0"
-              max={duration || 100}
-              step="0.5"
-              value={currentTime}
-              onChange={(e) => audioService.seek(parseFloat(e.target.value))}
-              aria-label={isRu ? "Позиция воспроизведения трека" : "Track playback position"}
-              title={isRu ? `Позиция: ${formatTime(currentTime)} / ${formatTime(duration)}` : `Position: ${formatTime(currentTime)} / ${formatTime(duration)}`}
-              className="w-full h-1.5 bg-[#252f3a] rounded-lg appearance-none cursor-pointer accent-[#f5b920]"
-            />
-
-            {/* Player Controls */}
-            <div className="flex items-center justify-between pt-1">
-              <button
-                type="button"
-                onClick={() => audioService.toggleLoop(currentCustomTrack.id)}
-                title={currentCustomTrack.isLooping ? (isRu ? 'Повтор включен' : 'Loop enabled') : (isRu ? 'Повтор выключен' : 'Loop disabled')}
-                className={clsx(
-                  'p-1.5 rounded transition-colors cursor-pointer',
-                  currentCustomTrack.isLooping
-                    ? 'bg-gold/20 text-gold-light'
-                    : 'text-gray-400 hover:text-white'
-                )}
-              >
-                <Repeat className="w-4 h-4" />
-              </button>
-
-              <div className="flex items-center gap-2">
-                <button
-                  type="button"
-                  onClick={() => audioService.playPrevTrack()}
-                  className="p-1.5 rounded-full hover:bg-white/10 text-gray-300 hover:text-white transition-all cursor-pointer"
-                  title={isRu ? "Предыдущий трек" : "Previous track"}
-                >
-                  <SkipBack className="w-4 h-4" />
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() =>
-                    isCustomPlaying
-                      ? audioService.pauseTrack()
-                      : audioService.resumeTrack()
-                  }
-                  className="w-8 h-8 rounded-full bg-[#f5b920] hover:bg-[#fac742] text-black font-bold flex items-center justify-center shadow-md transition-transform active:scale-95 cursor-pointer"
-                  title={isCustomPlaying ? (isRu ? 'Пауза' : 'Pause') : (isRu ? 'Воспроизведение' : 'Play')}
-                >
-                  {isCustomPlaying ? (
-                    <Pause className="w-4 h-4 fill-current" />
-                  ) : (
-                    <Play className="w-4 h-4 fill-current ml-0.5" />
-                  )}
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => audioService.playNextTrack()}
-                  className="p-1.5 rounded-full hover:bg-white/10 text-gray-300 hover:text-white transition-all cursor-pointer"
-                  title={isRu ? "Следующий трек" : "Next track"}
-                >
-                  <SkipForward className="w-4 h-4" />
-                </button>
-              </div>
-
-              <button
-                type="button"
-                onClick={() => audioService.stopTrack()}
-                title={isRu ? "Остановить трек" : "Stop track"}
-                className="p-1.5 rounded text-gray-400 hover:text-rose-400 transition-colors cursor-pointer"
-              >
-                <Square className="w-4 h-4 fill-current" />
-              </button>
-            </div>
-          </div>
-        )}
       </div>
-    </div>
+    </Drawer>
   );
 }

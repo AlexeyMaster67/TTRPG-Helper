@@ -6,7 +6,6 @@ import {
   Swords,
   Check,
   RefreshCw,
-  X,
   PlusCircle,
   Users,
   Backpack,
@@ -15,14 +14,23 @@ import {
   BookOpen,
   UserCheck,
   Target,
+  Minus,
+  Plus,
 } from 'lucide-react';
 import { GeneratedLoot, LootMagicItem, LootMode, PartyCoinSplit } from '../../types/loot';
 import { lootService } from '../../services/lootService';
 import { usePartyStore } from '../../store/partyStore';
 import { useCombatStore } from '../../store/combatStore';
-import { useSettingsStore } from '../../store/settingsStore';
 import { DMG_MAGIC_TABLES_META, DmgMagicTableId } from '../../data/dmgMagicTables';
 import { localizeRarity, localizeItemType } from '../../utils/textUtils';
+import { useTranslation } from '../../i18n';
+import { Modal } from '../ui/Modal';
+import { Tabs, TabItem } from '../ui/Tabs';
+import { Button } from '../ui/Button';
+import { Input } from '../ui/Input';
+import { Select } from '../ui/Select';
+import { Card } from '../ui/Card';
+import { Badge } from '../ui/Badge';
 
 const DMG_MAGIC_TABLES_META_EN: Record<DmgMagicTableId, { name: string; desc: string; tierHint: string }> = {
   A: {
@@ -72,6 +80,56 @@ const DMG_MAGIC_TABLES_META_EN: Record<DmgMagicTableId, { name: string; desc: st
   },
 };
 
+const CR_OPTIONS = [
+  { value: '0.25', ru: 'КО 1/4 (Гоблины, скелеты, крысы)', en: 'CR 1/4 (Goblins, skeletons, rats)' },
+  { value: '1', ru: 'КО 1 (Лютоволк, шпион, гарпия)', en: 'CR 1 (Dire wolf, spy, harpy)' },
+  { value: '2', ru: 'КО 2 (Огр, разбойник-капитан, пегас)', en: 'CR 2 (Ogre, bandit captain, pegasus)' },
+  { value: '3', ru: 'КО 3 (Рыцарь, мумия, василиск)', en: 'CR 3 (Knight, mummy, basilisk)' },
+  { value: '4', ru: 'КО 4 (Эттин, ламия, призрак)', en: 'CR 4 (Ettin, lamia, ghost)' },
+  { value: '5', ru: 'КО 5 (Тролль, гладиатор, элементаль)', en: 'CR 5 (Troll, gladiator, elemental)' },
+  { value: '8', ru: 'КО 8 (Молодой зелёный дракон)', en: 'CR 8 (Young green dragon)' },
+  { value: '10', ru: 'КО 10 (Аболет, дева, каменный голем)', en: 'CR 10 (Aboleth, stone golem)' },
+  { value: '12', ru: 'КО 12 (Архимаг, военачальник)', en: 'CR 12 (Archmage, warlord)' },
+  { value: '15', ru: 'КО 15 (Пурпурный червь, мумия-лорд)', en: 'CR 15 (Purple worm, mummy lord)' },
+  { value: '17', ru: 'КО 17+ (Взрослый красный дракон, лич)', en: 'CR 17+ (Adult red dragon, lich)' },
+];
+
+const HOARD_TIER_OPTIONS = [
+  {
+    value: '1',
+    ru: 'Тир 1 (КО 0–4) — Начальный уровень (Самоцветы 10/50 зм, искусство 25 зм, Таблицы A–G)',
+    en: 'Tier 1 (CR 0–4) — Local Heroes (Gems 10/50 gp, art 25 gp, Tables A–G)',
+  },
+  {
+    value: '2',
+    ru: 'Тир 2 (КО 5–10) — Герои королевства (Самоцветы 50/100 зм, искусство 250 зм, Таблицы A–H)',
+    en: 'Tier 2 (CR 5–10) — Heroes of the Realm (Gems 50/100 gp, art 250 gp, Tables A–H)',
+  },
+  {
+    value: '3',
+    ru: 'Тир 3 (КО 11–16) — Защитники мира (Самоцветы 500 зм, искусство 750 зм, Таблицы C–H)',
+    en: 'Tier 3 (CR 11–16) — Masters of the Realm (Gems 500 gp, art 750 gp, Tables C–H)',
+  },
+  {
+    value: '4',
+    ru: 'Тир 4 (КО 17+) — Легенды мультивселенной (Самоцветы 1000 зм, искусство 750 зм, Таблица I)',
+    en: 'Tier 4 (CR 17+) — Masters of the World (Gems 1000 gp, art 750 gp, Table I)',
+  },
+];
+
+const MAGIC_CATEGORY_OPTIONS = [
+  { value: 'Any', ru: 'Любая категория (по правилам DMG)', en: 'Any category (DMG standard)' },
+  { value: 'Weapon', ru: 'Оружие', en: 'Weapon' },
+  { value: 'Armor', ru: 'Доспехи и щиты', en: 'Armor & Shields' },
+  { value: 'Potion', ru: 'Зелья', en: 'Potions' },
+  { value: 'Scroll', ru: 'Свитки', en: 'Scrolls' },
+  { value: 'Wondrous Item', ru: 'Чудесные предметы', en: 'Wondrous Items' },
+  { value: 'Ring', ru: 'Кольца', en: 'Rings' },
+  { value: 'Wand', ru: 'Волшебные палочки', en: 'Wands' },
+  { value: 'Rod', ru: 'Жезлы', en: 'Rods' },
+  { value: 'Staff', ru: 'Посохи', en: 'Staves' },
+];
+
 function localizeTierOrCr(tierOrCr: string, isRu: boolean): string {
   if (isRu) return tierOrCr;
   return tierOrCr
@@ -120,6 +178,8 @@ function localizeBracketInfo(bracket: string, isRu: boolean): string {
 
 function formatPartySplit(split: PartyCoinSplit, isRu: boolean): string {
   if (isRu) return split.summaryRu;
+  const extended = split as PartyCoinSplit & { summaryEn?: string };
+  if (extended.summaryEn) return extended.summaryEn;
   const count = split.playerCount;
   const eachParts: string[] = [];
   if (split.each.pp && split.each.pp > 0) eachParts.push(`${split.each.pp} pp`);
@@ -137,7 +197,6 @@ function formatPartySplit(split: PartyCoinSplit, isRu: boolean): string {
 
   const eachText = eachParts.length > 0 ? eachParts.join(', ') : '0 gp';
   const remText = remParts.length > 0 ? ` (to party treasury: ${remParts.join(', ')})` : '';
-
   return `Each (${count} players): ${eachText}${remText}`;
 }
 
@@ -147,7 +206,7 @@ interface LootGeneratorModalProps {
 }
 
 export const LootGeneratorModal: React.FC<LootGeneratorModalProps> = ({ isOpen, onClose }) => {
-  const language = useSettingsStore((s) => s.language);
+  const { t, language } = useTranslation();
   const isRu = language === 'ru';
   const partyMembers = usePartyStore((s) => s.members);
   const updateMember = usePartyStore((s) => s.updateMember);
@@ -161,7 +220,6 @@ export const LootGeneratorModal: React.FC<LootGeneratorModalProps> = ({ isOpen, 
   const [selectedMagicTable, setSelectedMagicTable] = useState<DmgMagicTableId>('F');
   const [playerCount, setPlayerCount] = useState<number>(Math.max(1, partyMembers.length || 4));
 
-  // d100 Die State (supports direct input and rolling)
   const [d100Value, setD100Value] = useState<number>(50);
   const [d100InputText, setD100InputText] = useState<string>('50');
   const [isRollingDie, setIsRollingDie] = useState<boolean>(false);
@@ -175,19 +233,16 @@ export const LootGeneratorModal: React.FC<LootGeneratorModalProps> = ({ isOpen, 
     setD100InputText(String(d100Value));
   }, [d100Value]);
 
-  if (!isOpen) return null;
-
   const enemyCombatants = combatants.filter((c) => !c.isPlayer);
 
-  // Handle rolling the d100 percentile tens die (10, 20, 30, 40, 50, 60, 70, 80, 90, 100)
   const handleRollD100 = () => {
     setIsRollingDie(true);
     let counter = 0;
     const interval = setInterval(() => {
       counter++;
-      const tens = (Math.floor(Math.random() * 10) + 1) * 10;
-      setD100Value(tens);
-      setD100InputText(String(tens));
+      const roll = Math.floor(Math.random() * 100) + 1;
+      setD100Value(roll);
+      setD100InputText(String(roll));
       if (counter > 8) {
         clearInterval(interval);
         setIsRollingDie(false);
@@ -195,13 +250,11 @@ export const LootGeneratorModal: React.FC<LootGeneratorModalProps> = ({ isOpen, 
     }, 40);
   };
 
-  // Handle manual input of d100 number (10, 20, 30 ... 100)
   const handleD100InputChange = (val: string) => {
     setD100InputText(val);
     const parsed = parseInt(val, 10);
     if (!isNaN(parsed)) {
-      const clamped = Math.max(10, Math.min(100, parsed));
-      setD100Value(clamped);
+      setD100Value(Math.max(1, Math.min(100, parsed)));
     }
   };
 
@@ -250,591 +303,481 @@ export const LootGeneratorModal: React.FC<LootGeneratorModalProps> = ({ isOpen, 
     if (!member) return;
 
     const itemName = !isRu && item.name_en ? item.name_en : item.name;
-    const currentNotes = member.notes ? `${member.notes}\n• [Inventory]: ${itemName}` : `• [Inventory]: ${itemName}`;
-    updateMember(member.id, { notes: currentNotes });
-    const notice = isRu
-      ? `Предмет "${itemName}" добавлен в заметки ${member.name}!`
-      : `Item "${itemName}" added to ${member.name}'s notes!`;
-    setAssignedItemNotice(notice);
+    const currentEquipment = member.equipment || [];
+    const newEquipment = [...currentEquipment, { id: 'eq-' + Date.now(), name: itemName, quantity: 1 }];
+    updateMember(member.id, { equipment: newEquipment });
+    setAssignedItemNotice(t('loot.assignedNotice', { item: itemName, hero: member.name }));
     setTimeout(() => setAssignedItemNotice(null), 3000);
   };
 
-  const getRarityBadgeColor = (rarity?: string) => {
+  const getRarityBadgeVariant = (rarity?: string) => {
     switch (rarity?.toLowerCase()) {
       case 'uncommon':
-        return 'bg-emerald-950/80 text-emerald-300 border-emerald-700/60 shadow-emerald-950/30';
+        return 'heal' as const;
       case 'rare':
-        return 'bg-sky-950/80 text-sky-300 border-sky-700/60 shadow-sky-950/30';
+        return 'info' as const;
       case 'very rare':
       case 'very_rare':
-        return 'bg-purple-950/80 text-purple-300 border-purple-700/60 shadow-purple-950/30';
+        return 'magic' as const;
       case 'legendary':
-        return 'bg-amber-950/80 text-amber-300 border-amber-500/80 shadow-amber-950/40';
+        return 'accent' as const;
       case 'artifact':
-        return 'bg-rose-950/90 text-rose-300 border-rose-500/80 shadow-rose-950/50';
+        return 'damage' as const;
       default:
-        return 'bg-zinc-800 text-zinc-300 border-zinc-700';
+        return 'neutral' as const;
     }
   };
 
+  const modeTabs: TabItem<LootMode>[] = [
+    {
+      id: 'individual',
+      label: t('loot.modeIndividual'),
+      icon: <Coins className="w-3.5 h-3.5" />,
+    },
+    {
+      id: 'hoard',
+      label: t('loot.modeHoard'),
+      icon: <Gem className="w-3.5 h-3.5" />,
+    },
+    {
+      id: 'magic_table',
+      label: t('loot.modeMagicTable'),
+      icon: <BookOpen className="w-3.5 h-3.5" />,
+    },
+    {
+      id: 'combat',
+      label: t('loot.modeCombat', { count: enemyCombatants.length }),
+      icon: <Swords className="w-3.5 h-3.5" />,
+    },
+  ];
+
+  const magicTableOptions = Object.values(DMG_MAGIC_TABLES_META).map((meta) => {
+    const enMeta = DMG_MAGIC_TABLES_META_EN[meta.id];
+    return {
+      value: meta.id,
+      label: isRu
+        ? `${meta.nameRu} — ${meta.tierHint}`
+        : `${enMeta?.name || meta.id} — ${enMeta?.tierHint || meta.tierHint}`,
+    };
+  });
+
+  const coinDenominations = lootResult
+    ? [
+        { key: 'pp', amount: lootResult.coins.pp, label: t('loot.coinPpShort'), dotClass: 'bg-semantic-info' },
+        { key: 'gp', amount: lootResult.coins.gp, label: t('loot.coinGpShort'), dotClass: 'bg-accent' },
+        { key: 'ep', amount: lootResult.coins.ep, label: t('loot.coinEpShort'), dotClass: 'bg-semantic-heal' },
+        { key: 'sp', amount: lootResult.coins.sp, label: t('loot.coinSpShort'), dotClass: 'bg-secondary' },
+        { key: 'cp', amount: lootResult.coins.cp, label: t('loot.coinCpShort'), dotClass: 'bg-semantic-warning' },
+      ].filter((c) => c.amount > 0)
+    : [];
+
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 backdrop-blur-md p-2 sm:p-4 overflow-y-auto select-none font-sans">
-      <div className="bg-[rgba(18,22,30,0.9)] backdrop-blur-2xl border border-[rgba(255,255,255,0.08)] rounded-glass-xl shadow-[0_20px_50px_rgba(0,0,0,0.7)] max-w-5xl w-full flex flex-col max-h-[92vh] overflow-hidden animate-in fade-in duration-200">
-        {/* Header */}
-        <div className="px-4 sm:px-6 py-3.5 sm:py-4 border-b border-[rgba(255,255,255,0.08)] flex items-center justify-between bg-[rgba(14,18,25,0.7)] gap-3">
-          <div className="flex items-center gap-3 min-w-0">
-            <div className="w-10 h-10 rounded-glass bg-amber-500/15 border border-amber-500/30 flex items-center justify-center text-amber-400 shadow-[0_0_12px_rgba(245,185,32,0.2)] shrink-0">
-              <Coins className="w-5 h-5" />
+    <Modal
+      isOpen={isOpen}
+      onClose={onClose}
+      size="xl"
+      icon={<Coins className="w-4 h-4" />}
+      title={
+        <div className="flex items-center gap-2 flex-wrap">
+          <span>{t('loot.modalTitle')}</span>
+          <Badge variant="accent" size="sm">
+            {t('encounters.system2024Tag')}
+          </Badge>
+        </div>
+      }
+      subtitle={t('loot.modalSubtitle')}
+      footer={
+        <Button variant="secondary" size="sm" onClick={onClose}>
+          {t('common.close')}
+        </Button>
+      }
+    >
+      <div className="space-y-5">
+        {/* d100 Loot Die Control Hub */}
+        <Card variant="elevated" className="border-border-accent/40 p-4 flex flex-col lg:flex-row items-start lg:items-center justify-between gap-4">
+          <div className="flex items-center gap-4 min-w-0">
+            <div
+              className={`relative w-14 h-14 sm:w-16 sm:h-16 shrink-0 rounded-lg border-2 border-border-accent bg-canvas flex flex-col items-center justify-center transition-transform ${
+                isRollingDie ? 'scale-105 rotate-6' : ''
+              }`}
+            >
+              <span className="text-[10px] font-semibold text-muted tracking-widest uppercase">
+                d100
+              </span>
+              <span className="text-xl font-bold text-accent font-mono tabular-nums tracking-tight">
+                {d100Value}
+              </span>
             </div>
+
             <div className="min-w-0">
-              <h2 className="text-base sm:text-lg font-bold text-white flex items-center gap-2 flex-wrap">
-                <span>{isRu ? "Генератор сокровищ и кубик d100" : "Loot Generator & d100 Die"}</span>
-                <span className="text-xs font-semibold px-2 py-0.5 rounded-full bg-amber-500/10 text-amber-400 border border-amber-500/30 shrink-0">
-                  D&D 2024 / DMG
-                </span>
-              </h2>
-              <p className="text-xs text-gray-400 break-words leading-relaxed">
-                {isRu
-                  ? "Кубик d100, официальные таблицы сокровищниц, распределение по отряду и прямой экспорт"
-                  : "d100 die, official DMG hoard tables, party distribution, and direct export"}
-              </p>
+              <div className="flex flex-wrap items-center gap-2">
+                <h3 className="text-sm font-semibold text-primary">{t('loot.tensDieTitle')}</h3>
+                <Badge variant="accent" size="sm" className="font-mono">
+                  {t('loot.tensFacesBadge')}
+                </Badge>
+              </div>
+              <p className="text-xs text-muted mt-0.5">{t('loot.tensDieDesc')}</p>
             </div>
           </div>
-          <button
-            onClick={onClose}
-            title={isRu ? "Закрыть" : "Close"}
-            aria-label={isRu ? "Закрыть" : "Close"}
-            className="p-1.5 rounded-glass text-gray-400 hover:text-white hover:bg-white/10 transition-colors shrink-0 cursor-pointer"
-          >
-            <X className="w-5 h-5" />
-          </button>
-        </div>
 
-        {/* Content Body */}
-        <div className="p-4 sm:p-6 overflow-y-auto flex-1 space-y-5">
-          {/* TOP: Dedicated d100 Loot Die Control Hub */}
-          <div className="bg-[rgba(24,29,40,0.65)] border border-amber-500/30 rounded-glass-xl p-4 shadow-lg flex flex-col lg:flex-row items-start lg:items-center justify-between gap-4">
-            <div className="flex items-center gap-4 min-w-0">
-              {/* Big Die Display */}
-              <div
-                className={`relative w-14 h-14 sm:w-16 sm:h-16 shrink-0 rounded-glass-lg bg-gradient-to-br from-amber-500 to-amber-700 p-0.5 shadow-lg shadow-amber-900/40 flex items-center justify-center transition-transform ${
-                  isRollingDie ? 'scale-110 rotate-12 animate-pulse' : ''
-                }`}
-              >
-                <div className="w-full h-full bg-[#0c0e14] rounded-[12px] flex flex-col items-center justify-center">
-                  <span className="text-[10px] font-bold text-amber-500/80 tracking-widest uppercase">d100</span>
-                  <span className="text-xl font-black text-amber-300 font-mono tracking-tighter">
-                    {d100Value}
-                  </span>
-                </div>
-              </div>
-
-              <div className="min-w-0">
-                <div className="flex flex-wrap items-center gap-2">
-                  <h3 className="text-sm font-bold text-white">{isRu ? "Кубик десятков d100" : "d100 Tens Die"}</h3>
-                  <span className="text-[11px] text-amber-400/90 bg-amber-500/10 px-2 py-0.5 rounded-full border border-amber-500/20 font-mono">
-                    {isRu ? "Грани: 10, 20, 30 ... 100" : "Faces: 10, 20, 30 ... 100"}
-                  </span>
-                </div>
-                <p className="text-xs text-gray-400 mt-0.5">
-                  {isRu
-                    ? "Каждая грань определяет строку в таблицах добычи DMG или ранг предмета"
-                    : "Each face determines a row in DMG loot tables or item rank"}
-                </p>
-              </div>
+          <div className="flex flex-wrap items-center gap-2.5 w-full lg:w-auto min-w-0">
+            <div className="w-24 shrink-0">
+              <Input
+                type="number"
+                numeric
+                min={1}
+                max={100}
+                step={10}
+                value={d100InputText}
+                onChange={(e) => handleD100InputChange(e.target.value)}
+                placeholder="50"
+                className="text-center font-semibold text-accent"
+              />
             </div>
 
-            {/* Die Input & Roll Actions */}
-            <div className="flex flex-wrap items-center gap-2.5 w-full lg:w-auto min-w-0">
-              {/* Direct numeric input */}
-              <div className="flex items-center bg-zinc-950 border border-zinc-800 rounded-xl px-2.5 py-1.5 focus-within:border-amber-500/80 shadow-inner shrink-0">
-                <span className="text-xs text-zinc-500 font-mono mr-2">d100:</span>
-                <input
-                  type="number"
-                  min="10"
-                  max="100"
-                  step="10"
-                  value={d100InputText}
-                  onChange={(e) => handleD100InputChange(e.target.value)}
-                  className="w-14 bg-transparent text-sm font-bold font-mono text-amber-300 focus:outline-none text-center"
-                  placeholder="50"
+            <div className="flex flex-wrap items-center gap-1 bg-canvas p-1 rounded-md border border-hairline max-w-full">
+              {[10, 20, 30, 40, 50, 60, 70, 80, 90, 100].map((preset) => (
+                <Button
+                  key={preset}
+                  variant={d100Value === preset ? 'primary' : 'ghost'}
+                  size="xs"
+                  active={d100Value === preset}
+                  onClick={() => setD100Preset(preset)}
+                  className="font-mono tabular-nums min-w-[28px] px-1.5"
+                >
+                  {preset}
+                </Button>
+              ))}
+            </div>
+
+            <Button
+              variant="primary"
+              size="sm"
+              onClick={handleRollD100}
+              disabled={isRollingDie}
+              title={t('loot.rollD100Tooltip')}
+              icon={<Dices className="w-4 h-4" />}
+              className="shrink-0"
+            >
+              {t('loot.rollDie')}
+            </Button>
+          </div>
+        </Card>
+
+        {/* Mode Tabs & Parameters */}
+        <Card variant="subtle" className="p-4 space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <Tabs
+              items={modeTabs}
+              activeId={mode}
+              onChange={(id) => setMode(id as LootMode)}
+              variant="segmented"
+              size="xs"
+            />
+
+            <div className="flex items-center gap-2 bg-canvas px-3 py-1.5 rounded-md border border-hairline text-xs">
+              <Users className="w-3.5 h-3.5 text-muted" />
+              <span className="text-muted">{t('loot.partyMembersColon')}</span>
+              <Button
+                variant="outline"
+                size="xs"
+                onClick={() => setPlayerCount((c) => Math.max(1, c - 1))}
+                title={t('loot.decreaseMembers')}
+                className="px-1.5"
+              >
+                <Minus className="w-3 h-3" />
+              </Button>
+              <span className="font-bold text-accent min-w-[16px] text-center font-mono tabular-nums">
+                {playerCount}
+              </span>
+              <Button
+                variant="outline"
+                size="xs"
+                onClick={() => setPlayerCount((c) => Math.min(12, c + 1))}
+                title={t('loot.increaseMembers')}
+                className="px-1.5"
+              >
+                <Plus className="w-3 h-3" />
+              </Button>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-4 pt-3 border-t border-hairline">
+            {mode === 'individual' && (
+              <div>
+                <label className="text-xs text-muted mb-1 block">
+                  {t('loot.crLabelColon')}
+                </label>
+                <Select
+                  value={String(selectedCr)}
+                  onChange={(e) => setSelectedCr(Number(e.target.value))}
+                  options={CR_OPTIONS.map((o) => ({ value: o.value, label: isRu ? o.ru : o.en }))}
                 />
               </div>
+            )}
 
-              {/* Quick Presets: The 10 faces of the d100 tens die */}
-              <div className="flex flex-wrap items-center gap-1 bg-zinc-950 p-1 rounded-xl border border-zinc-800 max-w-full">
-                {[10, 20, 30, 40, 50, 60, 70, 80, 90, 100].map((preset) => (
-                  <button
-                    key={preset}
-                    type="button"
-                    onClick={() => setD100Preset(preset)}
-                    className={`px-1.5 py-1 min-w-[26px] text-center rounded-lg text-xs font-mono font-bold leading-tight transition-colors shrink-0 ${
-                      d100Value === preset
-                        ? 'bg-amber-500/20 text-amber-300 border border-amber-500/40 shadow-sm'
-                        : 'text-zinc-400 hover:text-zinc-200 hover:bg-zinc-800'
-                    }`}
-                  >
-                    {preset}
-                  </button>
-                ))}
+            {mode === 'hoard' && (
+              <>
+                <div>
+                  <label className="text-xs text-muted mb-1 block">
+                    {t('loot.hoardTierColon')}
+                  </label>
+                  <Select
+                    value={String(selectedTier)}
+                    onChange={(e) => setSelectedTier(Number(e.target.value))}
+                    options={HOARD_TIER_OPTIONS.map((o) => ({
+                      value: o.value,
+                      label: isRu ? o.ru : o.en,
+                    }))}
+                  />
+                </div>
+                <div>
+                  <label className="text-xs text-muted mb-1 block">
+                    {t('loot.magicCategoryColon')}
+                  </label>
+                  <Select
+                    value={selectedCategory}
+                    onChange={(e) => setSelectedCategory(e.target.value)}
+                    options={MAGIC_CATEGORY_OPTIONS.map((o) => ({
+                      value: o.value,
+                      label: isRu ? o.ru : o.en,
+                    }))}
+                  />
+                </div>
+              </>
+            )}
+
+            {mode === 'magic_table' && (
+              <div className="md:col-span-2">
+                <label className="text-xs text-muted mb-1 block">
+                  {t('loot.magicTableColon')}
+                </label>
+                <Select
+                  value={selectedMagicTable}
+                  onChange={(e) => setSelectedMagicTable(e.target.value as DmgMagicTableId)}
+                  options={magicTableOptions}
+                />
+                <p className="text-[11px] text-muted mt-1 italic">
+                  {isRu
+                    ? DMG_MAGIC_TABLES_META[selectedMagicTable]?.descriptionRu
+                    : DMG_MAGIC_TABLES_META_EN[selectedMagicTable]?.desc ||
+                      DMG_MAGIC_TABLES_META[selectedMagicTable]?.descriptionRu}
+                </p>
               </div>
+            )}
 
-              {/* Roll button */}
-              <button
-                type="button"
-                onClick={handleRollD100}
-                disabled={isRollingDie}
-                title={isRu ? "Бросить кубик d100" : "Roll d100 die"}
-                className="px-3.5 py-2 rounded-xl bg-amber-500/10 hover:bg-amber-500/20 text-amber-300 border border-amber-500/40 text-xs font-bold flex items-center gap-1.5 active:scale-95 transition-all shadow-sm shrink-0"
+            {mode === 'combat' && (
+              <div className="md:col-span-2 flex items-center gap-2.5 text-xs text-muted bg-canvas p-2.5 rounded-md border border-hairline">
+                <Swords className="w-5 h-5 text-semantic-damage shrink-0" />
+                <span>
+                  {t('loot.combatLootDesc', {
+                    count: enemyCombatants.length,
+                    roll: d100Value,
+                  })}
+                </span>
+              </div>
+            )}
+
+            <div className="flex items-end">
+              <Button
+                variant="primary"
+                size="md"
+                onClick={handleGenerate}
+                disabled={isLoading}
+                className="w-full"
+                icon={<RefreshCw className="w-4 h-4" />}
               >
-                <Dices className={`w-4 h-4 ${isRollingDie ? 'animate-spin' : ''}`} />
-                {isRu ? 'Бросить' : 'Roll'}
-              </button>
+                {t('loot.generateBtnD100', { roll: d100Value })}
+              </Button>
             </div>
           </div>
+        </Card>
 
-          {/* Mode Tabs */}
-          <div className="bg-zinc-900/60 border border-zinc-800/80 rounded-2xl p-4 space-y-4">
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <div className="flex flex-wrap items-center gap-1.5 bg-zinc-950 p-1 rounded-xl border border-zinc-800">
-                <button
-                  type="button"
-                  onClick={() => setMode('individual')}
-                  className={`px-3 py-1.5 rounded-lg text-xs font-medium transition-all flex items-center gap-2 ${
-                    mode === 'individual'
-                      ? 'bg-amber-600/20 text-amber-300 border border-amber-500/40 shadow-sm'
-                      : 'text-zinc-400 hover:text-zinc-200'
-                  }`}
-                >
-                  <Coins className="w-3.5 h-3.5" />
-                  {isRu ? "Индивидуальная (КО)" : "Individual (CR)"}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setMode('hoard')}
-                  className={`px-3 py-1.5 rounded-lg text-xs font-medium transition-all flex items-center gap-2 ${
-                    mode === 'hoard'
-                      ? 'bg-amber-600/20 text-amber-300 border border-amber-500/40 shadow-sm'
-                      : 'text-zinc-400 hover:text-zinc-200'
-                  }`}
-                >
-                  <Gem className="w-3.5 h-3.5" />
-                  {isRu ? "Сокровищница (Тиры 1–4)" : "Hoard (Tiers 1–4)"}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setMode('magic_table')}
-                  className={`px-3 py-1.5 rounded-lg text-xs font-medium transition-all flex items-center gap-2 ${
-                    mode === 'magic_table'
-                      ? 'bg-purple-600/20 text-purple-300 border border-purple-500/40 shadow-sm'
-                      : 'text-zinc-400 hover:text-zinc-200'
-                  }`}
-                >
-                  <BookOpen className="w-3.5 h-3.5" />
-                  {isRu ? "Таблицы магии DMG (A–I)" : "DMG Magic Tables (A–I)"}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setMode('combat')}
-                  className={`px-3 py-1.5 rounded-lg text-xs font-medium transition-all flex items-center gap-2 ${
-                    mode === 'combat'
-                      ? 'bg-rose-600/20 text-rose-300 border border-rose-500/40 shadow-sm'
-                      : 'text-zinc-400 hover:text-zinc-200'
-                  }`}
-                >
-                  <Swords className="w-3.5 h-3.5" />
-                  {isRu ? `Добыча из боя (${enemyCombatants.length} врагов)` : `Encounter Loot (${enemyCombatants.length} foes)`}
-                </button>
-              </div>
+        {assignedItemNotice && (
+          <Card variant="subtle" className="p-3 border-semantic-save/40 text-semantic-save text-xs flex items-center gap-2">
+            <UserCheck className="w-4 h-4 shrink-0" />
+            <span>{assignedItemNotice}</span>
+          </Card>
+        )}
 
-              {/* Party Player Count */}
-              <div className="flex items-center gap-2 bg-zinc-950 px-3 py-1.5 rounded-xl border border-zinc-800 text-xs">
-                <Users className="w-3.5 h-3.5 text-zinc-400" />
-                <span className="text-zinc-400">{isRu ? "Героев в отряде:" : "Party Members:"}</span>
-                <button
-                  type="button"
-                  onClick={() => setPlayerCount((c) => Math.max(1, c - 1))}
-                  title={isRu ? "Уменьшить число участников" : "Decrease member count"}
-                  className="w-5 h-5 rounded-md bg-zinc-800 hover:bg-zinc-700 text-zinc-200 flex items-center justify-center font-bold"
-                >
-                  -
-                </button>
-                <span className="font-bold text-amber-300 min-w-[16px] text-center font-mono">
-                  {playerCount}
-                </span>
-                <button
-                  type="button"
-                  onClick={() => setPlayerCount((c) => Math.min(12, c + 1))}
-                  title={isRu ? "Увеличить число участников" : "Increase member count"}
-                  className="w-5 h-5 rounded-md bg-zinc-800 hover:bg-zinc-700 text-zinc-200 flex items-center justify-center font-bold"
-                >
-                  +
-                </button>
-              </div>
-            </div>
-
-            {/* Mode-Specific Parameters */}
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-4 pt-2 border-t border-zinc-800/60">
-              {mode === 'individual' && (
-                <div>
-                  <label className="text-xs text-zinc-400 mb-1 block">
-                    {isRu ? "Класс опасности (КО / CR):" : "Challenge Rating (CR):"}
-                  </label>
-                  <select
-                    value={selectedCr}
-                    onChange={(e) => setSelectedCr(Number(e.target.value))}
-                    className="w-full bg-zinc-950 border border-zinc-800 rounded-xl px-3 py-2 text-sm text-zinc-100 focus:outline-none focus:border-amber-500"
-                  >
-                    <option value="0.25">{isRu ? "КО 1/4 (Гоблины, скелеты, крысы)" : "CR 1/4 (Goblins, skeletons, rats)"}</option>
-                    <option value="1">{isRu ? "КО 1 (Лютоволк, шпион, гарпия)" : "CR 1 (Dire wolf, spy, harpy)"}</option>
-                    <option value="2">{isRu ? "КО 2 (Огр, разбойник-капитан, пегас)" : "CR 2 (Ogre, bandit captain, pegasus)"}</option>
-                    <option value="3">{isRu ? "КО 3 (Рыцарь, мумия, василиск)" : "CR 3 (Knight, mummy, basilisk)"}</option>
-                    <option value="4">{isRu ? "КО 4 (Эттин, ламия, призрак)" : "CR 4 (Ettin, lamia, ghost)"}</option>
-                    <option value="5">{isRu ? "КО 5 (Тролль, гладиатор, элементаль)" : "CR 5 (Troll, gladiator, elemental)"}</option>
-                    <option value="8">{isRu ? "КО 8 (Молодой зелёный дракон)" : "CR 8 (Young green dragon)"}</option>
-                    <option value="10">{isRu ? "КО 10 (Аболет, дева, каменный голем)" : "CR 10 (Aboleth, stone golem)"}</option>
-                    <option value="12">{isRu ? "КО 12 (Архимаг, военачальник)" : "CR 12 (Archmage, warlord)"}</option>
-                    <option value="15">{isRu ? "КО 15 (Пурпурный червь, мумия-лорд)" : "CR 15 (Purple worm, mummy lord)"}</option>
-                    <option value="17">{isRu ? "КО 17+ (Взрослый красный дракон, лич)" : "CR 17+ (Adult red dragon, lich)"}</option>
-                  </select>
-                </div>
-              )}
-
-              {mode === 'hoard' && (
-                <>
-                  <div>
-                    <label className="text-xs text-zinc-400 mb-1 block">
-                      {isRu ? "Тир сокровищницы:" : "Hoard Tier:"}
-                    </label>
-                    <select
-                      value={selectedTier}
-                      onChange={(e) => setSelectedTier(Number(e.target.value))}
-                      className="w-full bg-zinc-950 border border-zinc-800 rounded-xl px-3 py-2 text-sm text-zinc-100 focus:outline-none focus:border-amber-500"
-                    >
-                      <option value="1">
-                        {isRu
-                          ? "Тир 1 (КО 0–4) — Начальный уровень (Самоцветы 10/50 зм, искусство 25 зм, Таблицы A–G)"
-                          : "Tier 1 (CR 0–4) — Local Heroes (Gems 10/50 gp, art 25 gp, Tables A–G)"}
-                      </option>
-                      <option value="2">
-                        {isRu
-                          ? "Тир 2 (КО 5–10) — Герои королевства (Самоцветы 50/100 зм, искусство 250 зм, Таблицы A–H)"
-                          : "Tier 2 (CR 5–10) — Heroes of the Realm (Gems 50/100 gp, art 250 gp, Tables A–H)"}
-                      </option>
-                      <option value="3">
-                        {isRu
-                          ? "Тир 3 (КО 11–16) — Защитники мира (Самоцветы 500 зм, искусство 750 зм, Таблицы C–H)"
-                          : "Tier 3 (CR 11–16) — Masters of the Realm (Gems 500 gp, art 750 gp, Tables C–H)"}
-                      </option>
-                      <option value="4">
-                        {isRu
-                          ? "Тир 4 (КО 17+) — Легенды мультивселенной (Самоцветы 1000 зм, искусство 750 зм, Таблица I)"
-                          : "Tier 4 (CR 17+) — Masters of the World (Gems 1000 gp, art 750 gp, Table I)"}
-                      </option>
-                    </select>
-                  </div>
-                  <div>
-                    <label className="text-xs text-zinc-400 mb-1 block">
-                      {isRu ? "Категория магии (приоритет):" : "Magic Category (Priority):"}
-                    </label>
-                    <select
-                      value={selectedCategory}
-                      onChange={(e) => setSelectedCategory(e.target.value)}
-                      className="w-full bg-zinc-950 border border-zinc-800 rounded-xl px-3 py-2 text-sm text-zinc-100 focus:outline-none focus:border-amber-500"
-                    >
-                      <option value="Any">{isRu ? "Любая категория (по правилам DMG)" : "Any category (DMG standard)"}</option>
-                      <option value="Weapon">{isRu ? "Оружие" : "Weapon"}</option>
-                      <option value="Armor">{isRu ? "Доспехи и щиты" : "Armor & Shields"}</option>
-                      <option value="Potion">{isRu ? "Зелья" : "Potions"}</option>
-                      <option value="Scroll">{isRu ? "Свитки" : "Scrolls"}</option>
-                      <option value="Wondrous Item">{isRu ? "Чудесные предметы" : "Wondrous Items"}</option>
-                      <option value="Ring">{isRu ? "Кольца" : "Rings"}</option>
-                      <option value="Wand">{isRu ? "Волшебные палочки" : "Wands"}</option>
-                      <option value="Rod">{isRu ? "Жезлы" : "Rods"}</option>
-                      <option value="Staff">{isRu ? "Посохи" : "Staves"}</option>
-                    </select>
-                  </div>
-                </>
-              )}
-
-              {mode === 'magic_table' && (
-                <div className="md:col-span-2">
-                  <label className="text-xs text-zinc-400 mb-1 block">
-                    {isRu ? "Официальная таблица предметов DMG:" : "Official DMG Magic Item Table:"}
-                  </label>
-                  <select
-                    value={selectedMagicTable}
-                    onChange={(e) => setSelectedMagicTable(e.target.value as DmgMagicTableId)}
-                    className="w-full bg-zinc-950 border border-zinc-800 rounded-xl px-3 py-2 text-sm text-zinc-100 focus:outline-none focus:border-purple-500"
-                  >
-                    {Object.values(DMG_MAGIC_TABLES_META).map((meta) => {
-                      const enMeta = DMG_MAGIC_TABLES_META_EN[meta.id];
-                      return (
-                        <option key={meta.id} value={meta.id}>
-                          {isRu
-                            ? `${meta.nameRu} — ${meta.tierHint}`
-                            : `${enMeta?.name || meta.id} — ${enMeta?.tierHint || meta.tierHint}`}
-                        </option>
-                      );
-                    })}
-                  </select>
-                  <p className="text-[11px] text-zinc-400 mt-1 italic">
-                    {isRu
-                      ? DMG_MAGIC_TABLES_META[selectedMagicTable]?.descriptionRu
-                      : DMG_MAGIC_TABLES_META_EN[selectedMagicTable]?.desc || DMG_MAGIC_TABLES_META[selectedMagicTable]?.descriptionRu}
-                  </p>
-                </div>
-              )}
-
-              {mode === 'combat' && (
-                <div className="md:col-span-2 flex items-center gap-2.5 text-xs text-zinc-400 bg-zinc-950 p-2.5 rounded-xl border border-zinc-800">
-                  <Swords className="w-5 h-5 text-rose-400 shrink-0" />
-                  <span>
-                    {isRu
-                      ? `Добыча рассчитывается от силы ${enemyCombatants.length} противников в бою. Бросок d100 (${d100Value}) определяет удачу обыска: от скудных остатков (d100 < 30) до скрытых тайников командира с самоцветами (d100 > 90).`
-                      : `Loot is calculated from the strength of ${enemyCombatants.length} defeated foes. The d100 (${d100Value}) roll determines fortune: from meager scraps (d100 < 30) to commander's hidden caches with gems (d100 > 90).`}
+        {lootResult && (
+          <div className="space-y-4">
+            {lootResult.bracketInfo && (
+              <Card variant="subtle" className="px-4 py-2 border-border-accent/40 text-xs text-accent flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-2 min-w-0">
+                  <span className="font-semibold shrink-0 flex items-center gap-1.5">
+                    <Target className="h-3.5 w-3.5 inline" />
+                    <span>
+                      {t('loot.d100ResultColon', { roll: lootResult.d100Roll ?? d100Value })}
+                    </span>
+                  </span>
+                  <span className="break-words text-primary">
+                    {localizeBracketInfo(lootResult.bracketInfo, isRu)}
                   </span>
                 </div>
-              )}
+                <span className="text-[11px] font-mono text-muted shrink-0">
+                  {localizeTierOrCr(lootResult.tierOrCr, isRu)}
+                </span>
+              </Card>
+            )}
 
-              <div className="flex items-end">
-                <button
-                  type="button"
-                  onClick={handleGenerate}
-                  disabled={isLoading}
-                  className="w-full bg-gold hover:bg-gold-light text-[#12181c] font-black py-2.5 px-4 rounded-xl flex items-center justify-center gap-2 shadow-gold-glow transition-all active:scale-[0.98] disabled:opacity-50"
-                >
-                  <RefreshCw className={`w-4 h-4 ${isLoading ? 'animate-spin' : ''}`} />
-                  {isRu
-                    ? `Сгенерировать добычу по d100 (${d100Value})`
-                    : `Generate Loot with d100 (${d100Value})`}
-                </button>
-              </div>
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+              <Card variant="subtle" className="p-4 flex flex-col justify-between min-w-0">
+                <div className="text-xs text-muted flex items-center justify-between">
+                  <span>{t('loot.totalValueLabel')}</span>
+                  <Coins className="w-4 h-4 text-accent shrink-0" />
+                </div>
+                <div className="mt-2 text-2xl font-bold text-accent font-mono tabular-nums tracking-tight">
+                  ~{lootResult.totalGpEquivalent}{' '}
+                  <span className="text-sm font-semibold">{t('loot.coinGpShort')}</span>
+                </div>
+                <div className="text-[11px] text-dim mt-1">
+                  {t('loot.modeColon')}
+                  {localizeTierOrCr(lootResult.tierOrCr, isRu)}
+                </div>
+              </Card>
+
+              <Card variant="subtle" className="p-4 md:col-span-2 flex flex-col justify-between min-w-0">
+                <div className="text-xs text-muted flex items-center justify-between mb-2 flex-wrap gap-1">
+                  <span>{t('loot.coinDropsTitle')}</span>
+                  <span className="text-[11px] text-dim">{t('loot.allDenominationsNote')}</span>
+                </div>
+                <div className="flex flex-wrap gap-2">
+                  {coinDenominations.length > 0 ? (
+                    coinDenominations.map((coin) => (
+                      <div
+                        key={coin.key}
+                        className="px-2.5 py-1.5 rounded-md bg-canvas border border-hairline text-primary font-mono tabular-nums text-sm flex items-center gap-1.5 shrink-0"
+                      >
+                        <span className={`w-2.5 h-2.5 rounded-full inline-block shrink-0 ${coin.dotClass}`} />
+                        <span className="font-bold">{coin.amount}</span>
+                        <span className="text-xs text-muted">{coin.label}</span>
+                      </div>
+                    ))
+                  ) : (
+                    <span className="text-xs text-dim italic">{t('loot.noCoinsDropped')}</span>
+                  )}
+                </div>
+              </Card>
             </div>
-          </div>
 
-          {/* Assigned notice banner */}
-          {assignedItemNotice && (
-            <div className="p-3 rounded-xl bg-sky-950/60 border border-sky-700/60 text-sky-200 text-xs flex items-center gap-2 animate-in fade-in">
-              <UserCheck className="w-4 h-4 text-sky-400" />
-              <span>{assignedItemNotice}</span>
-            </div>
-          )}
-
-          {/* Result Display */}
-          {lootResult && (
-            <div className="space-y-4 animate-in fade-in slide-in-from-bottom-2 duration-200">
-              {/* Table Bracket readout badge */}
-              {lootResult.bracketInfo && (
-                <div className="px-4 py-2 rounded-xl bg-amber-950/30 border border-amber-500/30 text-xs text-amber-300 flex flex-wrap items-center justify-between gap-2">
-                  <div className="flex items-center gap-2 min-w-0">
-                    <span className="font-bold shrink-0 flex items-center gap-1.5">
-                      <Target className="h-3.5 w-3.5 text-amber-400 inline" />
-                      <span>{isRu ? `Результат d100 (${lootResult.d100Roll ?? d100Value}):` : `d100 Result (${lootResult.d100Roll ?? d100Value}):`}</span>
+            {lootResult.totalGpEquivalent > 0 && (
+              <Card variant="subtle" className="border-semantic-heal/30 p-3.5 flex flex-col md:flex-row items-start md:items-center justify-between gap-3 min-w-0">
+                <div className="flex items-start sm:items-center gap-2 min-w-0 flex-1">
+                  <Users className="w-4 h-4 text-semantic-heal shrink-0 mt-0.5 sm:mt-0" />
+                  <div className="text-xs font-medium text-primary min-w-0 break-words leading-relaxed">
+                    <span className="text-semantic-heal font-semibold mr-1.5">
+                      {t('loot.splitAcross', { count: lootResult.partySplit.playerCount })}
                     </span>
-                    <span className="break-words">{localizeBracketInfo(lootResult.bracketInfo, isRu)}</span>
-                  </div>
-                  <span className="text-[11px] font-mono text-zinc-400 shrink-0">{localizeTierOrCr(lootResult.tierOrCr, isRu)}</span>
-                </div>
-              )}
-
-              {/* Summary Cards */}
-              <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
-                {/* Total Value */}
-                <div className="bg-zinc-900/60 border border-zinc-800 rounded-xl p-4 flex flex-col justify-between min-w-0">
-                  <div className="text-xs text-zinc-400 flex items-center justify-between">
-                    <span>{isRu ? "Общая ценность" : "Total Value"}</span>
-                    <Coins className="w-4 h-4 text-amber-400 shrink-0" />
-                  </div>
-                  <div className="mt-2 text-2xl font-black text-amber-400 tracking-tight">
-                    ~{lootResult.totalGpEquivalent} <span className="text-sm font-semibold">{isRu ? 'зм' : 'gp'}</span>
-                  </div>
-                  <div className="text-[11px] text-zinc-500 mt-1">
-                    {isRu ? "Режим: " : "Mode: "}{localizeTierOrCr(lootResult.tierOrCr, isRu)}
-                  </div>
-                </div>
-
-                {/* Coins details */}
-                <div className="bg-zinc-900/60 border border-zinc-800 rounded-xl p-4 md:col-span-2 flex flex-col justify-between min-w-0">
-                  <div className="text-xs text-zinc-400 flex items-center justify-between mb-2 flex-wrap gap-1">
-                    <span>{isRu ? "Выпавшие монеты" : "Coin Drops"}</span>
-                    <span className="text-[11px] text-zinc-500">
-                      {isRu ? "Все номиналы D&D 2024" : "All D&D 2024 denominations"}
+                    <span className="break-words leading-relaxed">
+                      {formatPartySplit(lootResult.partySplit, isRu)}
                     </span>
                   </div>
-                  <div className="flex flex-wrap gap-2">
-                    {lootResult.coins.pp > 0 && (
-                      <div className="px-2.5 py-1.5 rounded-lg bg-zinc-800 border border-zinc-700 text-zinc-100 font-mono text-sm flex items-center gap-1.5 shadow-inner shrink-0">
-                        <span className="w-2.5 h-2.5 rounded-full bg-cyan-400 inline-block shadow-sm shrink-0" />
-                        <span className="font-bold">{lootResult.coins.pp}</span>
-                        <span className="text-xs text-zinc-400">{isRu ? 'пм' : 'pp'}</span>
-                      </div>
-                    )}
-                    {lootResult.coins.gp > 0 && (
-                      <div className="px-2.5 py-1.5 rounded-lg bg-amber-950/40 border border-amber-600/40 text-amber-300 font-mono text-sm flex items-center gap-1.5 shadow-inner shrink-0">
-                        <span className="w-2.5 h-2.5 rounded-full bg-amber-400 inline-block shadow-sm shrink-0" />
-                        <span className="font-bold">{lootResult.coins.gp}</span>
-                        <span className="text-xs text-amber-500/80">{isRu ? 'зм' : 'gp'}</span>
-                      </div>
-                    )}
-                    {lootResult.coins.ep > 0 && (
-                      <div className="px-2.5 py-1.5 rounded-lg bg-emerald-950/30 border border-emerald-700/40 text-emerald-300 font-mono text-sm flex items-center gap-1.5 shadow-inner shrink-0">
-                        <span className="w-2.5 h-2.5 rounded-full bg-emerald-400 inline-block shadow-sm shrink-0" />
-                        <span className="font-bold">{lootResult.coins.ep}</span>
-                        <span className="text-xs text-emerald-500/80">{isRu ? 'эм' : 'ep'}</span>
-                      </div>
-                    )}
-                    {lootResult.coins.sp > 0 && (
-                      <div className="px-2.5 py-1.5 rounded-lg bg-slate-900 border border-slate-700 text-slate-300 font-mono text-sm flex items-center gap-1.5 shadow-inner shrink-0">
-                        <span className="w-2.5 h-2.5 rounded-full bg-slate-300 inline-block shadow-sm shrink-0" />
-                        <span className="font-bold">{lootResult.coins.sp}</span>
-                        <span className="text-xs text-slate-400">{isRu ? 'см' : 'sp'}</span>
-                      </div>
-                    )}
-                    {lootResult.coins.cp > 0 && (
-                      <div className="px-2.5 py-1.5 rounded-lg bg-orange-950/30 border border-orange-800/40 text-orange-300 font-mono text-sm flex items-center gap-1.5 shadow-inner shrink-0">
-                        <span className="w-2.5 h-2.5 rounded-full bg-amber-700 inline-block shadow-sm shrink-0" />
-                        <span className="font-bold">{lootResult.coins.cp}</span>
-                        <span className="text-xs text-orange-400/80">{isRu ? 'мм' : 'cp'}</span>
-                      </div>
-                    )}
-                    {lootResult.coins.gp === 0 &&
-                      lootResult.coins.sp === 0 &&
-                      lootResult.coins.cp === 0 &&
-                      lootResult.coins.pp === 0 &&
-                      lootResult.coins.ep === 0 && (
-                        <span className="text-xs text-zinc-500 italic">{isRu ? "Монет не выпало" : "No coins dropped"}</span>
-                      )}
-                  </div>
                 </div>
-              </div>
 
-              {/* Party Share Banner */}
-              {lootResult.totalGpEquivalent > 0 && (
-                <div className="bg-emerald-950/25 border border-emerald-800/40 rounded-xl p-3.5 flex flex-col md:flex-row items-start md:items-center justify-between gap-3 min-w-0">
-                  <div className="flex items-start sm:items-center gap-2 min-w-0 flex-1">
-                    <Users className="w-4 h-4 text-emerald-400 shrink-0 mt-0.5 sm:mt-0" />
-                    <div className="text-xs font-medium text-zinc-200 min-w-0 break-words leading-relaxed">
-                      <span className="text-emerald-400 font-semibold mr-1.5">
-                        {isRu ? `Делёж на ${lootResult.partySplit.playerCount} участников:` : `Split across ${lootResult.partySplit.playerCount} party members:`}
-                      </span>
-                      <span className="break-words leading-relaxed">{formatPartySplit(lootResult.partySplit, isRu)}</span>
-                    </div>
-                  </div>
-
-                  <button
-                    type="button"
-                    onClick={handleDepositToTreasury}
-                    disabled={addedToTreasury}
-                    className={`px-3.5 py-1.5 rounded-lg text-xs font-bold transition-all flex items-center gap-1.5 shadow-md shrink-0 w-full sm:w-auto justify-center ${
-                      addedToTreasury
-                        ? 'bg-emerald-950 border border-emerald-700/60 text-emerald-300 opacity-90'
-                        : 'bg-emerald-600 hover:bg-emerald-500 text-white active:scale-95'
-                    }`}
-                  >
-                    {addedToTreasury ? (
-                      <>
-                        <Check className="w-3.5 h-3.5 text-emerald-300" />
-                        {isRu ? 'Внесено в казну' : 'Deposited to Treasury'}
-                      </>
+                <Button
+                  variant={addedToTreasury ? 'outline' : 'success'}
+                  size="sm"
+                  onClick={handleDepositToTreasury}
+                  disabled={addedToTreasury}
+                  icon={
+                    addedToTreasury ? (
+                      <Check className="w-3.5 h-3.5" />
                     ) : (
-                      <>
-                        <PlusCircle className="w-3.5 h-3.5" />
-                        {isRu ? 'Пополнить казну отряда' : 'Deposit to Treasury'}
-                      </>
-                    )}
-                  </button>
-                </div>
-              )}
+                      <PlusCircle className="w-3.5 h-3.5" />
+                    )
+                  }
+                  className="shrink-0 w-full sm:w-auto"
+                >
+                  {addedToTreasury ? t('loot.depositedBtn') : t('loot.depositTreasury')}
+                </Button>
+              </Card>
+            )}
 
-              {/* Items & Valuables Sections */}
-              {lootResult.magicItems.length === 0 &&
-              lootResult.valuables.length === 0 &&
-              lootResult.trinkets.length === 0 ? (
-                <div className="p-4 rounded-xl bg-zinc-900/30 border border-zinc-800/60 text-center text-xs text-zinc-500 italic">
-                  {isRu ? "Магических артефактов и самоцветов при этом броске d100 не выпало." : "No magic items or gemstones dropped on this d100 roll."}
-                </div>
-              ) : (
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                  {/* Magic Items */}
-                  {lootResult.magicItems.length > 0 && (
-                    <div className="bg-zinc-900/40 border border-zinc-800 rounded-xl p-4 space-y-3 min-w-0">
-                      <h3 className="text-xs font-bold text-zinc-300 uppercase tracking-wider flex items-center gap-2">
-                        <Sparkles className="w-4 h-4 text-purple-400 shrink-0" />
-                        {isRu ? `Магические предметы (${lootResult.magicItems.length})` : `Magic Items (${lootResult.magicItems.length})`}
-                      </h3>
+            {lootResult.magicItems.length === 0 &&
+            lootResult.valuables.length === 0 &&
+            lootResult.trinkets.length === 0 ? (
+              <Card variant="subtle" className="p-4 text-center text-xs text-dim italic">
+                {t('loot.noMagicDropped')}
+              </Card>
+            ) : (
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                {lootResult.magicItems.length > 0 && (
+                  <Card variant="subtle" className="p-4 space-y-3 min-w-0">
+                    <h3 className="text-xs font-semibold text-secondary uppercase tracking-wider flex items-center gap-2">
+                      <Sparkles className="w-4 h-4 text-semantic-magic shrink-0" />
+                      {t('loot.magicItemsCount', { count: lootResult.magicItems.length })}
+                    </h3>
 
-                      <div className="space-y-2.5">
-                        {lootResult.magicItems.map((item, idx) => {
-                          const primaryName = !isRu && item.name_en ? item.name_en : item.name;
-                          const secondaryName = !isRu && item.name_en ? item.name : item.name_en;
+                    <div className="space-y-2.5">
+                      {lootResult.magicItems.map((item, idx) => {
+                        const primaryName = !isRu && item.name_en ? item.name_en : item.name;
+                        const secondaryName = !isRu && item.name_en ? item.name : item.name_en;
 
-                          return (
-                            <div
-                              key={idx}
-                              className="p-3.5 rounded-xl bg-zinc-950 border border-zinc-800/90 hover:border-zinc-700 transition-colors space-y-2"
-                            >
-                              <div className="flex items-start justify-between gap-2 flex-wrap sm:flex-nowrap">
-                                <div className="min-w-0 flex-1">
-                                  <span className="text-sm font-bold text-zinc-100 block break-words leading-snug">
-                                    {primaryName}
-                                  </span>
-                                  {secondaryName && (
-                                    <span className="text-[11px] text-zinc-500 italic font-mono block break-words leading-tight mt-0.5">
-                                      {secondaryName}
-                                    </span>
-                                  )}
-                                </div>
-                                <span
-                                  className={`text-[10px] font-bold px-2 py-0.5 rounded-md border shrink-0 whitespace-nowrap leading-tight ${getRarityBadgeColor(
-                                    item.rarity
-                                  )}`}
-                                >
-                                  {localizeRarity(item.rarity, language)}
+                        return (
+                          <Card key={idx} variant="surface" className="p-3.5 space-y-2">
+                            <div className="flex items-start justify-between gap-2 flex-wrap sm:flex-nowrap">
+                              <div className="min-w-0 flex-1">
+                                <span className="text-sm font-semibold text-primary block break-words leading-snug">
+                                  {primaryName}
                                 </span>
-                              </div>
-
-                              <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-zinc-400 font-mono">
-                                {item.type && (
-                                  <span className="bg-zinc-900 px-2 py-0.5 rounded border border-zinc-800 break-words max-w-full leading-tight">
-                                    {localizeItemType(item.type, language)}
-                                  </span>
-                                )}
-                                {item.attunement && (
-                                  <span className="bg-amber-950/40 text-amber-300 px-2 py-0.5 rounded border border-amber-600/30 whitespace-nowrap leading-tight">
-                                    {isRu ? "Требует настройки" : "Requires Attunement"}
-                                  </span>
-                                )}
-                                {item.cost_gp && (
-                                  <span className="text-amber-400 font-bold ml-auto shrink-0 whitespace-nowrap leading-tight">
-                                    {item.cost_gp} {isRu ? 'зм' : 'gp'}
+                                {secondaryName && secondaryName !== primaryName && (
+                                  <span className="text-[11px] text-dim italic font-mono block break-words leading-tight mt-0.5">
+                                    {secondaryName}
                                   </span>
                                 )}
                               </div>
+                              <Badge
+                                variant={getRarityBadgeVariant(item.rarity)}
+                                size="sm"
+                                className="shrink-0 whitespace-nowrap"
+                              >
+                                {localizeRarity(item.rarity, language)}
+                              </Badge>
+                            </div>
 
-                              {item.tableSource && (
-                                <div className="text-[10px] text-zinc-500 italic bg-zinc-900/60 p-1.5 rounded border border-zinc-800/60 break-words leading-tight">
-                                  {isRu ? "Источник: " : "Source: "}{localizeBracketInfo(item.tableSource, isRu)}
-                                </div>
+                            <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-muted font-mono">
+                              {item.type && (
+                                <Badge variant="neutral" size="sm">
+                                  {localizeItemType(item.type, language)}
+                                </Badge>
                               )}
-
-                              {item.desc && (
-                                <p
-                                  className="text-xs text-zinc-300 leading-relaxed mt-1 break-words line-clamp-2 hover:line-clamp-none cursor-pointer transition-all"
-                                  title={isRu ? "Нажмите, чтобы развернуть/свернуть описание" : "Click to expand/collapse description"}
-                                >
-                                  {item.desc}
-                                </p>
+                              {item.attunement && (
+                                <Badge variant="accent" size="sm">
+                                  {t('loot.requiresAttunement')}
+                                </Badge>
                               )}
+                              {item.cost_gp && (
+                                <span className="text-accent font-semibold ml-auto shrink-0 whitespace-nowrap tabular-nums">
+                                  {item.cost_gp} {t('loot.coinGpShort')}
+                                </span>
+                              )}
+                            </div>
 
-                              {/* Give Item to Player Dropdown */}
-                              {partyMembers.length > 0 && (
-                                <div className="pt-2 border-t border-zinc-800/80 flex flex-wrap sm:flex-nowrap items-center justify-between gap-2 min-w-0">
-                                  <span className="text-[11px] text-zinc-400 flex items-center gap-1 shrink-0">
-                                    <Users className="w-3 h-3 text-zinc-400" />
-                                    {isRu ? "Передать герою:" : "Give to hero:"}
-                                  </span>
-                                  <select
+                            {item.tableSource && (
+                              <div className="text-[10px] text-dim italic bg-elevated p-1.5 rounded border border-hairline break-words leading-tight">
+                                {t('loot.sourceColon')}
+                                {localizeBracketInfo(item.tableSource, isRu)}
+                              </div>
+                            )}
+
+                            {item.desc && (
+                              <p
+                                className="text-xs text-secondary leading-relaxed mt-1 break-words line-clamp-2 hover:line-clamp-none cursor-pointer transition-all"
+                                title={t('loot.expandDescTooltip')}
+                              >
+                                {item.desc}
+                              </p>
+                            )}
+
+                            {partyMembers.length > 0 && (
+                              <div className="pt-2 border-t border-hairline flex flex-wrap sm:flex-nowrap items-center justify-between gap-2 min-w-0">
+                                <span className="text-[11px] text-muted flex items-center gap-1 shrink-0">
+                                  <Users className="w-3 h-3" />
+                                  {t('loot.giveToHeroColon')}
+                                </span>
+                                <div className="w-full sm:w-auto sm:min-w-[180px] sm:max-w-[220px]">
+                                  <Select
                                     onChange={(e) => {
                                       if (e.target.value) {
                                         handleGiveItemToPlayer(item, e.target.value);
@@ -842,103 +785,81 @@ export const LootGeneratorModal: React.FC<LootGeneratorModalProps> = ({ isOpen, 
                                       }
                                     }}
                                     defaultValue=""
-                                    className="w-full sm:w-auto max-w-full sm:max-w-[220px] min-w-0 truncate bg-zinc-900 border border-zinc-700/80 text-[11px] text-zinc-200 rounded-lg px-2 py-1 focus:outline-none focus:border-amber-500"
-                                  >
-                                    <option value="" disabled>
-                                      {isRu ? "Выбрать персонажа..." : "Select character..."}
-                                    </option>
-                                    {partyMembers.map((m) => (
-                                      <option key={m.id} value={m.id}>
-                                        {m.name} ({m.characterClass || (isRu ? 'Игрок' : 'Player')})
-                                      </option>
-                                    ))}
-                                  </select>
+                                    options={[
+                                      { value: '', label: t('loot.selectHeroOption'), disabled: true },
+                                      ...partyMembers.map((m) => ({
+                                        value: m.id,
+                                        label: `${m.name} (${m.characterClass || t('loot.playerFallback')})`,
+                                      })),
+                                    ]}
+                                  />
                                 </div>
-                              )}
+                              </div>
+                            )}
+                          </Card>
+                        );
+                      })}
+                    </div>
+                  </Card>
+                )}
+
+                {(lootResult.valuables.length > 0 || lootResult.trinkets.length > 0) && (
+                  <Card variant="subtle" className="p-4 space-y-4 min-w-0">
+                    {lootResult.valuables.length > 0 && (
+                      <div className="space-y-2">
+                        <h3 className="text-xs font-semibold text-secondary uppercase tracking-wider flex items-center gap-2">
+                          <Gem className="w-4 h-4 text-semantic-info shrink-0" />
+                          {t('loot.gemsArtCount', { count: lootResult.valuables.length })}
+                        </h3>
+
+                        <div className="space-y-1.5 max-h-56 overflow-y-auto pr-1">
+                          {lootResult.valuables.map((val, idx) => (
+                            <div
+                              key={idx}
+                              className="flex items-center justify-between p-2 rounded-md bg-canvas border border-hairline text-xs gap-2 min-w-0"
+                            >
+                              <span className="text-primary flex items-center gap-2 min-w-0 break-words flex-1">
+                                {val.category === 'gem' ? (
+                                  <Gem className="w-3.5 h-3.5 text-semantic-info shrink-0" />
+                                ) : (
+                                  <Layers className="w-3.5 h-3.5 text-accent shrink-0" />
+                                )}
+                                <span className="break-words leading-tight">{val.name}</span>
+                              </span>
+                              <span className="font-mono tabular-nums font-semibold text-accent shrink-0 ml-auto whitespace-nowrap">
+                                {val.valueGp} {t('loot.coinGpShort')}
+                              </span>
                             </div>
-                          );
-                        })}
+                          ))}
+                        </div>
                       </div>
-                    </div>
-                  )}
+                    )}
 
-                  {/* Valuables (Gems, Art & Trinkets) */}
-                  {(lootResult.valuables.length > 0 || lootResult.trinkets.length > 0) && (
-                    <div className="bg-zinc-900/40 border border-zinc-800 rounded-xl p-4 space-y-4 min-w-0">
-                      {lootResult.valuables.length > 0 && (
-                        <div className="space-y-2">
-                          <h3 className="text-xs font-bold text-zinc-300 uppercase tracking-wider flex items-center gap-2">
-                            <Gem className="w-4 h-4 text-cyan-400 shrink-0" />
-                            {isRu
-                              ? `Драгоценные камни и искусство (${lootResult.valuables.length})`
-                              : `Gemstones & Art Objects (${lootResult.valuables.length})`}
-                          </h3>
-
-                          <div className="space-y-1.5 max-h-56 overflow-y-auto pr-1">
-                            {lootResult.valuables.map((val, idx) => (
-                              <div
-                                key={idx}
-                                className="flex items-center justify-between p-2 rounded-lg bg-zinc-950 border border-zinc-800/80 text-xs gap-2 min-w-0"
-                              >
-                                <span className="text-zinc-300 flex items-center gap-2 min-w-0 break-words flex-1">
-                                  {val.category === 'gem' ? (
-                                    <Gem className="w-3.5 h-3.5 text-cyan-400 shrink-0" />
-                                  ) : (
-                                    <Layers className="w-3.5 h-3.5 text-amber-400 shrink-0" />
-                                  )}
-                                  <span className="break-words leading-tight">{val.name}</span>
-                                </span>
-                                <span className="font-mono font-bold text-amber-400 shrink-0 ml-auto whitespace-nowrap">
-                                  {val.valueGp} {isRu ? 'зм' : 'gp'}
-                                </span>
-                              </div>
-                            ))}
-                          </div>
+                    {lootResult.trinkets.length > 0 && (
+                      <div className="space-y-2 pt-2 border-t border-hairline">
+                        <h3 className="text-xs font-semibold text-muted uppercase tracking-wider flex items-center gap-2">
+                          <Backpack className="w-4 h-4 text-accent shrink-0" />
+                          {t('loot.pocketTrinketsCount', { count: lootResult.trinkets.length })}
+                        </h3>
+                        <div className="space-y-1">
+                          {lootResult.trinkets.map((trinket, idx) => (
+                            <div
+                              key={idx}
+                              className="p-2 rounded-md bg-canvas border border-hairline text-xs text-muted italic break-words leading-relaxed"
+                            >
+                              • {trinket}
+                            </div>
+                          ))}
                         </div>
-                      )}
-
-                      {/* Trinkets */}
-                      {lootResult.trinkets.length > 0 && (
-                        <div className="space-y-2 pt-2 border-t border-zinc-800/60">
-                          <h3 className="text-xs font-bold text-zinc-400 uppercase tracking-wider flex items-center gap-2">
-                            <Backpack className="w-4 h-4 text-amber-600 shrink-0" />
-                            {isRu
-                              ? `Безделушки в карманах (${lootResult.trinkets.length})`
-                              : `Pocket Trinkets (${lootResult.trinkets.length})`}
-                          </h3>
-                          <div className="space-y-1">
-                            {lootResult.trinkets.map((t, idx) => (
-                              <div
-                                key={idx}
-                                className="p-2 rounded-lg bg-zinc-950 border border-zinc-800/60 text-xs text-zinc-400 italic break-words leading-relaxed"
-                              >
-                                • {t}
-                              </div>
-                            ))}
-                          </div>
-                        </div>
-                      )}
-                    </div>
-                  )}
-                </div>
-              )}
-            </div>
-          )}
-        </div>
-
-        {/* Modal Footer */}
-        <div className="px-4 sm:px-6 py-3.5 border-t border-zinc-800 bg-zinc-900/50 flex items-center justify-end gap-2 min-w-0">
-          <div className="flex items-center gap-2 shrink-0">
-            <button
-              type="button"
-              onClick={onClose}
-              className="px-4 py-1.5 rounded-xl bg-zinc-800 hover:bg-zinc-700 text-zinc-300 text-xs font-medium transition-colors"
-            >
-              {isRu ? 'Закрыть' : 'Close'}
-            </button>
+                      </div>
+                    )}
+                  </Card>
+                )}
+              </div>
+            )}
           </div>
-        </div>
+        )}
       </div>
-    </div>
+    </Modal>
   );
 };

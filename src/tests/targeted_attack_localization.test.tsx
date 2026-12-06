@@ -10,6 +10,7 @@ import {
   HitOutcomeBanner,
 } from '../components/combat/targeted';
 import { TargetedAttackModal } from '../components/combat/TargetedAttackModal';
+import { MobCombatModal } from '../components/combat/MobCombatModal';
 import { computeDamageWithDefenses } from '../utils/attackParser';
 import { localizeDamageType } from '../utils/textUtils';
 
@@ -192,7 +193,9 @@ describe('Targeted Attack Bilingual Localization (English & Russian)', () => {
 
       expect(html).toContain('CRITICAL HIT!');
       expect(html).toContain('14 damage');
-      expect(html).toContain('Target is concentrating! Constitution saving throw required:');
+      expect(html).toContain('Target is maintaining');
+      expect(html).toContain('concentration');
+      expect(html).toContain('Constitution saving throw required:');
       expect(html).toContain('DC 10');
       expect(html).toContain('Targets &amp; Results Breakdown:');
       expect(html).toContain('7 dmg (HIT!)');
@@ -393,6 +396,86 @@ describe('Targeted Attack Bilingual Localization (English & Russian)', () => {
       expect(localizeDamageType('slashing', 'ru')).toBe('Рубящий');
       expect(localizeDamageType('fire', 'ru')).toBe('Огонь');
       expect(localizeDamageType('radiant', 'ru')).toBe('Излучение');
+    });
+  });
+
+  describe('8. Decomposed Views & Regression Coverage', () => {
+    it('renders all 3 resolution tabs in TargetedAttackModal (EN & RU)', () => {
+      useCombatStore.setState({
+        combatants: [monsterCombatant, playerCombatant],
+        targetedAttackModalOpen: true,
+        targetedAttackAttackerId: monsterCombatant.id,
+        targetedAttackActionName: 'Scimitar',
+      });
+
+      useSettingsStore.setState({ language: 'en' });
+      const htmlEn = clean(renderToString(<TargetedAttackModal />));
+      expect(htmlEn).toContain('Single Attack');
+      expect(htmlEn).toContain('Multiattack');
+      expect(htmlEn).toContain('Save &amp; AoE');
+
+      useSettingsStore.setState({ language: 'ru' });
+      const htmlRu = clean(renderToString(<TargetedAttackModal />));
+      expect(htmlRu).toContain('Одиночная атака');
+      expect(htmlRu).toContain('Мультиатака');
+      expect(htmlRu).toContain('Спасбросок / AoE');
+    });
+
+    it('renders wired useLiveDice Switch toggle in MobCombatModal (EN & RU)', () => {
+      useCombatStore.setState({
+        combatants: [monsterCombatant, playerCombatant],
+        isMobModalOpen: true,
+      });
+
+      useSettingsStore.setState({ language: 'en' });
+      const htmlEn = clean(renderToString(<MobCombatModal />));
+      expect(htmlEn).toContain('role="switch"');
+      expect(htmlEn).toContain('Roll damage dice individually (Live Dice)');
+
+      useSettingsStore.setState({ language: 'ru' });
+      const htmlRu = clean(renderToString(<MobCombatModal />));
+      expect(htmlRu).toContain('role="switch"');
+      expect(htmlRu).toContain('Бросать кубы урона поштучно');
+    });
+
+    it('renders duplicate-name targets distinctly using targetId in DamagePreview', () => {
+      useSettingsStore.setState({ language: 'en' });
+      const html = clean(
+        renderToString(
+          <DamagePreview
+            hasCalculated={true}
+            isHit={true}
+            finalCalculatedDamage={12}
+            hitOutcomeText="AoE vs 2 targets"
+            concentrationCheckDc={null}
+            multiattackLogs={[
+              {
+                targetId: 'goblin-1',
+                actionName: 'Goblin',
+                d20Log: '[d20: 16 + 4 = 20] vs Target AC 15',
+                isHit: true,
+                isCrit: false,
+                damage: 7,
+                damageType: 'fire',
+                notes: 'HIT!',
+              },
+              {
+                targetId: 'goblin-2',
+                actionName: 'Goblin',
+                d20Log: '[d20: 12 + 4 = 16] vs Target AC 15',
+                isHit: true,
+                isCrit: false,
+                damage: 5,
+                damageType: 'fire',
+                notes: 'HIT!',
+              },
+            ]}
+          />
+        )
+      );
+
+      expect(html).toContain('7 dmg (HIT!)');
+      expect(html).toContain('5 dmg (HIT!)');
     });
   });
 });

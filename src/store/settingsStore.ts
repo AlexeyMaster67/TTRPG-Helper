@@ -28,7 +28,8 @@ export interface SettingsState {
   toggleModal: () => void;
 }
 
-const SETTINGS_STORAGE_KEY = 'dnd_ait_settings_v1';
+const SETTINGS_STORAGE_KEY = 'ttrpg_helper_settings_v1';
+const LEGACY_SETTINGS_STORAGE_KEY = 'dnd_ait_settings_v1';
 
 export function resolveEffectiveTheme(
   currentSystemId: string,
@@ -68,6 +69,12 @@ function getStoredSettings(): StoredSettings {
     if (raw) {
       return JSON.parse(raw);
     }
+    const legacyRaw = localStorage.getItem(LEGACY_SETTINGS_STORAGE_KEY);
+    if (legacyRaw) {
+      const parsed = JSON.parse(legacyRaw);
+      localStorage.setItem(SETTINGS_STORAGE_KEY, JSON.stringify(parsed));
+      return parsed;
+    }
   } catch {}
   return {};
 }
@@ -84,7 +91,7 @@ const initialSettings = getStoredSettings();
 const initialLanguage: 'en' | 'ru' =
   initialSettings.language === 'ru' || initialSettings.language === 'en'
     ? initialSettings.language
-    : 'ru';
+    : 'en';
 
 const initialUiScale =
   typeof initialSettings.uiScale === 'number' &&

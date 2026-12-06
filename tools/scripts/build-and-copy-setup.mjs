@@ -51,7 +51,7 @@ let installers = findExistingInstallers();
 if (installers.length === 0 || process.argv.includes('--rebuild') || process.argv.includes('-b')) {
   console.log('[BUILD] Launching Tauri production build (npm run build + cargo tauri build)...');
   try {
-    execSync('npm run build', { cwd: projectRoot, env, stdio: 'inherit', shell: true });
+    execSync('npm.cmd run build', { cwd: projectRoot, env, stdio: 'inherit', shell: true });
 
     // Ensure WebView2Loader.dll is in src-tauri so NSIS bundles it into the install directory
     const targetDll = path.join(srcTauriDir, 'target', 'release', 'WebView2Loader.dll');
@@ -61,11 +61,10 @@ if (installers.length === 0 || process.argv.includes('--rebuild') || process.arg
       console.log('[BUNDLE] Copied WebView2Loader.dll to src-tauri for NSIS inclusion');
     }
 
-    execSync('npx tauri build', { cwd: projectRoot, env, stdio: 'inherit', shell: true });
+    execSync('npx.cmd tauri build', { cwd: projectRoot, env, stdio: 'inherit', shell: true });
     installers = findExistingInstallers();
   } catch (err) {
-    console.error('\n[ERROR] Build step failed or MSVC linker is missing.');
-    console.error('Please ensure "Desktop development with C++" is installed in Visual Studio Installer.');
+    console.error('\n[ERROR] Build step failed:', err);
   }
 }
 

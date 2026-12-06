@@ -1,4 +1,13 @@
 import { Encounter, EncounterDifficulty, PartyDifficultyMetrics } from '../types/encounter';
+import { useSettingsStore } from '../store/settingsStore';
+
+const ENCOUNTERS_STORAGE_KEY = 'ttrpg_helper_encounters';
+const LEGACY_ENCOUNTERS_STORAGE_KEY = 'dnd_ait_encounters';
+
+export function isDnd2024System(systemId?: string): boolean {
+  const activeId = systemId || useSettingsStore.getState().currentSystemId;
+  return activeId === 'dnd5e_2024' || activeId === 'srd_5_2_1';
+}
 
 export const CR_XP_MAP: Record<string, number> = {
   '0': 10,
@@ -54,6 +63,41 @@ export const LEVEL_THRESHOLDS: Record<number, [number, number, number, number]> 
   20: [2800, 5700, 8500, 12700],
 };
 
+// D&D 2024 DMG XP Budgets per character [Low, Moderate, High, Deadly (1.5x High cap)]
+export const LEVEL_THRESHOLDS_2024: Record<number, [number, number, number, number]> = {
+  1: [50, 75, 100, 150],
+  2: [100, 150, 200, 300],
+  3: [150, 225, 400, 600],
+  4: [250, 375, 500, 750],
+  5: [500, 750, 1100, 1650],
+  6: [600, 1000, 1400, 2100],
+  7: [750, 1300, 1700, 2550],
+  8: [1000, 1700, 2100, 3150],
+  9: [1300, 2000, 2600, 3900],
+  10: [1600, 2300, 3100, 4650],
+  11: [1900, 2900, 4100, 6150],
+  12: [2200, 3700, 4700, 7050],
+  13: [2600, 4200, 5400, 8100],
+  14: [2900, 4900, 6200, 9300],
+  15: [3300, 5400, 7800, 11700],
+  16: [3800, 6100, 9800, 14700],
+  17: [4500, 7200, 11700, 17550],
+  18: [5000, 8700, 14200, 21300],
+  19: [5500, 10700, 17200, 25800],
+  20: [6400, 13200, 22000, 33000],
+};
+
+export function getPartyThresholds(
+  avgLevel: number,
+  systemId?: string
+): [number, number, number, number] {
+  const lvl = Math.min(20, Math.max(1, Math.round(avgLevel)));
+  if (isDnd2024System(systemId)) {
+    return LEVEL_THRESHOLDS_2024[lvl] || [150, 225, 400, 600];
+  }
+  return LEVEL_THRESHOLDS[lvl] || [75, 150, 225, 400];
+}
+
 export function getXpForCr(cr?: string): number {
   if (!cr) return 50;
   const clean = cr.trim().toLowerCase();
@@ -67,7 +111,9 @@ export function getXpForCr(cr?: string): number {
   return 50;
 }
 
-export function getMonsterMultiplier(count: number): number {
+export function getMonsterMultiplier(count: number, systemId?: string): number {
+  // D&D 2024 DMG uses flat XP budgets with no monster-count multiplier
+  if (isDnd2024System(systemId)) return 1;
   if (count <= 1) return 1;
   if (count === 2) return 1.5;
   if (count >= 3 && count <= 6) return 2;
@@ -89,11 +135,12 @@ export function getDifficultyLabel(diff?: EncounterDifficulty, lang: 'en' | 'ru'
 export function calculateEncounterDifficulty(
   monsters: Array<{ cr?: string }>,
   partyCount: number = 4,
-  avgLevel: number = 3
+  avgLevel: number = 3,
+  systemId?: string
 ): PartyDifficultyMetrics {
   const pCount = Math.max(1, partyCount);
   const lvl = Math.min(20, Math.max(1, Math.round(avgLevel)));
-  const [eTh, mTh, hTh, dTh] = LEVEL_THRESHOLDS[lvl] || [75, 150, 225, 400];
+  const [eTh, mTh, hTh, dTh] = getPartyThresholds(lvl, systemId);
 
   const partyThresholds = {
     easy: eTh * pCount,
@@ -108,8 +155,8 @@ export function calculateEncounterDifficulty(
     rawXp += getXpForCr(m.cr);
   }
 
-  // Multiplier by number of monsters (D&D 2024 / 5e DMG)
-  const mult = getMonsterMultiplier(enemyCount);
+  // Multiplier applies only in D&D 2014; D&D 2024 uses flat XP budgets (mult = 1)
+  const mult = getMonsterMultiplier(enemyCount, systemId);
   const adjustedXp = Math.round(rawXp * mult);
 
   let difficulty: EncounterDifficulty = 'Тривиально';
@@ -376,7 +423,7 @@ export async function saveEncountersToDisk(encounters: Encounter[]): Promise<voi
     await writeTextFile('encounters.json', json, { baseDir: BaseDirectory.AppData });
   } catch {
     try {
-      localStorage.setItem('dnd_ait_encounters', json);
+      localStorage.setItem(ENCOUNTERS_STORAGE_KEY, json);
     } catch (e) {
       console.warn('Could not save encounters:', e);
     }
@@ -393,7 +440,9 @@ export async function loadEncountersFromDisk(): Promise<Encounter[]> {
     }
   } catch {
     try {
-      const stored = localStorage.getItem('dnd_ait_encounters');
+      const stored =
+        localStorage.getItem(ENCOUNTERS_STORAGE_KEY) ||
+        localStorage.getItem(LEGACY_ENCOUNTERS_STORAGE_KEY);
       if (stored) {
         const parsed = JSON.parse(stored);
         if (Array.isArray(parsed) && parsed.length > 0) return parsed;

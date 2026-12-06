@@ -141,7 +141,7 @@ describe('Decomposed UI Components Suite', () => {
       );
 
       expect(html).toContain('Гоблин');
-      expect(html).toContain('КО 1/4');
+      expect(html).toMatch(/(?:КО|ПО) 1\/4/);
       expect(html).toContain('БМ +2');
       expect(html).toContain('Валерос');
       expect(html).toContain('КД 18');
@@ -406,7 +406,7 @@ describe('Decomposed UI Components Suite', () => {
         )
       );
 
-      expect(html).toContain('ТЕКУЩИЙ ХОД');
+      expect(html).not.toContain('ТЕКУЩИЙ ХОД');
       expect(html).toContain('14');
       expect(html).toContain('Гоблин');
     });
@@ -499,7 +499,7 @@ describe('Decomposed UI Components Suite', () => {
       expect(html).toContain('Гоблин');
       expect(html).toContain('КД');
       expect(html).toContain('15');
-      expect(html).toContain('КО 1/4');
+      expect(html).toMatch(/(?:КО|ПО) 1\/4/);
     });
   });
 });

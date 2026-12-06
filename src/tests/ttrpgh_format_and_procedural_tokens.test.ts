@@ -27,6 +27,7 @@ import {
   FACTION_COLOR_PALETTE,
 } from '../engine/proceduralTokens';
 import { PartyMember } from '../types/party';
+import { useSettingsStore } from '../store/settingsStore';
 
 /**
  * Headless Canvas Mock for deterministic testing in Node/Vitest
@@ -230,14 +231,30 @@ describe('Open Character Format .ttrpgh Engine', () => {
   });
 
   it('throws helpful errors when deserializing invalid .ttrpgh data', () => {
-    expect(() => deserializeTtrpgh('')).toThrow('Некорректные данные');
-    expect(() => deserializeTtrpgh('{"not":"json"')).toThrow('Ошибка разбора JSON');
-    expect(() => deserializeTtrpgh(JSON.stringify({ format: 'other' }))).toThrow(
-      'Неподдерживаемый формат'
-    );
-    expect(() => deserializeTtrpgh(JSON.stringify({ format: 'ttrpgh', version: 99 }))).toThrow(
-      'Неподдерживаемая версия'
-    );
+    const prevLang = useSettingsStore.getState().language;
+    useSettingsStore.setState({ language: 'ru' });
+    try {
+      expect(() => deserializeTtrpgh('')).toThrow('Некорректные данные');
+      expect(() => deserializeTtrpgh('{"not":"json"')).toThrow('Ошибка разбора JSON');
+      expect(() => deserializeTtrpgh(JSON.stringify({ format: 'other' }))).toThrow(
+        'Неподдерживаемый формат'
+      );
+      expect(() => deserializeTtrpgh(JSON.stringify({ format: 'ttrpgh', version: 99 }))).toThrow(
+        'Неподдерживаемая версия'
+      );
+
+      useSettingsStore.setState({ language: 'en' });
+      expect(() => deserializeTtrpgh('')).toThrow('Invalid .ttrpgh file data');
+      expect(() => deserializeTtrpgh('{"not":"json"')).toThrow('Failed to parse .ttrpgh JSON');
+      expect(() => deserializeTtrpgh(JSON.stringify({ format: 'other' }))).toThrow(
+        'Unsupported format'
+      );
+      expect(() => deserializeTtrpgh(JSON.stringify({ format: 'ttrpgh', version: 99 }))).toThrow(
+        'Unsupported format version'
+      );
+    } finally {
+      useSettingsStore.setState({ language: prevLang });
+    }
   });
 
   it('imports .ttrpgh data into a functional PartyMember entity', () => {
@@ -311,7 +328,15 @@ describe('QR Code Offline Compact Transport', () => {
   });
 
   it('rejects invalid QR payload missing the TTRPGH:1: prefix', () => {
-    expect(() => decompressFromQr('INVALID:DATA')).toThrow('Некорректный QR код');
+    const prevLang = useSettingsStore.getState().language;
+    try {
+      useSettingsStore.setState({ language: 'ru' });
+      expect(() => decompressFromQr('INVALID:DATA')).toThrow('Некорректный QR код');
+      useSettingsStore.setState({ language: 'en' });
+      expect(() => decompressFromQr('INVALID:DATA')).toThrow('Invalid QR code');
+    } finally {
+      useSettingsStore.setState({ language: prevLang });
+    }
   });
 });
 

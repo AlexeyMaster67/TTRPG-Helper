@@ -2,6 +2,7 @@ import { StateCreator } from 'zustand';
 import { CombatLogEntry, createDefaultCombatant } from '../../types/combat';
 import { ActiveCondition } from '../../types/dnd5e';
 import { cleanRussianText } from '../../utils/textUtils';
+import { t, getCurrentLanguage, getLocalizedName } from '../../i18n';
 import { CONDITIONS_2024_DATA } from '../../engine/conditions';
 import { advanceEffectsRound } from '../../engine/effectStackEngine';
 import { loadActiveCombatFromDisk, clearActiveCombatDisk } from '../../services/combatDiskStorage';
@@ -13,6 +14,13 @@ import {
   createSampleCombatants,
   defaultInitialCombatants,
 } from './sliceUtils';
+
+const displayTurnName = (c: any): string => {
+  if (!c) return t('combatServices.sliceDefaultCombatant');
+  const lang = getCurrentLanguage();
+  const raw = getLocalizedName(c, lang) || t('combatServices.sliceDefaultCombatant');
+  return lang === 'en' ? raw : cleanRussianText(raw);
+};
 
 export const createTurnSlice: StateCreator<
   CombatState,
@@ -34,7 +42,7 @@ export const createTurnSlice: StateCreator<
     const { combatants, currentTurnIndex, roundCounter, undoStack, addDiceLog, combatLog } = get();
     if (combatants.length === 0) return;
 
-    const snapshot = createSnapshot(get(), 'Следующий ход');
+    const snapshot = createSnapshot(get(), t('combatServices.sliceNextTurnSnap'));
     const nextUndoStack = [...undoStack, snapshot].slice(-30);
 
     let nextIndex = (currentTurnIndex + 1) % combatants.length;
@@ -46,16 +54,17 @@ export const createTurnSlice: StateCreator<
 
     const expiredLogs: string[] = [];
     const conditionLogEntries: CombatLogEntry[] = [];
+    const lang = getCurrentLanguage();
 
     // Clone combatants to update condition durations & turn-start mechanics
     const updatedCombatants = combatants.map((c, idx) => {
       const remainingConditions: ActiveCondition[] = [];
-      const cName = cleanRussianText(c.nameRu || c.name);
+      const cName = displayTurnName(c);
 
       for (const cond of c.conditions || []) {
         let isExpired = false;
 
-        // 1. Condition expiring at end of combatant's turn (e.g. "До конца следующего хода")
+        // 1. Condition expiring at end of combatant's turn
         if (idx === currentTurnIndex && cond.triggerOn === 'end_of_turn') {
           if (cond.expiryRound === undefined || roundCounter >= cond.expiryRound) {
             isExpired = true;
@@ -76,15 +85,16 @@ export const createTurnSlice: StateCreator<
 
         if (isExpired) {
           const condMeta = CONDITIONS_2024_DATA[cond.type];
-          const condName = condMeta?.nameRu || cond.type;
-          expiredLogs.push(`Состояние [${condName}] у [${cName}] завершилось!`);
+          const condName = lang === 'ru' ? (condMeta?.nameRu || cond.type) : cond.type;
+          const expMsg = t('combatServices.turnConditionExpired', { name: cName, condition: condName });
+          expiredLogs.push(expMsg);
           conditionLogEntries.push({
             id: crypto.randomUUID(),
             timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' }),
             round: nextRound,
             type: 'condition_remove',
             actorName: cName,
-            text: `Завершилось состояние [${condName}] у [${cName}]`,
+            text: expMsg,
           });
         } else {
           remainingConditions.push(cond);
@@ -123,12 +133,12 @@ export const createTurnSlice: StateCreator<
       nextActiveEffects = {};
       Object.entries(currentActiveEffects).forEach(([cId, effects]) => {
         const combatant = combatants.find((c) => c.id === cId);
-        const cName = combatant ? cleanRussianText(combatant.nameRu || combatant.name) : 'Боец';
+        const cName = displayTurnName(combatant);
         const { remainingEffects, expiredEffects } = advanceEffectsRound(effects);
         nextActiveEffects[cId] = remainingEffects;
 
         for (const exp of expiredEffects) {
-          const msg = `Действие эффекта [${exp.name}] у [${cName}] завершилось`;
+          const msg = t('combatServices.turnEffectExpired', { name: cName, effect: exp.name });
           expiredEffectMsgs.push(msg);
           conditionLogEntries.push({
             id: crypto.randomUUID(),
@@ -151,15 +161,15 @@ export const createTurnSlice: StateCreator<
       addDiceLog({
         id: crypto.randomUUID(),
         timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' }),
-        combatantName: 'Длительность эффектов',
-        actionName: 'Истечение состояния',
+        combatantName: t('combatServices.sliceDurationCat'),
+        actionName: t('combatServices.sliceConditionExpiredCat'),
         note: msg,
       });
     });
 
     const activeId = updatedCombatants[nextIndex]?.id || null;
     const activeCombatant = updatedCombatants[nextIndex];
-    const activeName = activeCombatant ? cleanRussianText(activeCombatant.nameRu || activeCombatant.name) : 'Боец';
+    const activeName = displayTurnName(activeCombatant);
 
     const newCombatLogs: CombatLogEntry[] = [];
     if (isRoundAdvancing) {
@@ -168,7 +178,7 @@ export const createTurnSlice: StateCreator<
         timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' }),
         round: nextRound,
         type: 'round',
-        text: `─── НАЧАЛО РАУНДА ${nextRound} ───`,
+        text: t('combatServices.sliceRoundStartLog', { round: nextRound }),
       });
     }
 
@@ -178,7 +188,10 @@ export const createTurnSlice: StateCreator<
       round: nextRound,
       type: 'turn',
       actorName: activeName,
-      text: `Ход переходит к: ${activeName}${activeCombatant?.isPlayer ? ' (Игрок)' : ''}`,
+      text: t('combatServices.sliceTurnToLog', {
+        name: activeName,
+        playerTag: activeCombatant?.isPlayer ? t('combatServices.sliceTurnPlayerTag') : '',
+      }),
     });
 
     const newState = {
@@ -202,7 +215,7 @@ export const createTurnSlice: StateCreator<
     const { combatants, currentTurnIndex, roundCounter, undoStack, combatLog } = get();
     if (combatants.length === 0) return;
 
-    const snapshot = createSnapshot(get(), 'Предыдущий ход');
+    const snapshot = createSnapshot(get(), t('combatServices.slicePrevTurnSnap'));
     const nextUndoStack = [...undoStack, snapshot].slice(-30);
 
     let prevIndex = currentTurnIndex - 1;
@@ -214,7 +227,7 @@ export const createTurnSlice: StateCreator<
 
     const activeId = combatants[prevIndex]?.id || null;
     const activeCombatant = combatants[prevIndex];
-    const activeName = activeCombatant ? cleanRussianText(activeCombatant.nameRu || activeCombatant.name) : 'Боец';
+    const activeName = displayTurnName(activeCombatant);
 
     const turnLog: CombatLogEntry = {
       id: crypto.randomUUID(),
@@ -222,7 +235,7 @@ export const createTurnSlice: StateCreator<
       round: prevRound,
       type: 'turn',
       actorName: activeName,
-      text: `Возврат хода к: ${activeName}`,
+      text: t('combatServices.sliceTurnBackLog', { name: activeName }),
     };
 
     const newState = {
@@ -256,7 +269,7 @@ export const createTurnSlice: StateCreator<
       timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' }),
       round: nextRound,
       type: 'round',
-      text: `Раунд вручную изменён на ${nextRound}`,
+      text: t('combatServices.sliceRoundManualLog', { round: nextRound }),
     };
     set((state) => ({
       roundCounter: nextRound,
@@ -267,7 +280,7 @@ export const createTurnSlice: StateCreator<
 
   sortByInitiative: () => {
     set((state) => {
-      const snapshot = createSnapshot(state, 'Сортировка по инициативе');
+      const snapshot = createSnapshot(state, t('combatServices.sliceSortSnap'));
       const sorted = [...state.combatants].sort((a, b) => {
         if (b.initiative !== a.initiative) {
           return b.initiative - a.initiative;
@@ -285,7 +298,7 @@ export const createTurnSlice: StateCreator<
         timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' }),
         round: state.roundCounter,
         type: 'custom',
-        text: `Очередь боя отсортирована по инициативе`,
+        text: t('combatServices.sliceSortLog'),
       };
       const newState = {
         combatants: sorted,
@@ -303,13 +316,13 @@ export const createTurnSlice: StateCreator<
   },
 
   resetCombat: () => {
-    const snapshot = createSnapshot(get(), 'Сброс боя');
+    const snapshot = createSnapshot(get(), t('combatServices.sliceClearSnap'));
     const resetLog: CombatLogEntry = {
       id: crypto.randomUUID(),
       timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' }),
       round: 1,
       type: 'custom',
-      text: `Очередь боя очищена, раунды сброшены`,
+      text: t('combatServices.sliceClearLog'),
     };
     const newState = {
       combatants: [],
@@ -361,7 +374,7 @@ export const createTurnSlice: StateCreator<
         createDefaultCombatant(
           {
             ...c,
-            name: c.name || c.nameRu || 'Существо',
+            name: c.name || c.nameRu || t('combatServices.persistenceDefaultCreature'),
           },
           index
         )

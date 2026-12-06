@@ -4,7 +4,7 @@
  * Queries GitHub Releases API with strict timeouts, rate limiting, and offline tolerance.
  */
 
-export const CURRENT_APP_VERSION = '2.1.1';
+export const CURRENT_APP_VERSION = '2.1.3';
 export const GITHUB_RELEASES_LATEST_URL =
   'https://api.github.com/repos/AlexeyMaster67/TTRPG-Helper/releases/latest';
 
@@ -294,5 +294,148 @@ export async function fetchLatestRelease(options?: {
       success: false,
       error: err instanceof Error ? err.message : String(err),
     };
+  }
+}
+
+export interface DownloadProgress {
+  receivedBytes: number;
+  totalBytes: number;
+  percentage: number;
+  speedBytesPerSec: number;
+  speedFormatted: string;
+  transferredFormatted: string;
+}
+
+export type DownloadProgressCallback = (progress: DownloadProgress) => void;
+
+/**
+ * Downloads the update installer binary with live streaming progress updates.
+ */
+export async function downloadUpdateBinary(
+  url: string,
+  onProgress?: DownloadProgressCallback,
+  signal?: AbortSignal
+): Promise<Uint8Array> {
+  const startTime = Date.now();
+  let lastProgressReport = 0;
+
+  const response = await fetch(url, {
+    method: 'GET',
+    signal,
+  });
+
+  if (!response.ok) {
+    throw new Error(`Download failed: HTTP ${response.status} ${response.statusText}`);
+  }
+
+  const contentLengthHeader = response.headers.get('content-length');
+  const totalBytes = contentLengthHeader ? parseInt(contentLengthHeader, 10) : 0;
+
+  if (!response.body) {
+    const buffer = await response.arrayBuffer();
+    const bytes = new Uint8Array(buffer);
+    if (onProgress) {
+      onProgress({
+        receivedBytes: bytes.length,
+        totalBytes: bytes.length,
+        percentage: 100,
+        speedBytesPerSec: 0,
+        speedFormatted: '0 MB/s',
+        transferredFormatted: `${(bytes.length / (1024 * 1024)).toFixed(1)} MB / ${(bytes.length / (1024 * 1024)).toFixed(1)} MB`,
+      });
+    }
+    return bytes;
+  }
+
+  const reader = response.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let receivedBytes = 0;
+
+  while (true) {
+    const { done, value } = await reader.read();
+    if (done) break;
+
+    if (value) {
+      chunks.push(value);
+      receivedBytes += value.length;
+
+      const now = Date.now();
+      if (now - lastProgressReport > 100 || (totalBytes > 0 && receivedBytes === totalBytes)) {
+        lastProgressReport = now;
+        const elapsedSec = Math.max(0.1, (now - startTime) / 1000);
+        const speedBytesPerSec = receivedBytes / elapsedSec;
+        const speedMbS = (speedBytesPerSec / (1024 * 1024)).toFixed(1);
+        const percentage = totalBytes > 0 ? Math.min(100, Math.round((receivedBytes / totalBytes) * 100)) : 0;
+        const recMb = (receivedBytes / (1024 * 1024)).toFixed(1);
+        const totMb = totalBytes > 0 ? (totalBytes / (1024 * 1024)).toFixed(1) + ' MB' : '...';
+
+        if (onProgress) {
+          onProgress({
+            receivedBytes,
+            totalBytes,
+            percentage,
+            speedBytesPerSec,
+            speedFormatted: `${speedMbS} MB/s`,
+            transferredFormatted: `${recMb} MB / ${totMb}`,
+          });
+        }
+      }
+    }
+  }
+
+  const finalArray = new Uint8Array(receivedBytes);
+  let offset = 0;
+  for (const chunk of chunks) {
+    finalArray.set(chunk, offset);
+    offset += chunk.length;
+  }
+
+  if (onProgress) {
+    const totalSec = Math.max(0.1, (Date.now() - startTime) / 1000);
+    const speedMbS = (receivedBytes / totalSec / (1024 * 1024)).toFixed(1);
+    const recMb = (receivedBytes / (1024 * 1024)).toFixed(1);
+    onProgress({
+      receivedBytes,
+      totalBytes: receivedBytes,
+      percentage: 100,
+      speedBytesPerSec: receivedBytes / totalSec,
+      speedFormatted: `${speedMbS} MB/s`,
+      transferredFormatted: `${recMb} MB / ${recMb} MB`,
+    });
+  }
+
+  return finalArray;
+}
+
+/**
+ * Saves and executes the downloaded installer, relaunching the updated app.
+ */
+export async function applyUpdateAndRestart(
+  bytes: Uint8Array,
+  filename = 'TTRPG_Helper_Setup.exe'
+): Promise<void> {
+  try {
+    const { invoke } = await import('@tauri-apps/api/core');
+    await invoke('install_update_and_restart', {
+      bytes: Array.from(bytes),
+      filename,
+    });
+    return;
+  } catch (err) {
+    console.warn('[applyUpdateAndRestart] Tauri native relaunch failed or running in browser:', err);
+  }
+
+  try {
+    const blob = new Blob([bytes.buffer as ArrayBuffer], { type: 'application/octet-stream' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+  } catch (e) {
+    console.error('[applyUpdateAndRestart] Fallback download failed:', e);
   }
 }

@@ -1,95 +1,92 @@
-
 import clsx from 'clsx';
 import { Shield } from 'lucide-react';
 import { Combatant } from '../../../types/combat';
 import { cleanRussianText, formatSpeed } from '../../../utils/textUtils';
 import { useTranslation } from '../../../i18n';
+import { Badge } from '../../ui';
 
 export interface StatblockSurvivalProps {
   combatant: Combatant;
 }
 
 export function StatblockSurvival({ combatant }: StatblockSurvivalProps) {
-  const { language } = useTranslation();
+  const { t, language } = useTranslation();
   const sb = combatant.statblock;
   const hpRatio = combatant.hp / (combatant.maxHp || 1);
   const hpPercent = Math.max(0, Math.min(100, Math.round(hpRatio * 100)));
   const displaySpeed = formatSpeed(combatant.speed, language);
 
   return (
-    <div className="bg-black/40 backdrop-blur-sm border border-white/10 rounded-glass-sm p-2 mt-2.5 shadow-inner flex items-center justify-between gap-1.5 text-white overflow-hidden">
-      {/* 1. AC Shield Badge */}
-      <div className="relative flex items-center justify-center w-11 h-12 flex-shrink-0">
-        <Shield className="w-11 h-12 text-crimson/80 fill-black/60 stroke-gold/70 drop-shadow-md" />
-        <div className="absolute inset-0 flex flex-col items-center justify-center pt-0.5 pointer-events-none">
-          <span className="text-[10px] font-black uppercase tracking-wider text-gold-light leading-none">
-            {language === 'en' ? 'AC' : 'КД'}
+    <div className="mt-2.5 flex items-center justify-between gap-2 overflow-hidden rounded-md border border-hairline bg-elevated p-2.5 text-primary">
+      <div className="flex shrink-0 items-center gap-2">
+        <div className="flex h-10 w-10 flex-col items-center justify-center rounded-md border border-border-accent bg-canvas">
+          <span className="flex items-center gap-0.5 text-[9px] font-bold uppercase tracking-wider text-accent leading-none">
+            <Shield className="h-2.5 w-2.5" />
+            <span>{t('statblock.acUpper')}</span>
           </span>
-          <span className="text-base font-black font-mono tabular-nums text-white leading-none mt-0.5">
+          <span className="mt-0.5 font-mono text-sm font-bold leading-none tabular-nums text-primary">
             {combatant.ac}
           </span>
         </div>
       </div>
 
-      {/* 2. HP with hit dice formula */}
-      <div className="flex-1 flex flex-col justify-center min-w-0 pl-2 border-l border-white/10">
-        <div className="flex items-baseline gap-1.5 flex-nowrap min-w-0">
-          <span className="text-xs font-bold text-gray-400 uppercase tracking-wider font-sans flex-shrink-0">
-            {language === 'en' ? 'HP' : 'ОЗ'}
+      <div className="flex min-w-0 flex-1 flex-col justify-center border-l border-hairline pl-2.5">
+        <div className="flex min-w-0 flex-nowrap items-baseline gap-1.5">
+          <span className="shrink-0 font-sans text-xs font-bold uppercase tracking-wider text-muted">
+            {t('statblock.hpUpper')}
           </span>
-          <span className="text-sm font-black font-mono tabular-nums text-emerald-300 flex-shrink-0 whitespace-nowrap">
-            {combatant.hp}<span className="text-xs text-gray-400 font-normal">/{combatant.maxHp}</span>
+          <span className="shrink-0 whitespace-nowrap font-mono text-sm font-bold tabular-nums text-semantic-heal">
+            {combatant.hp}
+            <span className="text-xs font-normal text-muted">/{combatant.maxHp}</span>
           </span>
           {(sb?.hp_formula || (sb as any)?.hit_dice) && (
             <span
-              className="text-xs font-mono tabular-nums text-gray-400 truncate min-w-0"
+              className="min-w-0 truncate font-mono text-xs tabular-nums text-muted"
               title={cleanRussianText(sb?.hp_formula || (sb as any)?.hit_dice)}
             >
               ({cleanRussianText(sb?.hp_formula || (sb as any)?.hit_dice)})
             </span>
           )}
         </div>
-        <div className="w-full bg-black/60 h-2 rounded-full overflow-hidden mt-1 border border-white/10">
+        <div className="mt-1 h-1.5 w-full overflow-hidden rounded-full border border-hairline bg-canvas">
           <div
             className={clsx(
-              "h-full rounded-full transition-all duration-300",
+              'h-full rounded-full transition-all duration-300',
               hpRatio > 0.5
-                ? "bg-emerald-500"
+                ? 'bg-semantic-heal'
                 : hpRatio > 0.2
-                ? "bg-amber"
-                : "bg-red-600"
+                ? 'bg-semantic-warning'
+                : 'bg-semantic-damage'
             )}
             style={{ width: `${hpPercent}%` }}
           />
         </div>
       </div>
 
-      {/* 3. Speed */}
-      <div className="flex flex-col justify-center min-w-0 max-w-[95px] flex-shrink-0 pl-2 border-l border-white/10">
-        <span className="text-xs font-bold text-gray-400 uppercase tracking-wider leading-none">
-          {language === 'en' ? 'SPEED' : 'СКОРОСТЬ'}
+      <div className="flex max-w-[95px] min-w-0 shrink-0 flex-col justify-center border-l border-hairline pl-2.5">
+        <span className="text-xs font-bold uppercase tracking-wider leading-none text-muted">
+          {t('statblock.speedUpper')}
         </span>
         <span
-          className="font-mono tabular-nums text-xs font-medium text-gray-100 truncate block mt-1"
+          className="mt-1 block truncate font-mono text-xs font-medium tabular-nums text-primary"
           title={displaySpeed}
         >
           {displaySpeed}
         </span>
       </div>
 
-      {/* 4. Initiative */}
-      <div className="flex flex-col justify-center items-end flex-shrink-0 pl-2 border-l border-white/10">
-        <span className="text-xs font-bold text-gray-400 uppercase tracking-wider leading-none">
-          {language === 'en' ? 'INIT.' : 'ИНИЦ.'}
+      <div className="flex shrink-0 flex-col items-end justify-center border-l border-hairline pl-2.5">
+        <span className="text-xs font-bold uppercase tracking-wider leading-none text-muted">
+          {t('statblock.initShort')}
         </span>
-        <div
-          className="min-h-[30px] flex items-center justify-center px-2 py-0.5 mt-1 rounded-glass-sm bg-black/50 border border-white/10"
-          title={language === 'en' ? `Initiative: ${combatant.initiative}` : `Инициатива: ${combatant.initiative}`}
+        <Badge
+          variant="accent"
+          size="sm"
+          className="mt-1 font-mono font-bold tabular-nums"
+          title={t('statblock.initTooltip', { init: combatant.initiative })}
         >
-          <span className="font-mono tabular-nums font-bold text-xs text-gold-light leading-none">
-            {combatant.initiative}
-          </span>
-        </div>
+          {combatant.initiative}
+        </Badge>
       </div>
     </div>
   );
