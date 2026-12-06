@@ -17,8 +17,8 @@ export function PropsPopover() {
 
   return (
     <Popover
-      align="left"
-      placement="bottom"
+      align="center"
+      placement="top"
       panelClassName="w-64 p-2.5 space-y-2"
       trigger={
         <Tooltip content={t('map.toolPropTip')}>
@@ -28,7 +28,9 @@ export function PropsPopover() {
             active={activeTool === 'prop'}
             aria-label={label}
             className="relative"
-            onClick={() => setActiveTool(activeTool === 'prop' ? 'select' : 'prop')}
+            onClick={() => {
+              if (activeTool !== 'prop') setActiveTool('prop');
+            }}
           >
             <Armchair className="h-3.5 w-3.5 text-semantic-heal" />
             <span className="sr-only">{label}</span>

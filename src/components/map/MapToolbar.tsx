@@ -208,7 +208,7 @@ export function MapToolbar({
           {/* Level 1: Primary Tools Row */}
           <Card
             variant="elevated"
-            className="pointer-events-auto px-1.5 py-1 flex items-center flex-nowrap overflow-x-auto no-scrollbar max-w-full gap-0.5"
+            className="pointer-events-auto px-1.5 py-1 flex items-center flex-nowrap justify-center gap-0.5"
           >
             {!isMasterView ? (
               <div className="flex items-center gap-1.5 px-2 py-1 text-accent text-xs font-medium">
