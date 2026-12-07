@@ -615,7 +615,7 @@ export function MapToolbar({
                   icon={<Grid className="h-3.5 w-3.5" />}
                   onClick={toggleGrid}
                 >
-                  <span className="hidden sm:inline">{t('map.gridBtn')}</span>
+                  <span className="hidden 2xl:inline">{t('map.gridBtn')}</span>
                 </Button>
               </Tooltip>
 
@@ -727,7 +727,7 @@ export function MapToolbar({
                     });
                   }}
                 >
-                  <span className="hidden xl:inline">{t('map.playersSync')}</span>
+                  <span className="hidden 2xl:inline">{t('map.playersSync')}</span>
                 </Button>
               </Tooltip>
 
@@ -741,7 +741,7 @@ export function MapToolbar({
                   onClick={openProceduralModal}
                   className="whitespace-nowrap"
                 >
-                  <span className="hidden xl:inline">{t('map.mapGenerator')}</span>
+                  <span className="hidden 2xl:inline">{t('map.mapGenerator')}</span>
                 </Button>
               </Tooltip>
 

@@ -8,7 +8,6 @@ import {
   Folder,
   Map,
   MoreVertical,
-  Plus,
   Save,
   Trash2,
   Video,
@@ -159,7 +158,7 @@ export function SceneDirectorBar() {
         {/* Left: Brand badge & Folder Filter */}
         <div className="flex items-center gap-1.5 flex-shrink-0 pr-2 border-r border-hairline">
           <Film className="h-3.5 w-3.5 text-accent" />
-          <span className="text-[11px] font-heading font-semibold uppercase tracking-wider text-primary hidden sm:inline">
+          <span className="text-[11px] font-heading font-semibold uppercase tracking-wider text-primary hidden 2xl:inline">
             {t('map.sceneDirector')}
           </span>
           <Badge variant="neutral" value={filteredScenes.length} />
@@ -308,7 +307,7 @@ export function SceneDirectorBar() {
               icon={<Wand2 className="h-3 w-3 text-accent" />}
               onClick={() => useMapStore.getState().openProceduralModal()}
             >
-              <span className="hidden md:inline">{t('map.generator')}</span>
+              <span className="hidden 2xl:inline">{t('map.generator')}</span>
             </Button>
           </Tooltip>
 
@@ -316,10 +315,10 @@ export function SceneDirectorBar() {
             <Button
               variant="secondary"
               size="xs"
-              icon={<Plus className="h-3 w-3 text-accent" />}
               onClick={handleOpenCreateModal}
+              className="whitespace-nowrap"
             >
-              <span className="hidden sm:inline">{t('map.addScene')}</span>
+              <span>{t('map.addScene')}</span>
             </Button>
           </Tooltip>
 
@@ -336,7 +335,7 @@ export function SceneDirectorBar() {
               }
               onClick={handleSync}
             >
-              <span className="hidden sm:inline">
+              <span className="hidden 2xl:inline">
                 {isSavedFeedback ? t('map.saved') : t('map.sync')}
               </span>
             </Button>
