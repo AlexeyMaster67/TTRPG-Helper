@@ -14,12 +14,19 @@ export interface SelectProps extends React.SelectHTMLAttributes<HTMLSelectElemen
 }
 
 export const Select = React.forwardRef<HTMLSelectElement, SelectProps>(
-  ({ className, options, error = false, disabled, children, ...props }, ref) => {
+  ({ className, options, error = false, disabled, children, style, ...props }, ref) => {
     return (
       <div className="relative flex items-center w-full">
         <select
           ref={ref}
           disabled={disabled}
+          style={{
+            WebkitAppearance: 'none',
+            MozAppearance: 'none',
+            appearance: 'none',
+            backgroundImage: 'none',
+            ...style,
+          }}
           className={clsx(
             'w-full h-8 min-h-[32px] appearance-none bg-elevated hover:bg-hover/70 text-primary',
             'border rounded-md pl-3 pr-8 text-xs font-sans outline-none transition-colors duration-150 cursor-pointer',

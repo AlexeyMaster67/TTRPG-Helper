@@ -255,7 +255,7 @@ describe('Bestiary & Combatant Localization (EN & RU)', () => {
         renderToString(
           <CombatantCard
             combatant={sampleCombatant}
-            isActiveTurn={false}
+            isActiveTurn={true}
             isInspected={false}
           />
         )
@@ -268,7 +268,7 @@ describe('Bestiary & Combatant Localization (EN & RU)', () => {
         renderToString(
           <CombatantCard
             combatant={sampleCombatant}
-            isActiveTurn={false}
+            isActiveTurn={true}
             isInspected={false}
           />
         )

@@ -26,12 +26,26 @@ export interface HeaderNavTranslations {
   collapseStatblock: string;
   statblockLabel: string;
   sessionSummary: string;
+  scene: string;
+  world: string;
+  workshop: string;
+  systemMenu: string;
+  layoutMap: string;
+  layoutSplit: string;
+  layoutTracker: string;
+  openBestiary: string;
+  openStatblock: string;
+  closeDrawer: string;
 }
 
 export interface MasterToolsTranslations {
   sectionPlot: string;
   sectionBattle: string;
   sectionData: string;
+  workshopTitle: string;
+  workshopSubtitle: string;
+  sectionPrep: string;
+  sectionImprov: string;
   lootGenerator: string;
   lootGeneratorDesc: string;
   handouts: string;
@@ -139,6 +153,17 @@ export interface SettingsTranslations {
   pluginsDesc: string;
   pluginsDevTitle: string;
   pluginsDevDesc: string;
+  pluginsImportJson: string;
+  pluginsDownloadTemplate: string;
+  pluginsMonstersCount: string;
+  pluginsLootCount: string;
+  pluginsThemeTag: string;
+  pluginsRulesCount: string;
+  pluginsEmpty: string;
+  pluginsImportError: string;
+  pluginsBuiltinBadge: string;
+  pluginsExportJson: string;
+  pluginsDelete: string;
   systemPanelTitle: string;
   systemPanelDesc: string;
   systemLockStrong: string;

@@ -30,6 +30,18 @@ body {
   -webkit-font-smoothing: antialiased;
 }
 
+/* Prevent native OS dropdown triangle from rendering alongside custom ChevronDown */
+select {
+  -webkit-appearance: none;
+  -moz-appearance: none;
+  appearance: none;
+  background-image: none;
+}
+
+select::-ms-expand {
+  display: none;
+}
+
 /* Tabular numbers for monospace and numeric data */
 .font-mono,
 .font-numeric,

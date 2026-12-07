@@ -348,6 +348,10 @@ export const CombatantCard = React.memo(function CombatantCard({
         }
         setInspectedCombatantId(combatant.id);
       }}
+      onDoubleClick={() => {
+        setInspectedCombatantId(combatant.id);
+        window.dispatchEvent(new CustomEvent('ttrpg:open-statblock'));
+      }}
       onContextMenu={(e) => {
         e.preventDefault();
         toggleCurrentTargetId(combatant.id);
@@ -446,7 +450,7 @@ export const CombatantCard = React.memo(function CombatantCard({
                     : '',
               })}
             >
-              <Shield className="h-2.5 w-2.5 text-accent" />
+              <Shield className="h-2.5 w-2.5 text-muted" />
               <strong
                 className={clsx(
                   'leading-none',
@@ -471,57 +475,61 @@ export const CombatantCard = React.memo(function CombatantCard({
               )}
             </Badge>
 
-            <Button
-              variant={combatantEffects.length > 0 ? 'outline' : 'secondary'}
-              size="xs"
-              icon={<Sparkles className="h-2.5 w-2.5 text-semantic-magic" />}
-              onClick={(e) => {
-                e.stopPropagation();
-                setIsEffectsModalOpen(true);
-              }}
-              title={t('combat.effectsBtnTooltip')}
-              className={clsx(
-                'h-5 shrink-0 px-1.5 font-mono text-[10px]',
-                combatantEffects.length > 0 &&
-                  'border-semantic-magic/60 bg-semantic-magic/15 text-semantic-magic'
-              )}
-            >
-              <span>{t('combat.effectsButton')}</span>
-              {combatantEffects.length > 0 && (
-                <Badge variant="magic" size="sm" className="px-1 py-0 text-[9px]">
-                  {combatantEffects.length}
-                </Badge>
-              )}
-            </Button>
+            {(isActiveTurn || isInspected) && (
+              <>
+                <Button
+                  variant={combatantEffects.length > 0 ? 'outline' : 'secondary'}
+                  size="xs"
+                  icon={<Sparkles className="h-2.5 w-2.5 text-semantic-magic" />}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    setIsEffectsModalOpen(true);
+                  }}
+                  title={t('combat.effectsBtnTooltip')}
+                  className={clsx(
+                    'h-5 shrink-0 px-1.5 font-mono text-[10px]',
+                    combatantEffects.length > 0 &&
+                      'border-semantic-magic/60 bg-semantic-magic/15 text-semantic-magic'
+                  )}
+                >
+                  <span>{t('combat.effectsButton')}</span>
+                  {combatantEffects.length > 0 && (
+                    <Badge variant="magic" size="sm" className="px-1 py-0 text-[9px]">
+                      {combatantEffects.length}
+                    </Badge>
+                  )}
+                </Button>
 
-            <div
-              className="inline-flex shrink-0 items-center"
-              onClick={(e) => e.stopPropagation()}
-            >
-              <Select
-                value={combatant.size || 'Medium'}
-                onChange={(e) => {
-                  const newSize = e.target.value as CreatureSize;
-                  updateCombatant(combatant.id, {
-                    size: newSize,
-                    tokenScale: CREATURE_SIZE_SCALE[newSize] || 1.0,
-                  });
-                }}
-                options={SIZE_GRID_OPTIONS}
-                title={t('combat.sizeGridTooltip')}
-                className="h-5 w-14 px-1 py-0 font-mono text-[10px] font-bold text-accent"
-              />
-            </div>
+                <div
+                  className="inline-flex shrink-0 items-center"
+                  onClick={(e) => e.stopPropagation()}
+                >
+                  <Select
+                    value={combatant.size || 'Medium'}
+                    onChange={(e) => {
+                      const newSize = e.target.value as CreatureSize;
+                      updateCombatant(combatant.id, {
+                        size: newSize,
+                        tokenScale: CREATURE_SIZE_SCALE[newSize] || 1.0,
+                      });
+                    }}
+                    options={SIZE_GRID_OPTIONS}
+                    title={t('combat.sizeGridTooltip')}
+                    className="h-5 w-14 px-1 py-0 font-mono text-[10px] font-semibold text-secondary"
+                  />
+                </div>
 
-            {combatant.speed && (
-              <span
-                className="min-w-0 max-w-[70px] shrink truncate font-sans leading-tight text-muted sm:max-w-[100px]"
-                title={t('combat.speedTooltip', {
-                  speed: formatSpeed(combatant.speed, language),
-                })}
-              >
-                {formatSpeed(combatant.speed, language)}
-              </span>
+                {combatant.speed && (
+                  <span
+                    className="min-w-0 max-w-[70px] shrink truncate font-sans leading-tight text-muted sm:max-w-[100px]"
+                    title={t('combat.speedTooltip', {
+                      speed: formatSpeed(combatant.speed, language),
+                    })}
+                  >
+                    {formatSpeed(combatant.speed, language)}
+                  </span>
+                )}
+              </>
             )}
           </div>
 
@@ -538,13 +546,15 @@ export const CombatantCard = React.memo(function CombatantCard({
               setIsHpPopoverOpen={setIsHpPopoverOpen}
             />
 
-            <CombatantConditionToggles
-              combatant={combatant}
-              roundCounter={roundCounter}
-              onToggleReaction={() => toggleReaction(combatant.id)}
-              onToggleConcentration={() => toggleConcentration(combatant.id)}
-              onAddCondition={(cond) => addCondition(combatant.id, cond)}
-            />
+            {(isActiveTurn || isInspected) && (
+              <CombatantConditionToggles
+                combatant={combatant}
+                roundCounter={roundCounter}
+                onToggleReaction={() => toggleReaction(combatant.id)}
+                onToggleConcentration={() => toggleConcentration(combatant.id)}
+                onAddCondition={(cond) => addCondition(combatant.id, cond)}
+              />
+            )}
           </div>
         </div>
       </div>

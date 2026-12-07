@@ -161,8 +161,7 @@ describe('Settings UI & System Selection Suite', () => {
       expect(html).toContain('Система НРИ');
       expect(html).toContain('Интерфейс');
       expect(html).toContain('Горячие клавиши');
-      expect(html).toContain('Плагины · скоро');
-      expect(html).toContain('скоро');
+      expect(html).toContain('Плагины');
 
       // Active section is Система НРИ by default
       expect(html).toContain('aria-current="page"');
@@ -178,8 +177,7 @@ describe('Settings UI & System Selection Suite', () => {
       expect(html).toContain('TTRPG System');
       expect(html).toContain('Interface');
       expect(html).toContain('Hotkeys');
-      expect(html).toContain('Plugins · soon');
-      expect(html).toContain('soon');
+      expect(html).toContain('Plugins');
     });
 
     it('verifies Discord community section and openExternal integration', () => {

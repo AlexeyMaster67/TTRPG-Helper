@@ -32,10 +32,10 @@ export function PropsPopover() {
               if (activeTool !== 'prop') setActiveTool('prop');
             }}
           >
-            <Armchair className="h-3.5 w-3.5 text-semantic-heal" />
+            <Armchair className="h-3.5 w-3.5" />
             <span className="sr-only">{label}</span>
             {props.length > 0 && (
-              <span className="absolute -top-0.5 -right-0.5 font-mono text-[9px] text-semantic-heal leading-none">
+              <span className="absolute -top-0.5 -right-0.5 font-mono text-[9px] text-muted leading-none">
                 {props.length}
               </span>
             )}

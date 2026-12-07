@@ -123,16 +123,16 @@ describe('Update System & Offline Resilience Test Suite', () => {
 
     it('successfully processes valid GitHub release payload with Windows installer', async () => {
       const mockPayload = {
-        tag_name: 'v2.2.0',
-        name: 'TTRPG Helper v2.2.0',
+        tag_name: 'v99.0.0',
+        name: 'TTRPG Helper v99.0.0',
         body: 'Improvements in update mechanism and bug fixes.',
         published_at: '2026-10-24T12:00:00Z',
-        html_url: 'https://github.com/AlexeyMaster67/TTRPG-Helper/releases/tag/v2.2.0',
+        html_url: 'https://github.com/AlexeyMaster67/TTRPG-Helper/releases/tag/v99.0.0',
         assets: [
           {
             name: 'TTRPG_Helper_Setup.exe',
             browser_download_url:
-              'https://github.com/AlexeyMaster67/TTRPG-Helper/releases/download/v2.2.0/TTRPG_Helper_Setup.exe',
+              'https://github.com/AlexeyMaster67/TTRPG-Helper/releases/download/v99.0.0/TTRPG_Helper_Setup.exe',
             size: 78643200, // ~75 MB
           },
         ],
@@ -147,10 +147,10 @@ describe('Update System & Offline Resilience Test Suite', () => {
       expect(result.success).toBe(true);
       expect(result.info).toBeDefined();
       expect(result.info?.hasUpdate).toBe(true);
-      expect(result.info?.latestVersion).toBe('2.2.0');
+      expect(result.info?.latestVersion).toBe('99.0.0');
       expect(result.info?.currentVersion).toBe(CURRENT_APP_VERSION);
       expect(result.info?.downloadUrl).toBe(
-        'https://github.com/AlexeyMaster67/TTRPG-Helper/releases/download/v2.2.0/TTRPG_Helper_Setup.exe'
+        'https://github.com/AlexeyMaster67/TTRPG-Helper/releases/download/v99.0.0/TTRPG_Helper_Setup.exe'
       );
       expect(result.info?.assetSizeMb).toBe('75.0 MB');
     });

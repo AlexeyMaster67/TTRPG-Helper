@@ -31,7 +31,7 @@ import { useTokenForgeStore } from '../../store/tokenForgeStore';
 import { useTranslation } from '../../i18n';
 import { broadcastService } from '../../services/broadcastService';
 import { GridType } from '../../types/map';
-import { Button, Card, Tabs, Tooltip } from '../ui';
+import { Button, Card, Popover, Tabs, Tooltip } from '../ui';
 import { MapToolbarTooltipSurface } from './MapToolbarTooltipSurface';
 import { AoePopover, AOE_DAMAGE_COLORS, QUICK_PRESETS } from './toolbar/AoePopover';
 import { LightPopover } from './toolbar/LightPopover';
@@ -62,6 +62,7 @@ export function MapToolbar({
   const isGridVisible = useMapStore((s) => s.isGridVisible);
   const gridType = useMapStore((s) => s.gridType);
   const activeTool = useMapStore((s) => s.activeTool);
+  const imageUrl = useMapStore((s) => s.imageUrl);
   const drawingLines = useMapStore((s) => s.drawingLines);
   const pins = useMapStore((s) => s.pins);
   const walls = useMapStore((s) => s.walls);
@@ -219,14 +220,27 @@ export function MapToolbar({
               <>
                 {/* Load Map */}
                 <Tooltip content={t('map.loadMapTooltip')}>
-                  <Button
-                    variant="primary"
-                    size="xs"
-                    icon={<Upload className="h-3.5 w-3.5" />}
-                    onClick={() => fileInputRef.current?.click()}
-                  >
-                    {t('map.loadMap')}
-                  </Button>
+                  {imageUrl ? (
+                    <Button
+                      variant="icon"
+                      size="sm"
+                      aria-label={t('map.loadMap')}
+                      onClick={() => fileInputRef.current?.click()}
+                    >
+                      <Upload className="h-3.5 w-3.5" />
+                      <span className="sr-only">{t('map.loadMap')}</span>
+                    </Button>
+                  ) : (
+                    <Button
+                      variant="primary"
+                      size="xs"
+                      icon={<Upload className="h-3.5 w-3.5" />}
+                      className="whitespace-nowrap shrink-0"
+                      onClick={() => fileInputRef.current?.click()}
+                    >
+                      {t('map.loadMap')}
+                    </Button>
+                  )}
                 </Tooltip>
 
                 <div className="h-4 w-px bg-hairline mx-0.5" />
@@ -260,62 +274,78 @@ export function MapToolbar({
 
                 <div className="h-4 w-px bg-hairline mx-0.5" />
 
-                {/* Tokens & Forge */}
-                <Tooltip content={t('map.toolDeployTip')}>
-                  <Button
-                    variant="icon"
-                    size="sm"
-                    aria-label={deployLabel}
-                    onClick={() => useCombatStore.getState().autoArrangeCombatantsOnMap()}
-                  >
-                    <Users className="h-3.5 w-3.5 text-semantic-heal" />
-                    <span className="sr-only">{deployLabel}</span>
-                  </Button>
-                </Tooltip>
-
-                <Tooltip content={t('map.toolAddTokenTip')}>
-                  <Button
-                    variant="icon"
-                    size="sm"
-                    aria-label={addTokenLabel}
-                    className="relative"
-                    onClick={() => {
-                      const { x, y } = getViewportCenter();
-                      addMapToken({
-                        id: crypto.randomUUID(),
-                        name: t('map.newTokenDefault'),
-                        x,
-                        y,
-                        size: 'medium',
-                        hp: 20,
-                        maxHp: 20,
-                        ac: 12,
-                        speed: t('map.defaultSpeed'),
-                        isVisibleToPlayers: true,
-                      });
-                    }}
-                  >
-                    <Plus className="h-3.5 w-3.5 text-semantic-heal" />
-                    <span className="sr-only">{addTokenLabel}</span>
-                    {mapTokens.length > 0 && (
-                      <span className="absolute -top-0.5 -right-0.5 font-mono text-[9px] text-semantic-heal leading-none">
-                        {mapTokens.length}
-                      </span>
-                    )}
-                  </Button>
-                </Tooltip>
-
-                <Tooltip content={t('map.toolForgeTip')}>
-                  <Button
-                    variant="icon"
-                    size="sm"
-                    aria-label={forgeLabel}
-                    onClick={() => useTokenForgeStore.getState().openForge()}
-                  >
-                    <Sparkles className="h-3.5 w-3.5 text-accent" />
-                    <span className="sr-only">{forgeLabel}</span>
-                  </Button>
-                </Tooltip>
+                {/* Tokens Group Popover */}
+                <Popover
+                  align="center"
+                  placement="top"
+                  panelClassName="w-56 p-1.5 space-y-0.5"
+                  trigger={
+                    <Tooltip content={addTokenLabel}>
+                      <Button variant="icon" size="sm" aria-label={addTokenLabel} className="relative">
+                        <Users className="h-3.5 w-3.5" />
+                        <span className="sr-only">{addTokenLabel}</span>
+                        {mapTokens.length > 0 && (
+                          <span className="absolute -top-0.5 -right-0.5 font-mono text-[9px] text-muted leading-none">
+                            {mapTokens.length}
+                          </span>
+                        )}
+                      </Button>
+                    </Tooltip>
+                  }
+                >
+                  {(close) => (
+                    <div className="flex flex-col gap-0.5">
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        icon={<Users className="h-3.5 w-3.5 text-muted" />}
+                        className="w-full justify-start"
+                        onClick={() => {
+                          useCombatStore.getState().autoArrangeCombatantsOnMap();
+                          close();
+                        }}
+                      >
+                        {deployLabel}
+                      </Button>
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        icon={<Plus className="h-3.5 w-3.5 text-muted" />}
+                        className="w-full justify-start"
+                        onClick={() => {
+                          const { x, y } = getViewportCenter();
+                          addMapToken({
+                            id: crypto.randomUUID(),
+                            name: t('map.newTokenDefault'),
+                            x,
+                            y,
+                            size: 'medium',
+                            hp: 20,
+                            maxHp: 20,
+                            ac: 12,
+                            speed: t('map.defaultSpeed'),
+                            isVisibleToPlayers: true,
+                          });
+                          close();
+                        }}
+                      >
+                        {addTokenLabel}
+                      </Button>
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        icon={<Sparkles className="h-3.5 w-3.5 text-muted" />}
+                        className="w-full justify-start"
+                        onClick={() => {
+                          useTokenForgeStore.getState().openForge();
+                          close();
+                        }}
+                      >
+                        {forgeLabel}
+                      </Button>
+                    </div>
+                  )}
+                </Popover>
 
                 <div className="h-4 w-px bg-hairline mx-0.5" />
 
@@ -337,179 +367,224 @@ export function MapToolbar({
 
                 <div className="h-4 w-px bg-hairline mx-0.5" />
 
-                {/* Paint Engine */}
-                <Tooltip content={t('map.toolDrawTip')}>
-                  <Button
-                    variant="icon"
-                    size="sm"
-                    active={activeTool === 'draw'}
-                    aria-label={drawLabel}
-                    onClick={() => setActiveTool(activeTool === 'draw' ? 'select' : 'draw')}
-                  >
-                    <Pencil className="h-3.5 w-3.5 text-accent" />
-                    <span className="sr-only">{drawLabel}</span>
-                  </Button>
-                </Tooltip>
-
-                <Tooltip content={t('map.toolEraserTip')}>
-                  <Button
-                    variant="icon"
-                    size="sm"
-                    active={activeTool === 'eraser'}
-                    aria-label={eraserLabel}
-                    onClick={() => setActiveTool(activeTool === 'eraser' ? 'select' : 'eraser')}
-                  >
-                    <Eraser className="h-3.5 w-3.5 text-semantic-damage" />
-                    <span className="sr-only">{eraserLabel}</span>
-                  </Button>
-                </Tooltip>
-
-                <Tooltip content={t('map.toolUndoTip')}>
-                  <Button
-                    variant="icon"
-                    size="sm"
-                    disabled={drawingLines.length === 0}
-                    aria-label={undoLabel}
-                    className="relative"
-                    onClick={undoLastDrawing}
-                  >
-                    <Undo2 className="h-3.5 w-3.5" />
-                    <span className="sr-only">{undoLabel}</span>
-                    {drawingLines.length > 0 && (
-                      <span className="absolute -top-0.5 -right-0.5 font-mono text-[9px] text-muted leading-none">
-                        {drawingLines.length}
-                      </span>
-                    )}
-                  </Button>
-                </Tooltip>
-
-                <div className="h-4 w-px bg-hairline mx-0.5" />
-
-                {/* Pins & Barriers */}
-                <div className="flex items-center gap-0.5">
-                  <Tooltip content={t('map.toolPinTip')}>
-                    <Button
-                      variant="icon"
-                      size="sm"
-                      active={activeTool === 'pin'}
-                      aria-label={pinLabel}
-                      className="relative"
-                      onClick={() => setActiveTool(activeTool === 'pin' ? 'select' : 'pin')}
-                    >
-                      <MapPin className="h-3.5 w-3.5 text-semantic-warning" />
-                      <span className="sr-only">{pinLabel}</span>
-                      {pins.length > 0 && (
-                        <span className="absolute -top-0.5 -right-0.5 font-mono text-[9px] text-semantic-warning leading-none">
-                          {pins.length}
-                        </span>
-                      )}
-                    </Button>
-                  </Tooltip>
-                  {pins.length > 0 && (
-                    <Tooltip content={t('map.clearPinsTip')}>
+                {/* Paint & Pins Popover */}
+                <Popover
+                  align="center"
+                  placement="top"
+                  panelClassName="w-56 p-1.5 space-y-0.5"
+                  trigger={
+                    <Tooltip content={drawLabel}>
                       <Button
                         variant="icon"
-                        size="xs"
-                        aria-label={t('map.clearPinsAria')}
-                        onClick={clearPins}
+                        size="sm"
+                        active={
+                          activeTool === 'draw' || activeTool === 'eraser' || activeTool === 'pin'
+                        }
+                        aria-label={drawLabel}
+                        className="relative"
                       >
-                        <Trash2 className="h-3 w-3 text-semantic-damage" />
+                        <Pencil className="h-3.5 w-3.5" />
+                        <span className="sr-only">{drawLabel}</span>
+                        {pins.length > 0 && (
+                          <span className="absolute -top-0.5 -right-0.5 font-mono text-[9px] text-muted leading-none">
+                            {pins.length}
+                          </span>
+                        )}
                       </Button>
                     </Tooltip>
+                  }
+                >
+                  {(close) => (
+                    <div className="flex flex-col gap-0.5">
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        active={activeTool === 'draw'}
+                        icon={<Pencil className="h-3.5 w-3.5" />}
+                        className="w-full justify-start"
+                        onClick={() => {
+                          setActiveTool(activeTool === 'draw' ? 'select' : 'draw');
+                          close();
+                        }}
+                      >
+                        {drawLabel}
+                      </Button>
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        active={activeTool === 'eraser'}
+                        icon={<Eraser className="h-3.5 w-3.5" />}
+                        className="w-full justify-start"
+                        onClick={() => {
+                          setActiveTool(activeTool === 'eraser' ? 'select' : 'eraser');
+                          close();
+                        }}
+                      >
+                        {eraserLabel}
+                      </Button>
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        disabled={drawingLines.length === 0}
+                        icon={<Undo2 className="h-3.5 w-3.5" />}
+                        className="w-full justify-between"
+                        onClick={() => undoLastDrawing()}
+                      >
+                        <span>{undoLabel}</span>
+                        {drawingLines.length > 0 && (
+                          <span className="font-mono text-[10px] text-muted">
+                            {drawingLines.length}
+                          </span>
+                        )}
+                      </Button>
+                      <div className="border-t border-hairline my-0.5" />
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        active={activeTool === 'pin'}
+                        icon={<MapPin className="h-3.5 w-3.5" />}
+                        className="w-full justify-between"
+                        onClick={() => {
+                          setActiveTool(activeTool === 'pin' ? 'select' : 'pin');
+                          close();
+                        }}
+                      >
+                        <span>{pinLabel}</span>
+                        {pins.length > 0 && (
+                          <span className="font-mono text-[10px] text-muted">{pins.length}</span>
+                        )}
+                      </Button>
+                      {pins.length > 0 && (
+                        <Button
+                          variant="danger"
+                          size="sm"
+                          icon={<Trash2 className="h-3.5 w-3.5" />}
+                          className="w-full justify-start"
+                          onClick={() => {
+                            clearPins();
+                            close();
+                          }}
+                        >
+                          {t('map.clearPinsAria')}
+                        </Button>
+                      )}
+                    </div>
                   )}
-                </div>
+                </Popover>
 
                 <PropsPopover />
 
-                <Tooltip content={t('map.toolWallTip')}>
-                  <Button
-                    variant="icon"
-                    size="sm"
-                    active={activeTool === 'wall'}
-                    aria-label={wallLabel}
-                    onClick={() => setActiveTool(activeTool === 'wall' ? 'select' : 'wall')}
-                  >
-                    <ToyBrick className="h-3.5 w-3.5 text-semantic-save" />
-                    <span className="sr-only">{wallLabel}</span>
-                  </Button>
-                </Tooltip>
-
-                <Tooltip content={t('map.toolDoorTip')}>
-                  <Button
-                    variant="icon"
-                    size="sm"
-                    active={activeTool === 'door'}
-                    aria-label={doorLabel}
-                    onClick={() => setActiveTool(activeTool === 'door' ? 'select' : 'door')}
-                  >
-                    <DoorClosed className="h-3.5 w-3.5 text-accent" />
-                    <span className="sr-only">{doorLabel}</span>
-                  </Button>
-                </Tooltip>
-
-                <Tooltip content={t('map.toolSecretTip')}>
-                  <Button
-                    variant="icon"
-                    size="sm"
-                    active={activeTool === 'secret_door'}
-                    aria-label={secretLabel}
-                    onClick={() =>
-                      setActiveTool(activeTool === 'secret_door' ? 'select' : 'secret_door')
-                    }
-                  >
-                    <EyeOff className="h-3.5 w-3.5 text-semantic-magic" />
-                    <span className="sr-only">{secretLabel}</span>
-                  </Button>
-                </Tooltip>
-
-                <Tooltip content={t('map.toolWindowTip')}>
-                  <Button
-                    variant="icon"
-                    size="sm"
-                    active={activeTool === 'window'}
-                    aria-label={windowLabel}
-                    className="relative"
-                    onClick={() => setActiveTool(activeTool === 'window' ? 'select' : 'window')}
-                  >
-                    <AppWindow className="h-3.5 w-3.5 text-semantic-save" />
-                    <span className="sr-only">{windowLabel}</span>
-                    {walls.length > 0 && (
-                      <span className="absolute -top-0.5 -right-0.5 font-mono text-[9px] text-muted leading-none">
-                        {walls.length}
-                      </span>
-                    )}
-                  </Button>
-                </Tooltip>
-
-                <div className="h-4 w-px bg-hairline mx-0.5" />
-
-                {/* Dynamic Lighting & Fog of War */}
-                <LightPopover getViewportCenter={getViewportCenter} />
-
-                <Tooltip
-                  content={isFogEnabled ? t('map.toolFogDisableTip') : t('map.toolFogEnableTip')}
+                {/* Walls & Fog Popover */}
+                <Popover
+                  align="center"
+                  placement="top"
+                  panelClassName="w-56 p-1.5 space-y-0.5"
+                  trigger={
+                    <Tooltip content={wallLabel}>
+                      <Button
+                        variant="icon"
+                        size="sm"
+                        active={
+                          activeTool === 'wall' ||
+                          activeTool === 'door' ||
+                          activeTool === 'secret_door' ||
+                          activeTool === 'window' ||
+                          activeTool === 'fog' ||
+                          isFogEnabled
+                        }
+                        aria-label={wallLabel}
+                        className="relative"
+                      >
+                        <ToyBrick className="h-3.5 w-3.5" />
+                        <span className="sr-only">{wallLabel}</span>
+                        {walls.length > 0 && (
+                          <span className="absolute -top-0.5 -right-0.5 font-mono text-[9px] text-muted leading-none">
+                            {walls.length}
+                          </span>
+                        )}
+                      </Button>
+                    </Tooltip>
+                  }
                 >
-                  <Button
-                    variant="icon"
-                    size="sm"
-                    active={isFogEnabled || activeTool === 'fog'}
-                    aria-label={fogLabel}
-                    onClick={() => {
-                      if (!isFogEnabled) {
-                        toggleFog();
-                        setActiveTool('fog');
-                      } else {
-                        toggleFog();
-                        if (activeTool === 'fog') setActiveTool('select');
-                      }
-                    }}
-                  >
-                    <CloudFog
-                      className={`h-3.5 w-3.5 ${isFogEnabled ? 'text-semantic-magic' : ''}`}
-                    />
-                    <span className="sr-only">{fogLabel}</span>
-                  </Button>
-                </Tooltip>
+                  {(close) => (
+                    <div className="flex flex-col gap-0.5">
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        active={activeTool === 'wall'}
+                        icon={<ToyBrick className="h-3.5 w-3.5" />}
+                        className="w-full justify-start"
+                        onClick={() => {
+                          setActiveTool(activeTool === 'wall' ? 'select' : 'wall');
+                          close();
+                        }}
+                      >
+                        {wallLabel}
+                      </Button>
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        active={activeTool === 'door'}
+                        icon={<DoorClosed className="h-3.5 w-3.5" />}
+                        className="w-full justify-start"
+                        onClick={() => {
+                          setActiveTool(activeTool === 'door' ? 'select' : 'door');
+                          close();
+                        }}
+                      >
+                        {doorLabel}
+                      </Button>
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        active={activeTool === 'secret_door'}
+                        icon={<EyeOff className="h-3.5 w-3.5" />}
+                        className="w-full justify-start"
+                        onClick={() => {
+                          setActiveTool(activeTool === 'secret_door' ? 'select' : 'secret_door');
+                          close();
+                        }}
+                      >
+                        {secretLabel}
+                      </Button>
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        active={activeTool === 'window'}
+                        icon={<AppWindow className="h-3.5 w-3.5" />}
+                        className="w-full justify-start"
+                        onClick={() => {
+                          setActiveTool(activeTool === 'window' ? 'select' : 'window');
+                          close();
+                        }}
+                      >
+                        {windowLabel}
+                      </Button>
+                      <div className="border-t border-hairline my-0.5" />
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        active={isFogEnabled || activeTool === 'fog'}
+                        icon={<CloudFog className="h-3.5 w-3.5" />}
+                        className="w-full justify-start"
+                        onClick={() => {
+                          if (!isFogEnabled) {
+                            toggleFog();
+                            setActiveTool('fog');
+                          } else {
+                            toggleFog();
+                            if (activeTool === 'fog') setActiveTool('select');
+                          }
+                          close();
+                        }}
+                      >
+                        {fogLabel}
+                      </Button>
+                    </div>
+                  )}
+                </Popover>
+
+                <LightPopover getViewportCenter={getViewportCenter} />
               </>
             )}
           </Card>
@@ -652,7 +727,7 @@ export function MapToolbar({
                     });
                   }}
                 >
-                  <span className="hidden sm:inline">{t('map.playersSync')}</span>
+                  <span className="hidden xl:inline">{t('map.playersSync')}</span>
                 </Button>
               </Tooltip>
 
@@ -664,8 +739,9 @@ export function MapToolbar({
                   size="xs"
                   icon={<Wand2 className="h-3.5 w-3.5 text-accent" />}
                   onClick={openProceduralModal}
+                  className="whitespace-nowrap"
                 >
-                  <span>{t('map.mapGenerator')}</span>
+                  <span className="hidden xl:inline">{t('map.mapGenerator')}</span>
                 </Button>
               </Tooltip>
 

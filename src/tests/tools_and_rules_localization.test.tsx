@@ -2,7 +2,8 @@ import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { renderToString } from 'react-dom/server';
 import { useSettingsStore } from '../store/settingsStore';
 import { useCombatStore } from '../store/combatStore';
-import { MasterToolsDropdown } from '../components/navigation/MasterToolsDropdown';
+import { WorkshopView } from '../components/navigation/WorkshopView';
+import { SystemMenuPopover } from '../components/navigation/SystemMenuPopover';
 import {
   NpcGeneratorModal,
   NPC_RACES,
@@ -22,8 +23,8 @@ describe('Tools & Rules Localization Test Suite', () => {
     vi.clearAllMocks();
   });
 
-  describe('1. MasterToolsDropdown Localization', () => {
-    const mockProps = {
+  describe('1. WorkshopView & SystemMenuPopover Localization', () => {
+    const workshopProps = {
       onOpenLoot: vi.fn(),
       onOpenHandouts: vi.fn(),
       onOpenEncounters: vi.fn(),
@@ -32,25 +33,35 @@ describe('Tools & Rules Localization Test Suite', () => {
       onOpenProceduralMap: vi.fn(),
       onOpenNpcGenerator: vi.fn(),
       onOpenRules: vi.fn(),
+    };
+
+    const sysMenuProps = {
+      onOpenSettings: vi.fn(),
+      onOpenSoundboard: vi.fn(),
+      onOpenRules: vi.fn(),
       onExportSession: vi.fn(),
       onImportSession: vi.fn(),
     };
 
-    it('renders Russian button label and title when language is "ru"', () => {
+    it('renders Russian Workshop & SystemMenuPopover without emoji', () => {
       useSettingsStore.setState({ language: 'ru' });
-      const html = renderToString(<MasterToolsDropdown {...mockProps} />);
+      const html =
+        renderToString(<WorkshopView {...workshopProps} />) +
+        renderToString(<SystemMenuPopover {...sysMenuProps} />);
 
-      expect(html).toContain('Инструменты Мастера');
-      expect(html).toContain('title="Инструменты Мастера"');
+      expect(html).toContain('Мастерская');
+      expect(html).toContain('Системное меню');
       expect(EMOJI_REGEX.test(html)).toBe(false);
     });
 
-    it('renders English button label and title when language is "en"', () => {
+    it('renders English Workshop & SystemMenuPopover without emoji', () => {
       useSettingsStore.setState({ language: 'en' });
-      const html = renderToString(<MasterToolsDropdown {...mockProps} />);
+      const html =
+        renderToString(<WorkshopView {...workshopProps} />) +
+        renderToString(<SystemMenuPopover {...sysMenuProps} />);
 
-      expect(html).toContain('DM Tools');
-      expect(html).toContain('title="DM Tools"');
+      expect(html).toContain('Workshop');
+      expect(html).toContain('System menu');
       expect(EMOJI_REGEX.test(html)).toBe(false);
     });
   });

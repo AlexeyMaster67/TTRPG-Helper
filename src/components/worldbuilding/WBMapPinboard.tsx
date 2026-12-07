@@ -63,6 +63,7 @@ export const WBMapPinboard: React.FC = () => {
   const [stampRotation, setStampRotation] = useState(0);
   const [stampLabel, setStampLabel] = useState('');
   const [autoCreateNoteOnStamp, setAutoCreateNoteOnStamp] = useState(true);
+  const [stampSpray, setStampSpray] = useState(false);
   const [labelText, setLabelText] = useState('');
   const [labelSize, setLabelSize] = useState<'region' | 'city' | 'sea'>('region');
   const [pendingSpline, setPendingSpline] = useState<Array<{ x: number; y: number }>>([]);
@@ -70,6 +71,7 @@ export const WBMapPinboard: React.FC = () => {
 
   const fileInputRef = useRef<HTMLInputElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
+  const lastSprayPosRef = useRef<{ x: number; y: number } | null>(null);
   const terrainCacheRef = useRef<{ key: string; terrain: GeneratedAtlasTerrain } | null>(null);
 
   const activeMap = useMemo(
@@ -141,6 +143,29 @@ export const WBMapPinboard: React.FC = () => {
 
   const applyBrushAt = (x: number, y: number) => {
     if (!activeMap || !isAtlasMode) return;
+    if (activeTool === 'stamp' && stampSpray) {
+      const last = lastSprayPosRef.current;
+      if (last && Math.hypot(x - last.x, y - last.y) < 2.2) return;
+      lastSprayPosRef.current = { x, y };
+      const jx = Math.max(1, Math.min(99, x + (Math.random() - 0.5) * 2.4));
+      const jy = Math.max(1, Math.min(99, y + (Math.random() - 0.5) * 2.4));
+      const jScale = Number((stampScale * (0.85 + Math.random() * 0.3)).toFixed(2));
+      updateAtlasData(activeMap.id, (prev) => ({
+        ...prev,
+        stamps: [
+          ...prev.stamps,
+          {
+            id: `st_${Date.now()}_${Math.random().toString(36).slice(2, 5)}`,
+            stampId: selectedStampId,
+            x: jx,
+            y: jy,
+            scale: jScale,
+            rotation: stampRotation,
+          },
+        ],
+      }));
+      return;
+    }
     if (activeTool === 'land' || activeTool === 'water' || activeTool === 'biome') {
       updateAtlasData(activeMap.id, (prev) => ({
         ...prev,
@@ -180,9 +205,11 @@ export const WBMapPinboard: React.FC = () => {
       activeTool === 'water' ||
       activeTool === 'biome' ||
       activeTool === 'fog_hide' ||
-      activeTool === 'fog_reveal'
+      activeTool === 'fog_reveal' ||
+      (activeTool === 'stamp' && stampSpray)
     ) {
       setIsPainting(true);
+      lastSprayPosRef.current = null;
       const { x, y } = getRelativePercent(e);
       applyBrushAt(x, y);
     }
@@ -196,6 +223,7 @@ export const WBMapPinboard: React.FC = () => {
 
   const handleSurfaceMouseUp = () => {
     if (isPainting) setIsPainting(false);
+    lastSprayPosRef.current = null;
   };
 
   const handleMapClick = async (e: React.MouseEvent<HTMLDivElement>) => {
@@ -227,6 +255,7 @@ export const WBMapPinboard: React.FC = () => {
     }
 
     if (activeTool === 'stamp') {
+      if (stampSpray) return; // Handled on mousedown/mousemove spray stroke
       const resolvedLabel = stampLabel.trim();
       let createdNoteId: string | undefined;
       if (autoCreateNoteOnStamp && resolvedLabel) {
@@ -551,6 +580,8 @@ export const WBMapPinboard: React.FC = () => {
             onStampRotationChange={setStampRotation}
             stampLabel={stampLabel}
             onStampLabelChange={setStampLabel}
+            stampSpray={stampSpray}
+            onStampSprayChange={setStampSpray}
             autoCreateNoteOnStamp={autoCreateNoteOnStamp}
             onAutoCreateNoteOnStampChange={setAutoCreateNoteOnStamp}
             labelText={labelText}

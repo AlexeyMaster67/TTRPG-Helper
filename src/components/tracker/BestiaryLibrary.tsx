@@ -28,6 +28,8 @@ import {
 } from '../../utils/textUtils';
 import { useTranslation } from '../../i18n';
 import { homebrewService } from '../../services/homebrewService';
+import { pluginService } from '../../services/pluginService';
+import { usePluginStore } from '../../store/pluginStore';
 import { HomebrewMonsterModal } from './HomebrewMonsterModal';
 import { CreatureSize, CREATURE_SIZE_SCALE } from '../../types/dnd5e';
 import { Badge, Button, Chip, EmptyState, Input, Modal } from '../ui';
@@ -335,11 +337,16 @@ export function BestiaryLibrary() {
     return isNaN(n) ? 0 : n;
   };
 
+  const plugins = usePluginStore((s) => s.plugins);
+  const pluginMonsters = useMemo(() => pluginService.getActiveMonsters(plugins), [plugins]);
+
   const combinedMonsters = useMemo(() => {
     const customIds = new Set(customMonsters.map((c) => c.id));
-    const filteredDb = monsters.filter((m) => !customIds.has(m.id));
-    return [...customMonsters, ...filteredDb];
-  }, [customMonsters, monsters]);
+    const pluginIds = new Set(pluginMonsters.map((m) => m.id));
+    const filteredDb = monsters.filter((m) => !customIds.has(m.id) && !pluginIds.has(m.id));
+    const filteredCustom = customMonsters.filter((c) => !pluginIds.has(c.id));
+    return [...pluginMonsters, ...filteredCustom, ...filteredDb];
+  }, [pluginMonsters, customMonsters, monsters]);
 
   const filteredList = useMemo(() => {
     let list = combinedMonsters;

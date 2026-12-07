@@ -8,6 +8,7 @@ import {
 } from '../data/dmgMagicTables';
 import { localizeItemType, localizeRarity } from '../utils/textUtils';
 import { getCurrentLanguage, t } from '../i18n';
+import { pluginService } from './pluginService';
 
 interface LootTableSchema {
   currency_tables: {
@@ -17,6 +18,12 @@ interface LootTableSchema {
   trinkets: string[];
   valuables: Record<string, string[]>;
   magic_items: Record<string, Array<{ name: string; type: string; desc: string }>>;
+}
+
+function getCombinedTrinkets(): string[] {
+  const base = lootTables.trinkets || [];
+  const extra = pluginService.getActiveTrinkets();
+  return extra.length > 0 ? [...base, ...extra] : base;
 }
 
 const lootTables = rawLootTables as unknown as LootTableSchema;
@@ -188,9 +195,10 @@ export class LootService {
     }
 
     // Trinket chance (higher roll = higher chance)
-    if ((roll >= 60 || Math.random() < 0.45) && lootTables.trinkets?.length) {
-      const idx = Math.floor(Math.random() * lootTables.trinkets.length);
-      trinkets.push(lootTables.trinkets[idx]);
+    const allTrinkets = getCombinedTrinkets();
+    if ((roll >= 60 || Math.random() < 0.45) && allTrinkets.length) {
+      const idx = Math.floor(Math.random() * allTrinkets.length);
+      trinkets.push(allTrinkets[idx]);
     }
 
     // Magic drop scaling by CR and d100 roll
@@ -438,9 +446,10 @@ export class LootService {
     }
 
     // Trinket bonus
-    if (lootTables.trinkets?.length) {
-      const idx = Math.floor(Math.random() * lootTables.trinkets.length);
-      trinkets.push(lootTables.trinkets[idx]);
+    const allTrinkets441 = getCombinedTrinkets();
+    if (allTrinkets441.length) {
+      const idx = Math.floor(Math.random() * allTrinkets441.length);
+      trinkets.push(allTrinkets441[idx]);
     }
 
     const partySplit = calculatePartySplit(coins, playerCount);
@@ -649,10 +658,11 @@ export class LootService {
 
     // Trinkets
     const trinketCount = Math.min(3, Math.max(1, Math.floor(count / 2)));
-    if (lootTables.trinkets?.length) {
+    const allTrinkets652 = getCombinedTrinkets();
+    if (allTrinkets652.length) {
       for (let i = 0; i < trinketCount; i++) {
-        const idx = Math.floor(Math.random() * lootTables.trinkets.length);
-        trinkets.push(lootTables.trinkets[idx]);
+        const idx = Math.floor(Math.random() * allTrinkets652.length);
+        trinkets.push(allTrinkets652[idx]);
       }
     }
 
@@ -786,9 +796,13 @@ export class LootService {
       // fallback
     }
 
-    // JSON fallback
+    // JSON fallback + active plugin magic items
     const key = rarity.toLowerCase().replace(/\s+/g, '_') as keyof typeof lootTables.magic_items;
-    const fallbackList = lootTables.magic_items?.[key] || lootTables.magic_items?.['common'] || [];
+    const pluginItems = pluginService
+      .getActiveMagicItems()
+      .filter((item) => !item.rarity || item.rarity === key);
+    const baseList = lootTables.magic_items?.[key] || lootTables.magic_items?.['common'] || [];
+    const fallbackList = [...pluginItems, ...baseList];
     if (fallbackList.length > 0) {
       const idx = Math.floor(Math.random() * fallbackList.length);
       const chosen = fallbackList[idx];

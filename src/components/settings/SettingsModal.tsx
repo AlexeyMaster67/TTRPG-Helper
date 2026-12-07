@@ -31,6 +31,7 @@ import {
 } from '../../services/campaignPackService';
 import { backupService, BackupEntry } from '../../services/backupService';
 import { SystemSelectionPanel } from './SystemSelectionPanel';
+import { PluginsPanel } from './PluginsPanel';
 import { useTranslation } from '../../i18n';
 import { openExternal } from '../../utils/openExternal';
 import { useNetworkStatus } from '../../hooks/useNetworkStatus';
@@ -47,7 +48,6 @@ import {
   Badge,
   Button,
   Card,
-  EmptyState,
   Input,
   Modal,
   RangeSlider,
@@ -260,7 +260,6 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, onClose })
       id: 'plugins',
       label: t('settings.pluginsTabLabel'),
       icon: <Blocks className="w-4 h-4" />,
-      badge: t('settings.soonBadge'),
     },
   ];
 
@@ -936,26 +935,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, onClose })
         )}
 
         {/* TAB: PLUGINS */}
-        {activeTab === 'plugins' && (
-          <div className="space-y-5">
-            <div className="pr-8">
-              <h1 className="text-xl sm:text-2xl font-heading font-semibold tracking-tight text-primary m-0">
-                {t('settings.pluginsTitle')}
-              </h1>
-              <p className="mt-1.5 text-xs sm:text-sm text-muted leading-relaxed max-w-2xl m-0">
-                {t('settings.pluginsDesc')}
-              </p>
-            </div>
-
-            <Card variant="surface" className="p-6">
-              <EmptyState
-                icon={<Blocks className="w-5 h-5 text-accent" />}
-                title={t('settings.pluginsDevTitle')}
-                description={t('settings.pluginsDevDesc')}
-              />
-            </Card>
-          </div>
-        )}
+        {activeTab === 'plugins' && <PluginsPanel />}
       </main>
 
       {/* Campaign Pack Import Confirmation Modal */}

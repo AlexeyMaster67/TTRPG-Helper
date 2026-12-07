@@ -178,6 +178,11 @@ export interface WorldbuildingTranslations {
   unknownCreatureDesc: string;
 
   // Atlas Forge
+  atlasTabLandscape: string;
+  atlasTabCartography: string;
+  atlasNewWorldBtn: string;
+  atlasAdvancedToggle: string;
+  atlasSprayMode: string;
   atlasToolsHeader: string;
   atlasToolPan: string;
   atlasToolLand: string;

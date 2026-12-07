@@ -150,25 +150,25 @@ export const ATLAS_PALETTES: Record<AtlasPaletteId, AtlasPaletteColors> = {
   },
   physical_biomes: {
     id: 'physical_biomes',
-    ocean: '#123859',
-    shallow: '#1f5a82',
-    shelfStroke: '#347ca8',
-    coastStroke: '#93c5fd',
-    plains: '#5a8f54',
-    forest: '#2e633b',
-    hills: '#7d8a55',
-    mountain: '#78716c',
-    desert: '#d4b475',
-    swamp: '#3d5e51',
-    snow: '#e2e8f0',
-    river: '#38bdf8',
-    road: '#b45309',
-    stampStroke: '#1e293b',
-    stampFill: '#f1f5f9',
-    stampAccent: '#d97706',
+    ocean: '#1a4263',
+    shallow: '#35749c',
+    shelfStroke: '#5ba0c7',
+    coastStroke: '#d6c8a8',
+    plains: '#7c9c64',
+    forest: '#446b47',
+    hills: '#9c9e64',
+    mountain: '#7d7771',
+    desert: '#d4be8a',
+    swamp: '#4c6659',
+    snow: '#eef2f6',
+    river: '#4fa3d1',
+    road: '#9a6842',
+    stampStroke: '#1e242c',
+    stampFill: '#f5efe2',
+    stampAccent: '#b45309',
     text: '#f8fafc',
-    textHalo: '#0f172a',
-    grid: 'rgba(255, 255, 255, 0.12)',
+    textHalo: '#141c24',
+    grid: 'rgba(255, 255, 255, 0.10)',
     fogFill: '#0b111a',
   },
   ink_monochrome: {
@@ -213,7 +213,7 @@ export function createDefaultAtlasData(overrides?: Partial<AtlasConfig>): AtlasD
     config: {
       seed: 'aethelgard-01',
       preset: 'continent',
-      palette: 'dark_tactical',
+      palette: 'physical_biomes',
       seaLevel: 0.46,
       coastRoughness: 0.65,
       width: 1920,
@@ -552,6 +552,101 @@ function drawSmoothSpline(
   }
 }
 
+function hexToRgb(hex: string): [number, number, number] {
+  const clean = hex.replace('#', '');
+  const num = parseInt(clean.length === 3 ? clean.replace(/(.)/g, '$1$1') : clean, 16);
+  if (Number.isNaN(num)) return [128, 128, 128];
+  return [(num >> 16) & 255, (num >> 8) & 255, num & 255];
+}
+
+function clampByte(v: number): number {
+  return v < 0 ? 0 : v > 255 ? 255 : v | 0;
+}
+
+function mixRgb(
+  a: [number, number, number],
+  b: [number, number, number],
+  t: number
+): [number, number, number] {
+  const k = Math.max(0, Math.min(1, t));
+  return [
+    a[0] + (b[0] - a[0]) * k,
+    a[1] + (b[1] - a[1]) * k,
+    a[2] + (b[2] - a[2]) * k,
+  ];
+}
+
+function renderTerrainToOffscreen(
+  terrain: GeneratedAtlasTerrain,
+  sea: number,
+  palette: AtlasPaletteColors
+): HTMLCanvasElement | null {
+  if (typeof document === 'undefined') return null;
+  const { cols, rows, biome, elevation } = terrain;
+  const offscreen = document.createElement('canvas');
+  offscreen.width = cols;
+  offscreen.height = rows;
+  const octx = offscreen.getContext('2d');
+  if (!octx) return null;
+
+  const img = octx.createImageData(cols, rows);
+  const data = img.data;
+
+  const oceanRgb = hexToRgb(palette.ocean);
+  const shallowRgb = hexToRgb(palette.shallow);
+  const shelfRgb = hexToRgb(palette.shelfStroke);
+  const coastRgb = hexToRgb(palette.coastStroke);
+  const biomeRgb = BIOME_LIST.map((b) => hexToRgb(palette[b]));
+
+  for (let r = 0; r < rows; r++) {
+    for (let c = 0; c < cols; c++) {
+      const idx = r * cols + c;
+      const e = elevation[idx];
+      let rgb: [number, number, number];
+
+      if (e < sea) {
+        // Smooth depth gradient from deep ocean to shallow coastal shelf
+        const depthNorm = Math.max(0, Math.min(1, (sea - e) / Math.max(0.08, sea)));
+        rgb = mixRgb(shallowRgb, oceanRgb, Math.pow(depthNorm, 0.72));
+        if (e >= sea - 0.025) {
+          const shoreMix = 1 - (sea - e) / 0.025;
+          rgb = mixRgb(rgb, shelfRgb, shoreMix * 0.45);
+        }
+      } else {
+        const base = biomeRgb[biome[idx]] ?? biomeRgb[2];
+        // Northwest directional hillshading for natural terrain relief
+        const leftE = c > 0 ? elevation[idx - 1] : e;
+        const upE = r > 0 ? elevation[idx - cols] : e;
+        const slope = (e - leftE) * 18 + (e - upE) * 18;
+        const shade = Math.max(-26, Math.min(26, slope * 28));
+
+        // Soft coastline highlight / contour on edge cells
+        const touchesWater =
+          (c > 0 && elevation[idx - 1] < sea) ||
+          (c < cols - 1 && elevation[idx + 1] < sea) ||
+          (r > 0 && elevation[idx - cols] < sea) ||
+          (r < rows - 1 && elevation[idx + cols] < sea);
+
+        rgb = [base[0] + shade, base[1] + shade, base[2] + shade];
+        if (touchesWater) {
+          rgb = mixRgb(rgb, coastRgb, 0.55);
+        }
+      }
+
+      // Subtle paper/grain micro-texture
+      const grain = (((c * 374761393 + r * 668265263) ^ (c * r)) & 7) - 3.5;
+      const p = idx * 4;
+      data[p] = clampByte(rgb[0] + grain);
+      data[p + 1] = clampByte(rgb[1] + grain);
+      data[p + 2] = clampByte(rgb[2] + grain);
+      data[p + 3] = 255;
+    }
+  }
+
+  octx.putImageData(img, 0, 0);
+  return offscreen;
+}
+
 export function renderAtlasToCanvas(
   canvas: HTMLCanvasElement,
   data: AtlasData,
@@ -572,71 +667,42 @@ export function renderAtlasToCanvas(
     options?.terrainCache ?? generateAtlasTerrain(data.config, data.brushStrokes);
   if (!ctx) return terrain;
 
-  const palette = ATLAS_PALETTES[data.config.palette] ?? ATLAS_PALETTES.dark_tactical;
-  const { cols, rows, biome, elevation } = terrain;
+  const palette = ATLAS_PALETTES[data.config.palette] ?? ATLAS_PALETTES.physical_biomes;
+  const { cols, rows, biome } = terrain;
   const sea = data.config.seaLevel;
 
-  // 1. Base ocean fill
-  ctx.fillStyle = palette.ocean;
+  // 1. Smoothly interpolated terrain + hillshading + coastal depth via offscreen ImageData
+  const offscreen = renderTerrainToOffscreen(terrain, sea, palette);
+  if (offscreen) {
+    ctx.save();
+    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingQuality = 'high';
+    ctx.drawImage(offscreen, 0, 0, w, h);
+    ctx.restore();
+  } else {
+    // Headless fallback
+    ctx.fillStyle = palette.ocean;
+    ctx.fillRect(0, 0, w, h);
+    const cellW = w / cols;
+    const cellH = h / rows;
+    for (let r = 0; r < rows; r++) {
+      for (let c = 0; c < cols; c++) {
+        const idx = r * cols + c;
+        if (biome[idx] === 0) continue;
+        ctx.fillStyle = getBiomeColor(biome[idx], palette);
+        ctx.fillRect(c * cellW, r * cellH, cellW + 0.5, cellH + 0.5);
+      }
+    }
+  }
+
+  // 2. Subtle atmospheric map vignette for natural framing
+  ctx.save();
+  const vig = ctx.createRadialGradient(w * 0.5, h * 0.5, Math.min(w, h) * 0.35, w * 0.5, h * 0.5, Math.max(w, h) * 0.72);
+  vig.addColorStop(0, 'rgba(0,0,0,0)');
+  vig.addColorStop(1, 'rgba(0,0,0,0.22)');
+  ctx.fillStyle = vig;
   ctx.fillRect(0, 0, w, h);
-
-  const cellW = w / cols;
-  const cellH = h / rows;
-
-  // 2. Terrain cells
-  for (let r = 0; r < rows; r++) {
-    const py = Math.floor(r * cellH);
-    const ph = Math.ceil((r + 1) * cellH) - py;
-    for (let c = 0; c < cols; c++) {
-      const idx = r * cols + c;
-      if (biome[idx] === 0) continue; // ocean already painted
-      const px = Math.floor(c * cellW);
-      const pw = Math.ceil((c + 1) * cellW) - px;
-      ctx.fillStyle = getBiomeColor(biome[idx], palette);
-      ctx.fillRect(px, py, pw, ph);
-    }
-  }
-
-  // 3. Coastal shelf & crisp coastline contour
-  ctx.fillStyle = palette.shelfStroke;
-  for (let r = 1; r < rows - 1; r++) {
-    for (let c = 1; c < cols - 1; c++) {
-      const idx = r * cols + c;
-      const isShallow = elevation[idx] >= sea - 0.055 && elevation[idx] < sea;
-      if (isShallow) {
-        const neighborOcean =
-          elevation[idx - 1] < sea - 0.055 ||
-          elevation[idx + 1] < sea - 0.055 ||
-          elevation[idx - cols] < sea - 0.055 ||
-          elevation[idx + cols] < sea - 0.055;
-        if (neighborOcean) {
-          ctx.fillRect(c * cellW, r * cellH, Math.max(1.5, cellW * 0.7), Math.max(1.5, cellH * 0.7));
-        }
-      }
-    }
-  }
-
-  ctx.fillStyle = palette.coastStroke;
-  for (let r = 1; r < rows - 1; r++) {
-    for (let c = 1; c < cols - 1; c++) {
-      const idx = r * cols + c;
-      if (elevation[idx] >= sea) {
-        const touchesWater =
-          elevation[idx - 1] < sea ||
-          elevation[idx + 1] < sea ||
-          elevation[idx - cols] < sea ||
-          elevation[idx + cols] < sea;
-        if (touchesWater) {
-          ctx.fillRect(
-            c * cellW - 0.5,
-            r * cellH - 0.5,
-            Math.max(2, cellW + 1),
-            Math.max(2, cellH + 1)
-          );
-        }
-      }
-    }
-  }
+  ctx.restore();
 
   // 4. Optional map grid
   if (data.config.showGrid) {

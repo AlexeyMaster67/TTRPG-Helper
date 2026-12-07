@@ -12,8 +12,10 @@ import {
   Users,
   Layers,
   Crosshair,
+  Blocks,
 } from 'lucide-react';
 import { useTranslation } from '../../i18n';
+import { usePluginStore } from '../../store/pluginStore';
 import {
   CategoryTab,
   CONDITIONS_2024,
@@ -49,10 +51,29 @@ interface RulesCheatSheetModalProps {
 export function RulesCheatSheetModal({ isOpen, onClose }: RulesCheatSheetModalProps) {
   const { t, language } = useTranslation();
   const isRu = language === 'ru';
-  const [activeTab, setActiveTab] = useState<CategoryTab>('conditions');
+  const plugins = usePluginStore((s) => s.plugins);
+  const [activeTab, setActiveTab] = useState<CategoryTab | 'plugins'>('conditions');
   const [search, setSearch] = useState('');
 
   const q = search.trim().toLowerCase();
+
+  const pluginRules = useMemo(() => {
+    const out: Array<{ pluginName: string; title: string; summary: string }> = [];
+    for (const p of plugins) {
+      if (p.enabled && Array.isArray(p.rulesNotes)) {
+        for (const r of p.rulesNotes) {
+          out.push({ pluginName: p.name, title: r.title, summary: r.summary });
+        }
+      }
+    }
+    if (!q) return out;
+    return out.filter(
+      (r) =>
+        r.title.toLowerCase().includes(q) ||
+        r.summary.toLowerCase().includes(q) ||
+        r.pluginName.toLowerCase().includes(q)
+    );
+  }, [plugins, q]);
 
   const filteredConditions = useMemo(() => {
     if (!q) return CONDITIONS_2024;
@@ -148,13 +169,14 @@ export function RulesCheatSheetModal({ isOpen, onClose }: RulesCheatSheetModalPr
     );
   }, [q]);
 
-  const counts: Record<CategoryTab, number> = {
+  const counts: Record<CategoryTab | 'plugins', number> = {
     conditions: filteredConditions.length,
     actions: filteredActions.length,
     mastery: filteredMasteries.length,
     classes: filteredClasses.length,
     species: filteredSpecies.length,
     rest_damage: filteredRestDamage.length,
+    plugins: pluginRules.length,
   };
 
   const totalMatches =
@@ -163,9 +185,10 @@ export function RulesCheatSheetModal({ isOpen, onClose }: RulesCheatSheetModalPr
     counts.mastery +
     counts.classes +
     counts.species +
-    counts.rest_damage;
+    counts.rest_damage +
+    counts.plugins;
 
-  const tabItems: TabItem<CategoryTab>[] = [
+  const tabItems: TabItem<CategoryTab | 'plugins'>[] = [
     {
       id: 'conditions',
       label: t('rulesCheatSheet.tabConditions'),
@@ -208,6 +231,17 @@ export function RulesCheatSheetModal({ isOpen, onClose }: RulesCheatSheetModalPr
       badge: q ? counts.rest_damage : undefined,
       title: t('rulesCheatSheet.tabRestDamage'),
     },
+    ...(pluginRules.length > 0
+      ? [
+          {
+            id: 'plugins' as const,
+            label: t('settings.pluginsTabLabel'),
+            icon: <Blocks className="h-3.5 w-3.5" />,
+            badge: pluginRules.length,
+            title: t('settings.pluginsTitle'),
+          },
+        ]
+      : []),
   ];
 
   const getRestDamageIcon = (category: string) => {
@@ -606,6 +640,24 @@ export function RulesCheatSheetModal({ isOpen, onClose }: RulesCheatSheetModalPr
                 title={t('rulesCheatSheet.emptyRestDamage', { query: search })}
               />
             )}
+          </div>
+        )}
+
+        {activeTab === 'plugins' && (
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+            {pluginRules.map((rule, idx) => (
+              <Card
+                key={`${rule.pluginName}-${idx}`}
+                variant="subtle"
+                className="p-3.5 space-y-2 hover:border-border-accent transition-colors"
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <h3 className="font-semibold text-sm text-primary m-0">{rule.title}</h3>
+                  <Badge variant="neutral" size="sm" value={rule.pluginName} />
+                </div>
+                <p className="text-secondary text-xs leading-relaxed m-0">{rule.summary}</p>
+              </Card>
+            ))}
           </div>
         )}
       </div>

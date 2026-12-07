@@ -7,11 +7,12 @@ import {
   Users,
   Layout,
   Search,
-  Settings,
   AlertTriangle,
   BookOpen,
-  ChevronLeft,
-  ChevronRight,
+  Wrench,
+  BookMarked,
+  FileSpreadsheet,
+  X,
 } from 'lucide-react';
 import { useCombatStore } from './store/combatStore';
 import { useSpaceHotkey } from './hooks/useSpaceHotkey';
@@ -29,10 +30,12 @@ import { useMapStore } from './store/mapStore';
 import { broadcastService } from './services/broadcastService';
 import { useCombatNumpadHotkeys } from './hooks/useCombatNumpadHotkeys';
 import { useTokenForgeStore } from './store/tokenForgeStore';
+import { usePluginStore } from './store/pluginStore';
 import { useSettingsStore, resolveEffectiveTheme } from './store/settingsStore';
 import { backupService } from './services/backupService';
 import { BrandLogo } from './components/brand/BrandLogo';
-import { MasterToolsDropdown } from './components/navigation/MasterToolsDropdown';
+import { SystemMenuPopover } from './components/navigation/SystemMenuPopover';
+import { WorkshopView } from './components/navigation/WorkshopView';
 import { runAppDataMigration } from './services/appMigrationService';
 import { runSaveMigration } from './services/saveMigrationService';
 import { importCharacterFromTtrpgh } from './services/ttrpghFormat';
@@ -127,12 +130,13 @@ if (typeof document !== 'undefined') {
   document.documentElement.setAttribute('data-system', initialTheme);
 }
 
-type WorkspaceMode = 'combat' | 'map' | 'split' | 'worldbuilding';
+type WorkspaceMode = 'scene' | 'world' | 'workshop';
+type SceneLayoutMode = 'map' | 'split' | 'tracker';
 
 function MainApp() {
-  const [isBestiaryCollapsed, setIsBestiaryCollapsed] = useState(false);
-  const [isStatblockCollapsed, setIsStatblockCollapsed] = useState(false);
-  const { t, language, toggleLanguage } = useTranslation();
+  const [isBestiaryOpen, setIsBestiaryOpen] = useState(false);
+  const [isStatblockOpen, setIsStatblockOpen] = useState(false);
+  const { t } = useTranslation();
 
   useSpaceHotkey();
   useCombatNumpadHotkeys();
@@ -191,22 +195,42 @@ function MainApp() {
   const restoreSavedSession = useCombatStore((s) => s.restoreSavedSession);
   const dismissSavedSession = useCombatStore((s) => s.dismissSavedSession);
 
-  const [activeTab, setActiveTab] = useState<WorkspaceMode>('combat');
+  const [activeTab, setActiveTab] = useState<WorkspaceMode>('scene');
+  const [sceneLayout, setSceneLayout] = useState<SceneLayoutMode>('split');
   const [isLootOpen, setIsLootOpen] = useState(false);
 
   useEffect(() => {
     const handleSwitchTab = (e: Event) => {
-      const detail = (e as CustomEvent<WorkspaceMode>).detail;
-      if (detail) setActiveTab(detail);
+      const detail = (e as CustomEvent<string>).detail;
+      if (!detail) return;
+      if (detail === 'map' || detail === 'split') {
+        setActiveTab('scene');
+        setSceneLayout(detail);
+      } else if (detail === 'combat' || detail === 'tracker') {
+        setActiveTab('scene');
+        setSceneLayout('tracker');
+      } else if (detail === 'worldbuilding' || detail === 'world') {
+        setActiveTab('world');
+      } else if (detail === 'scene' || detail === 'workshop') {
+        setActiveTab(detail);
+      }
+    };
+    const handleOpenStatblock = () => {
+      setActiveTab('scene');
+      setIsStatblockOpen(true);
     };
     window.addEventListener('ttrpg:switch-tab', handleSwitchTab);
-    return () => window.removeEventListener('ttrpg:switch-tab', handleSwitchTab);
+    window.addEventListener('ttrpg:open-statblock', handleOpenStatblock);
+    return () => {
+      window.removeEventListener('ttrpg:switch-tab', handleSwitchTab);
+      window.removeEventListener('ttrpg:open-statblock', handleOpenStatblock);
+    };
   }, []);
   const [isSoundboardOpen, setIsSoundboardOpen] = useState(false);
   const [isSpotlightOpen, setIsSpotlightOpen] = useState(false);
   const [isHandoutsOpen, setIsHandoutsOpen] = useState(false);
 
-  // Global Ctrl+K / Ctrl+B shortcuts
+  // Global Ctrl+K / Ctrl+B / Ctrl+1..3 / Escape shortcuts
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
@@ -215,6 +239,18 @@ function MainApp() {
       } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'b') {
         e.preventDefault();
         setIsSoundboardOpen((prev) => !prev);
+      } else if ((e.ctrlKey || e.metaKey) && e.key === '1') {
+        e.preventDefault();
+        setActiveTab('scene');
+      } else if ((e.ctrlKey || e.metaKey) && e.key === '2') {
+        e.preventDefault();
+        setActiveTab('world');
+      } else if ((e.ctrlKey || e.metaKey) && e.key === '3') {
+        e.preventDefault();
+        setActiveTab('workshop');
+      } else if (e.key === 'Escape') {
+        setIsBestiaryOpen(false);
+        setIsStatblockOpen(false);
       }
     };
     window.addEventListener('keydown', handleKeyDown);
@@ -279,6 +315,7 @@ function MainApp() {
     checkForSavedSession();
     loadParty();
     loadEncounters();
+    usePluginStore.getState().load();
   }, [checkForSavedSession, loadParty, loadEncounters]);
 
   // Player screen live connection status
@@ -364,28 +401,40 @@ function MainApp() {
 
   const workspaceTabs: TabItem<WorkspaceMode>[] = [
     {
-      id: 'combat',
-      label: t('header.combat'),
+      id: 'scene',
+      label: t('header.scene'),
       icon: <Sword className="h-3.5 w-3.5" />,
-      title: t('header.combat'),
+      title: `${t('header.scene')} (Ctrl+1)`,
     },
     {
+      id: 'world',
+      label: t('header.world'),
+      icon: <BookOpen className="h-3.5 w-3.5" />,
+      title: `${t('header.world')} (Ctrl+2)`,
+    },
+    {
+      id: 'workshop',
+      label: t('header.workshop'),
+      icon: <Wrench className="h-3.5 w-3.5" />,
+      title: `${t('header.workshop')} (Ctrl+3)`,
+    },
+  ];
+
+  const sceneLayoutTabs: TabItem<SceneLayoutMode>[] = [
+    {
       id: 'map',
-      label: t('header.map'),
-      icon: <Map className="h-3.5 w-3.5" />,
-      title: t('header.map'),
+      label: t('header.layoutMap'),
+      icon: <Map className="h-3 w-3" />,
     },
     {
       id: 'split',
-      label: t('header.split'),
-      icon: <Layout className="h-3.5 w-3.5" />,
-      title: t('header.splitDescription'),
+      label: t('header.layoutSplit'),
+      icon: <Layout className="h-3 w-3" />,
     },
     {
-      id: 'worldbuilding',
-      label: t('header.worldbuilding'),
-      icon: <BookOpen className="h-3.5 w-3.5" />,
-      title: t('header.worldbuilding'),
+      id: 'tracker',
+      label: t('header.layoutTracker'),
+      icon: <Sword className="h-3 w-3" />,
     },
   ];
 
@@ -464,49 +513,6 @@ function MainApp() {
             )}
           </Button>
 
-          <MasterToolsDropdown
-            onOpenLoot={() => setIsLootOpen(true)}
-            onOpenHandouts={() => setIsHandoutsOpen(true)}
-            onOpenEncounters={openEncounterModal}
-            onOpenSoundboard={() => setIsSoundboardOpen(true)}
-            onOpenTokenForge={() => useTokenForgeStore.getState().openForge()}
-            onOpenProceduralMap={() => useMapStore.getState().openProceduralModal()}
-            onOpenNpcGenerator={() => setIsNpcModalOpen(true)}
-            onOpenRules={() => setIsRulesModalOpen(true)}
-            onExportSession={handleExportSession}
-            onImportSession={() => sessionFileRef.current?.click()}
-          />
-          <input
-            ref={sessionFileRef}
-            type="file"
-            accept=".json"
-            onChange={handleImportSession}
-            className="hidden"
-          />
-
-          <Button
-            variant="ghost"
-            size="xs"
-            onClick={toggleLanguage}
-            title={t('header.switchLanguage')}
-            aria-label={t('header.switchLanguage')}
-            className="font-mono font-semibold"
-          >
-            <span className={language === 'en' ? 'text-accent' : 'text-muted'}>EN</span>
-            <span className="text-dim">/</span>
-            <span className={language === 'ru' ? 'text-accent' : 'text-muted'}>RU</span>
-          </Button>
-
-          <Button
-            variant="icon"
-            size="sm"
-            onClick={openSettingsModal}
-            title={t('header.settings')}
-            aria-label={t('header.settings')}
-          >
-            <Settings className="h-3.5 w-3.5" />
-          </Button>
-
           <Button
             variant={isPlayerScreenActive ? 'success' : 'ghost'}
             size="sm"
@@ -539,114 +545,164 @@ function MainApp() {
               </span>
             )}
           </Button>
+
+          <SystemMenuPopover
+            onOpenSettings={openSettingsModal}
+            onOpenSoundboard={() => setIsSoundboardOpen(true)}
+            onOpenRules={() => setIsRulesModalOpen(true)}
+            onExportSession={handleExportSession}
+            onImportSession={() => sessionFileRef.current?.click()}
+          />
+          <input
+            ref={sessionFileRef}
+            type="file"
+            accept=".json"
+            onChange={handleImportSession}
+            className="hidden"
+          />
         </div>
       </header>
 
       {/* Main Seamless Workspace */}
-      {activeTab === 'combat' ? (
-        <div className="flex flex-1 min-h-0 overflow-hidden divide-x divide-hairline">
-          {/* Left Column: Bestiary */}
-          {isBestiaryCollapsed ? (
-            <div className="w-10 h-full flex flex-col items-center py-2.5 flex-shrink-0 bg-surface">
-              <Button
-                variant="icon"
-                size="xs"
-                onClick={() => setIsBestiaryCollapsed(false)}
-                title={t('header.expandBestiary')}
-                aria-label={t('header.expandBestiary')}
-              >
-                <ChevronRight className="w-4 h-4" />
-              </Button>
-              <div className="flex-1 flex items-center justify-center">
-                <span
-                  className="text-[11px] font-semibold text-muted uppercase tracking-widest select-none"
-                  style={{ writingMode: 'vertical-rl', transform: 'rotate(180deg)' }}
-                >
-                  {t('header.bestiaryLabel')}
-                </span>
-              </div>
-            </div>
-          ) : (
-            <div className="relative w-80 xl:w-[340px] 2xl:w-[360px] h-full flex flex-col flex-shrink-0 overflow-hidden bg-surface">
-              <Button
-                variant="icon"
-                size="xs"
-                onClick={() => setIsBestiaryCollapsed(true)}
-                title={t('header.collapseBestiary')}
-                aria-label={t('header.collapseBestiary')}
-                className="absolute top-3 right-3 z-[var(--z-sticky,20)]"
-              >
-                <ChevronLeft className="w-3.5 h-3.5" />
-              </Button>
-              <BestiaryLibrary />
-            </div>
-          )}
+      {activeTab === 'scene' ? (
+        <div className="relative flex flex-1 flex-col min-h-0 overflow-hidden bg-canvas">
+          {/* Scene Layout & Drawer Bar */}
+          <div className="h-9 border-b border-hairline bg-surface/60 px-3 flex items-center justify-between gap-2 flex-shrink-0">
+            <Tabs
+              variant="segmented"
+              size="xs"
+              activeId={sceneLayout}
+              onChange={setSceneLayout}
+              items={sceneLayoutTabs}
+            />
 
-          {/* Center Column: Combat Roster */}
-          <div className="flex-1 h-full flex flex-col min-w-0 overflow-hidden bg-canvas">
-            <CombatRoster />
+            <div className="flex items-center gap-1.5">
+              <Button
+                variant="ghost"
+                size="xs"
+                active={isBestiaryOpen}
+                icon={<BookMarked className="h-3.5 w-3.5 text-muted" />}
+                onClick={() => setIsBestiaryOpen((v) => !v)}
+              >
+                <span>{t('header.openBestiary')}</span>
+              </Button>
+              <Button
+                variant="ghost"
+                size="xs"
+                active={isStatblockOpen}
+                icon={<FileSpreadsheet className="h-3.5 w-3.5 text-muted" />}
+                onClick={() => setIsStatblockOpen((v) => !v)}
+              >
+                <span>{t('header.openStatblock')}</span>
+              </Button>
+            </div>
           </div>
 
-          {/* Right Column: Statblock Inspector */}
-          {isStatblockCollapsed ? (
-            <div className="w-10 h-full flex flex-col items-center py-2.5 flex-shrink-0 bg-surface">
-              <Button
-                variant="icon"
-                size="xs"
-                onClick={() => setIsStatblockCollapsed(false)}
-                title={t('header.expandStatblock')}
-                aria-label={t('header.expandStatblock')}
-              >
-                <ChevronLeft className="w-4 h-4" />
-              </Button>
-              <div className="flex-1 flex items-center justify-center">
-                <span
-                  className="text-[11px] font-semibold text-muted uppercase tracking-widest select-none"
-                  style={{ writingMode: 'vertical-rl' }}
-                >
-                  {t('header.statblockLabel')}
-                </span>
+          {/* Active Scene Body */}
+          <div className="relative flex flex-1 min-h-0 overflow-hidden">
+            {sceneLayout === 'tracker' && (
+              <div className="flex-1 h-full flex flex-col min-w-0 overflow-hidden bg-canvas">
+                <CombatRoster />
               </div>
-            </div>
-          ) : (
-            <div className="relative w-[420px] h-full flex flex-col flex-shrink-0 overflow-hidden bg-surface">
-              <Button
-                variant="icon"
-                size="xs"
-                onClick={() => setIsStatblockCollapsed(true)}
-                title={t('header.collapseStatblock')}
-                aria-label={t('header.collapseStatblock')}
-                className="absolute top-3 right-3 z-[var(--z-toolbar,30)]"
-              >
-                <ChevronRight className="w-3.5 h-3.5" />
-              </Button>
-              <StatblockInspector />
-            </div>
-          )}
-        </div>
-      ) : activeTab === 'map' ? (
-        <div className="flex flex-1 min-h-0 overflow-hidden bg-canvas">
-          <Suspense fallback={null}>
-            <TacticalBattleMap isMasterView={true} />
-          </Suspense>
-        </div>
-      ) : activeTab === 'split' ? (
-        <div className="flex flex-1 min-h-0 overflow-hidden divide-x divide-hairline">
-          <div className="w-[500px] min-w-[420px] max-w-[50vw] h-full flex flex-col flex-shrink-0 bg-surface overflow-hidden">
-            <CombatRoster />
+            )}
+
+            {sceneLayout === 'map' && (
+              <div className="flex-1 min-w-0 h-full overflow-hidden bg-canvas">
+                <Suspense fallback={null}>
+                  <TacticalBattleMap isMasterView={true} />
+                </Suspense>
+              </div>
+            )}
+
+            {sceneLayout === 'split' && (
+              <div className="flex flex-1 min-h-0 overflow-hidden divide-x divide-hairline">
+                <div className="w-[460px] min-w-[380px] max-w-[46vw] h-full flex flex-col flex-shrink-0 bg-surface overflow-hidden">
+                  <CombatRoster />
+                </div>
+                <div className="flex-1 min-w-0 h-full overflow-hidden bg-canvas">
+                  <Suspense fallback={null}>
+                    <TacticalBattleMap isMasterView={true} />
+                  </Suspense>
+                </div>
+              </div>
+            )}
+
+            {/* Slide-over Drawer: Bestiary (Left) */}
+            {isBestiaryOpen && (
+              <>
+                <div
+                  className="absolute inset-0 bg-black/40 z-[var(--z-popover,40)]"
+                  onClick={() => setIsBestiaryOpen(false)}
+                />
+                <aside className="absolute inset-y-0 left-0 w-80 sm:w-[360px] max-w-[90vw] bg-surface border-r border-border-strong shadow-panel z-[var(--z-drawer,50)] flex flex-col overflow-hidden">
+                  <div className="flex items-center justify-between px-3 py-1.5 border-b border-hairline bg-elevated/50 shrink-0">
+                    <span className="text-[11px] font-semibold uppercase tracking-wider text-muted">
+                      {t('header.openBestiary')}
+                    </span>
+                    <Button
+                      variant="icon"
+                      size="xs"
+                      onClick={() => setIsBestiaryOpen(false)}
+                      title={t('header.closeDrawer')}
+                      aria-label={t('header.closeDrawer')}
+                    >
+                      <X className="w-3.5 h-3.5" />
+                    </Button>
+                  </div>
+                  <div className="flex-1 min-h-0 flex flex-col overflow-hidden">
+                    <BestiaryLibrary />
+                  </div>
+                </aside>
+              </>
+            )}
+
+            {/* Slide-over Drawer: Statblock Inspector (Right) */}
+            {isStatblockOpen && (
+              <>
+                <div
+                  className="absolute inset-0 bg-black/40 z-[var(--z-popover,40)]"
+                  onClick={() => setIsStatblockOpen(false)}
+                />
+                <aside className="absolute inset-y-0 right-0 w-[420px] max-w-[92vw] bg-surface border-l border-border-strong shadow-panel z-[var(--z-drawer,50)] flex flex-col overflow-hidden">
+                  <div className="flex items-center justify-between px-3 py-1.5 border-b border-hairline bg-elevated/50 shrink-0">
+                    <span className="text-[11px] font-semibold uppercase tracking-wider text-muted">
+                      {t('header.openStatblock')}
+                    </span>
+                    <Button
+                      variant="icon"
+                      size="xs"
+                      onClick={() => setIsStatblockOpen(false)}
+                      title={t('header.closeDrawer')}
+                      aria-label={t('header.closeDrawer')}
+                    >
+                      <X className="w-3.5 h-3.5" />
+                    </Button>
+                  </div>
+                  <div className="flex-1 min-h-0 flex flex-col overflow-hidden">
+                    <StatblockInspector />
+                  </div>
+                </aside>
+              </>
+            )}
           </div>
-          <div className="flex-1 min-w-0 h-full overflow-hidden bg-canvas">
-            <Suspense fallback={null}>
-              <TacticalBattleMap isMasterView={true} />
-            </Suspense>
-          </div>
         </div>
-      ) : (
+      ) : activeTab === 'world' ? (
         <div className="flex flex-1 min-h-0 overflow-hidden bg-canvas">
           <Suspense fallback={null}>
             <WBWorkspace />
           </Suspense>
         </div>
+      ) : (
+        <WorkshopView
+          onOpenEncounters={openEncounterModal}
+          onOpenTokenForge={() => useTokenForgeStore.getState().openForge()}
+          onOpenProceduralMap={() => useMapStore.getState().openProceduralModal()}
+          onOpenHandouts={() => setIsHandoutsOpen(true)}
+          onOpenNpcGenerator={() => setIsNpcModalOpen(true)}
+          onOpenLoot={() => setIsLootOpen(true)}
+          onOpenSoundboard={() => setIsSoundboardOpen(true)}
+          onOpenRules={() => setIsRulesModalOpen(true)}
+        />
       )}
 
       {/* Combat Session Recovery Modal */}
@@ -705,10 +761,10 @@ function MainApp() {
         />
       </Suspense>
       <ConcentrationAlertModal />
-      {(activeTab === 'combat' || activeTab === 'split') && (
+      {activeTab === 'scene' && (sceneLayout === 'tracker' || sceneLayout === 'split') && (
         <QuickDiceBar
           defaultExpanded={false}
-          defaultAnchorClass={activeTab === 'split' ? 'bottom-16 right-3' : 'bottom-3 right-4'}
+          defaultAnchorClass={sceneLayout === 'split' ? 'bottom-16 left-3' : 'bottom-3 right-4'}
         />
       )}
       <ToastNotification />

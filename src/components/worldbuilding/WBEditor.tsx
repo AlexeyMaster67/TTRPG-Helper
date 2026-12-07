@@ -80,10 +80,10 @@ export const WBEditor: React.FC = () => {
   return (
     <div className="flex flex-col h-full bg-canvas border-r border-hairline">
       {/* Top Editor Toolbar */}
-      <div className="flex items-center justify-between px-3 py-1.5 border-b border-hairline bg-surface text-secondary select-none overflow-x-auto gap-2">
-        <div className="flex items-center gap-1.5 flex-wrap">
+      <div className="flex items-center justify-between flex-wrap px-3 py-1.5 border-b border-hairline bg-surface text-secondary select-none gap-2">
+        <div className="flex items-center gap-1 flex-wrap">
           {/* Typography Group */}
-          <div className="flex items-center bg-canvas p-0.5 rounded-md border border-hairline gap-0.5">
+          <div className="flex items-center gap-0.5">
             <Button
               variant="icon"
               size="xs"
@@ -110,8 +110,10 @@ export const WBEditor: React.FC = () => {
             </Button>
           </div>
 
+          <div className="h-4 w-px bg-hairline mx-0.5" />
+
           {/* Headings Group */}
-          <div className="flex items-center bg-canvas p-0.5 rounded-md border border-hairline gap-0.5">
+          <div className="flex items-center gap-0.5">
             <Button
               variant="icon"
               size="xs"
@@ -130,8 +132,10 @@ export const WBEditor: React.FC = () => {
             </Button>
           </div>
 
+          <div className="h-4 w-px bg-hairline mx-0.5" />
+
           {/* Lists & Tables */}
-          <div className="flex items-center bg-canvas p-0.5 rounded-md border border-hairline gap-0.5">
+          <div className="flex items-center gap-0.5">
             <Button
               variant="icon"
               size="xs"
@@ -150,15 +154,16 @@ export const WBEditor: React.FC = () => {
             </Button>
           </div>
 
-          {/* TTRPG Specialized Inserts */}
-          <div className="flex items-center bg-canvas p-0.5 rounded-md border border-hairline gap-1">
+          <div className="h-4 w-px bg-hairline mx-0.5" />
+
+          {/* TTRPG Specialized Inserts (monochrome, quiet) */}
+          <div className="flex items-center gap-0.5">
             <Button
               variant="ghost"
               size="xs"
               onClick={() => insertText('[[', ']]', t('wb.linkDefault'))}
-              className="text-accent hover:text-accent-hover"
               title={t('wb.linkTitle')}
-              icon={<LinkIcon className="w-3 h-3 text-accent" />}
+              icon={<LinkIcon className="w-3 h-3 text-muted" />}
             >
               <span>{t('wb.linkButton')}</span>
             </Button>
@@ -167,19 +172,18 @@ export const WBEditor: React.FC = () => {
               variant="ghost"
               size="xs"
               onClick={() => insertText('dice:1d20+')}
-              className="text-accent hover:text-accent-hover"
               title={t('wb.diceTitle')}
-              icon={<Dices className="w-3 h-3 text-accent" />}
+              icon={<Dices className="w-3 h-3 text-muted" />}
             >
               <span>{t('wb.diceButton')}</span>
             </Button>
 
             <Button
-              variant="danger"
+              variant="ghost"
               size="xs"
               onClick={() => insertText('@monster:', '', t('wb.monsterDefault'))}
               title={t('wb.monsterTitle')}
-              icon={<Skull className="w-3 h-3" />}
+              icon={<Skull className="w-3 h-3 text-muted" />}
             >
               <span>{t('wb.monsterButton')}</span>
             </Button>
@@ -190,9 +194,8 @@ export const WBEditor: React.FC = () => {
               onClick={() =>
                 insertText(t('wb.secretDefaultPrefix'), '\n:::\n', t('wb.secretDefaultBody'))
               }
-              className="text-accent hover:text-accent-hover"
               title={t('wb.secretTitle')}
-              icon={<ShieldAlert className="w-3 h-3 text-accent" />}
+              icon={<ShieldAlert className="w-3 h-3 text-muted" />}
             >
               <span>{t('wb.secretButton')}</span>
             </Button>

@@ -4,7 +4,7 @@
  * Queries GitHub Releases API with strict timeouts, rate limiting, and offline tolerance.
  */
 
-export const CURRENT_APP_VERSION = '2.1.3';
+export const CURRENT_APP_VERSION = '3.0.0';
 export const GITHUB_RELEASES_LATEST_URL =
   'https://api.github.com/repos/AlexeyMaster67/TTRPG-Helper/releases/latest';
 

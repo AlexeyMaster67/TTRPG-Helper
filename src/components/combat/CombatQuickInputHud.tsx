@@ -212,7 +212,7 @@ export function CombatQuickInputHud() {
           </Button>
         </div>
       ) : (
-        <div className="hidden xl:flex items-center gap-1.5 text-[11px] text-muted flex-shrink-0">
+        <div className="hidden xl:flex flex-wrap items-center justify-end gap-1 text-[11px] text-muted flex-shrink min-w-0">
           <Button
             variant="ghost"
             size="xs"

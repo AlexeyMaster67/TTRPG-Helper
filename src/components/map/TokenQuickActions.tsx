@@ -337,7 +337,7 @@ export function TokenQuickActions({
     >
       <Card
         variant="elevated"
-        className="flex items-center gap-1 rounded-pill px-2 py-1"
+        className="flex items-center gap-1 rounded-pill px-2 py-1 whitespace-nowrap"
       >
         {isStandalone && <Badge variant="info">{t('map.tokenOutOfCombat')}</Badge>}
 
@@ -378,7 +378,7 @@ export function TokenQuickActions({
                   variant="secondary"
                   size="xs"
                   active={activePopover === 'hp'}
-                  className="rounded-pill"
+                  className="rounded-pill whitespace-nowrap shrink-0"
                   icon={<Heart className="h-3 w-3 text-semantic-damage" />}
                 >
                   {t('map.tokenHpBtn')}

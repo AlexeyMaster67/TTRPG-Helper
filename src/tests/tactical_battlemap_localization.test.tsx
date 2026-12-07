@@ -97,24 +97,16 @@ describe('Tactical Battlemap Full Localization & Zero Emoji Suite', () => {
 
       // Load Map
       expect(html).toContain('Загрузить карту');
-      // Mode buttons
+      // Grouped Mode buttons (3.0 consolidated dock)
       expect(html).toContain('Выбор');
       expect(html).toContain('Обзор');
-      expect(html).toContain('Размещение');
       expect(html).toContain('+ Токен');
-      expect(html).toContain('Кузница');
       expect(html).toContain('Линейка');
       expect(html).toContain('Шаблоны');
       expect(html).toContain('Рисование');
-      expect(html).toContain('Ластик');
-      expect(html).toContain('Отмена');
-      expect(html).toContain('Метка');
+      expect(html).toContain('2D-пропы');
       expect(html).toContain('Стена');
-      expect(html).toContain('Дверь');
-      expect(html).toContain('Тайник');
-      expect(html).toContain('Окно');
       expect(html).toContain('Освещение');
-      expect(html).toContain('Туман');
       // Grid controls
       expect(html).toContain('Сетка');
       expect(html).toContain('Квадрат');
@@ -132,24 +124,15 @@ describe('Tactical Battlemap Full Localization & Zero Emoji Suite', () => {
 
       // Load Map
       expect(html).toContain('Load Map');
-      // Mode buttons
+      // Grouped Mode buttons (3.0 consolidated dock)
       expect(html).toContain('Select');
       expect(html).toContain('Pan');
-      expect(html).toContain('Deploy');
       expect(html).toContain('+ Token');
-      expect(html).toContain('Forge');
       expect(html).toContain('Ruler');
       expect(html).toContain('Templates');
       expect(html).toContain('Draw');
-      expect(html).toContain('Eraser');
-      expect(html).toContain('Undo');
-      expect(html).toContain('Pin');
       expect(html).toContain('Wall');
-      expect(html).toContain('Door');
-      expect(html).toContain('Secret');
-      expect(html).toContain('Window');
       expect(html).toContain('Light');
-      expect(html).toContain('Fog');
       // Grid controls
       expect(html).toContain('Grid');
       expect(html).toContain('Square');
