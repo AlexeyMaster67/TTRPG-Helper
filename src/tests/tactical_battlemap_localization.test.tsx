@@ -67,25 +67,25 @@ describe('Tactical Battlemap Full Localization & Zero Emoji Suite', () => {
   });
 
   describe('SceneDirectorBar Localization', () => {
-    it('renders Russian buttons and titles when language is "ru"', () => {
+    it('renders Russian compact scene bar without duplicate generator or sync buttons', () => {
       useSettingsStore.setState({ language: 'ru' });
       const html = renderToString(<SceneDirectorBar />);
 
-      expect(html).toContain('РЕЖИССЕР СЦЕН');
-      expect(html).toContain('Генератор');
+      expect(html).not.toContain('РЕЖИССЕР СЦЕН');
+      expect(html).not.toContain('Генератор');
       expect(html).toContain('+ Сцена');
-      expect(html).toContain('Синхр.');
+      expect(html).not.toContain('Синхр.');
       expect(EMOJI_REGEX.test(html)).toBe(false);
     });
 
-    it('renders English buttons and titles when language is "en"', () => {
+    it('renders English compact scene bar without duplicate generator or sync buttons', () => {
       useSettingsStore.setState({ language: 'en' });
       const html = renderToString(<SceneDirectorBar />);
 
-      expect(html).toContain('SCENE DIRECTOR');
-      expect(html).toContain('Generator');
+      expect(html).not.toContain('SCENE DIRECTOR');
+      expect(html).not.toContain('Generator');
       expect(html).toContain('+ Scene');
-      expect(html).toContain('Sync');
+      expect(html).not.toContain('Sync');
       expect(EMOJI_REGEX.test(html)).toBe(false);
     });
   });
@@ -93,6 +93,7 @@ describe('Tactical Battlemap Full Localization & Zero Emoji Suite', () => {
   describe('MapToolbar Localization', () => {
     it('renders Russian tool buttons and grid controls when language is "ru"', () => {
       useSettingsStore.setState({ language: 'ru' });
+      useMapStore.setState({ isPlayerDisplayOpen: false });
       const html = renderToString(<MapToolbar onFitToViewport={() => {}} isMasterView={true} />);
 
       // Load Map
@@ -107,12 +108,9 @@ describe('Tactical Battlemap Full Localization & Zero Emoji Suite', () => {
       expect(html).toContain('2D-пропы');
       expect(html).toContain('Стена');
       expect(html).toContain('Освещение');
-      // Grid controls
+      // Grid popover trigger and map generator; Players sync hidden while display is closed
       expect(html).toContain('Сетка');
-      expect(html).toContain('Квадрат');
-      expect(html).toContain('Гекс В');
-      expect(html).toContain('Гекс Г');
-      expect(html).toContain('Игроки');
+      expect(html).not.toContain('Игроки');
       expect(html).toContain('Генератор карт');
 
       expect(EMOJI_REGEX.test(html)).toBe(false);
@@ -120,6 +118,7 @@ describe('Tactical Battlemap Full Localization & Zero Emoji Suite', () => {
 
     it('renders English tool buttons and grid controls when language is "en"', () => {
       useSettingsStore.setState({ language: 'en' });
+      useMapStore.setState({ isPlayerDisplayOpen: false });
       const html = renderToString(<MapToolbar onFitToViewport={() => {}} isMasterView={true} />);
 
       // Load Map
@@ -133,12 +132,9 @@ describe('Tactical Battlemap Full Localization & Zero Emoji Suite', () => {
       expect(html).toContain('Draw');
       expect(html).toContain('Wall');
       expect(html).toContain('Light');
-      // Grid controls
+      // Grid popover trigger and map generator; Players sync hidden while display is closed
       expect(html).toContain('Grid');
-      expect(html).toContain('Square');
-      expect(html).toContain('Hex V');
-      expect(html).toContain('Hex H');
-      expect(html).toContain('Players');
+      expect(html).not.toContain('Players');
       expect(html).toContain('Map Generator');
 
       expect(EMOJI_REGEX.test(html)).toBe(false);

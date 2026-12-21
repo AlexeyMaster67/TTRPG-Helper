@@ -45,23 +45,23 @@ export function resolveTokenUrl(name?: string, nameRu?: string, avatarUrl?: stri
 
     // 1. Direct NPC check
     if (NPC_TOKENS.has(cand)) {
-      return `/tokens/npc/${cand}.png`;
+      return `/tokens/npc/${cand}.webp`;
     }
 
     // 2. Direct Mob check
     if (MOB_TOKENS.has(cand)) {
-      return `/tokens/mobs/${cand}.png`;
+      return `/tokens/mobs/${cand}.webp`;
     }
 
     // 3. Fallback prefix/suffix matching (e.g. "гоблин_воин" -> "гоблин")
     for (const mob of MOB_TOKENS) {
       if (cand.startsWith(mob + '_') || mob.startsWith(cand + '_')) {
-        return `/tokens/mobs/${mob}.png`;
+        return `/tokens/mobs/${mob}.webp`;
       }
     }
     for (const npc of NPC_TOKENS) {
       if (cand.startsWith(npc + '_') || npc.startsWith(cand + '_')) {
-        return `/tokens/npc/${npc}.png`;
+        return `/tokens/npc/${npc}.webp`;
       }
     }
   }

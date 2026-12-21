@@ -39,6 +39,10 @@ import { WorkshopView } from './components/navigation/WorkshopView';
 import { runAppDataMigration } from './services/appMigrationService';
 import { runSaveMigration } from './services/saveMigrationService';
 import { importCharacterFromTtrpgh } from './services/ttrpghFormat';
+import {
+  exportSessionToTtrpghBlob,
+  parseTtrpghOrJsonFile,
+} from './services/ttrpghArchiveService';
 import { useTranslation } from './i18n';
 import { openExternal } from './utils/openExternal';
 import { useNetworkStatus } from './hooks/useNetworkStatus';
@@ -132,10 +136,11 @@ if (typeof document !== 'undefined') {
 
 type WorkspaceMode = 'scene' | 'world' | 'workshop';
 type SceneLayoutMode = 'map' | 'split' | 'tracker';
+type ReferenceTab = 'bestiary' | 'statblock';
 
 function MainApp() {
-  const [isBestiaryOpen, setIsBestiaryOpen] = useState(false);
-  const [isStatblockOpen, setIsStatblockOpen] = useState(false);
+  const [isReferenceOpen, setIsReferenceOpen] = useState(false);
+  const [referenceTab, setReferenceTab] = useState<ReferenceTab>('bestiary');
   const { t } = useTranslation();
 
   useSpaceHotkey();
@@ -217,7 +222,8 @@ function MainApp() {
     };
     const handleOpenStatblock = () => {
       setActiveTab('scene');
-      setIsStatblockOpen(true);
+      setReferenceTab('statblock');
+      setIsReferenceOpen(true);
     };
     window.addEventListener('ttrpg:switch-tab', handleSwitchTab);
     window.addEventListener('ttrpg:open-statblock', handleOpenStatblock);
@@ -249,8 +255,7 @@ function MainApp() {
         e.preventDefault();
         setActiveTab('workshop');
       } else if (e.key === 'Escape') {
-        setIsBestiaryOpen(false);
-        setIsStatblockOpen(false);
+        setIsReferenceOpen(false);
       }
     };
     window.addEventListener('keydown', handleKeyDown);
@@ -271,20 +276,19 @@ function MainApp() {
         const file = files[i];
         if (file.name.toLowerCase().endsWith('.ttrpgh')) {
           e.preventDefault();
-          const reader = new FileReader();
-          reader.onload = (ev) => {
-            try {
-              const text = ev.target?.result as string;
-              const member = importCharacterFromTtrpgh(text);
-              usePartyStore.getState().addMember(member);
-              usePartyStore
-                .getState()
-                .showToast(t('toasts.ttrpghImported', { name: member.name }));
-            } catch (err) {
+          void parseTtrpghOrJsonFile(file)
+            .then((pkg) => {
+              if (pkg.packageType === 'character') {
+                const member = importCharacterFromTtrpgh(JSON.stringify(pkg.payload));
+                usePartyStore.getState().addMember(member);
+                usePartyStore
+                  .getState()
+                  .showToast(t('toasts.ttrpghImported', { name: member.name }));
+              }
+            })
+            .catch((err) => {
               console.error('[App] Failed to import .ttrpgh file:', err);
-            }
-          };
-          reader.readAsText(file);
+            });
         }
       }
     };
@@ -323,6 +327,10 @@ function MainApp() {
   const playerHeartbeatTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(() => {
+    useMapStore.getState().setPlayerDisplayOpen(isPlayerScreenActive);
+  }, [isPlayerScreenActive]);
+
+  useEffect(() => {
     const markScreenActive = () => {
       setIsPlayerScreenActive(true);
       if (playerHeartbeatTimeoutRef.current) {
@@ -358,23 +366,43 @@ function MainApp() {
     };
   }, []);
 
-  const handleExportSession = () => {
-    const json = exportSession();
-    const blob = new Blob([json], { type: 'application/json' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `ttrpg_combat_session_${new Date().toISOString().slice(0, 10)}.json`;
-    a.click();
-    URL.revokeObjectURL(url);
+  const handleExportSession = async () => {
+    try {
+      const json = exportSession();
+      const sessionData = JSON.parse(json) as Record<string, unknown>;
+      const dateStr = new Date().toISOString().slice(0, 10);
+      const blob = await exportSessionToTtrpghBlob(sessionData, {
+        name: `Combat Session ${dateStr}`,
+        version: '2.0.0',
+        packageType: 'campaign',
+      });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `ttrpg_combat_session_${dateStr}.ttrpgh`;
+      a.click();
+      URL.revokeObjectURL(url);
+    } catch (err) {
+      console.error('Error exporting session:', err);
+    }
   };
 
   const handleImportSession = async (e: React.ChangeEvent<HTMLInputElement>) => {
     if (!e.target.files || e.target.files.length === 0) return;
     const file = e.target.files[0];
     try {
-      const text = await file.text();
-      importSession(text);
+      let jsonStr: string;
+      try {
+        const pkg = await parseTtrpghOrJsonFile(file);
+        jsonStr = JSON.stringify(pkg.payload);
+      } catch (archiveErr) {
+        if (file.name.toLowerCase().endsWith('.json')) {
+          jsonStr = await file.text();
+        } else {
+          throw archiveErr;
+        }
+      }
+      importSession(jsonStr);
     } catch (err) {
       console.error('Error importing session:', err);
     }
@@ -393,8 +421,7 @@ function MainApp() {
     try {
       const { invoke } = await import('@tauri-apps/api/core');
       await invoke('open_player_window');
-    } catch (e) {
-      console.log('[App] Fallback opening player display in new window/tab:', e);
+    } catch {
       window.open('?view=player', 'PlayerDisplay', 'width=1280,height=800');
     }
   };
@@ -556,7 +583,7 @@ function MainApp() {
           <input
             ref={sessionFileRef}
             type="file"
-            accept=".json"
+            accept=".ttrpgh,.json"
             onChange={handleImportSession}
             className="hidden"
           />
@@ -580,20 +607,11 @@ function MainApp() {
               <Button
                 variant="ghost"
                 size="xs"
-                active={isBestiaryOpen}
+                active={isReferenceOpen}
                 icon={<BookMarked className="h-3.5 w-3.5 text-muted" />}
-                onClick={() => setIsBestiaryOpen((v) => !v)}
+                onClick={() => setIsReferenceOpen((v) => !v)}
               >
-                <span>{t('header.openBestiary')}</span>
-              </Button>
-              <Button
-                variant="ghost"
-                size="xs"
-                active={isStatblockOpen}
-                icon={<FileSpreadsheet className="h-3.5 w-3.5 text-muted" />}
-                onClick={() => setIsStatblockOpen((v) => !v)}
-              >
-                <span>{t('header.openStatblock')}</span>
+                <span>{t('header.openReference')}</span>
               </Button>
             </div>
           </div>
@@ -627,51 +645,37 @@ function MainApp() {
               </div>
             )}
 
-            {/* Slide-over Drawer: Bestiary (Left) */}
-            {isBestiaryOpen && (
+            {/* Slide-over Drawer: Reference (Bestiary & Statblock) */}
+            {isReferenceOpen && (
               <>
                 <div
                   className="absolute inset-0 bg-black/40 z-[var(--z-popover,40)]"
-                  onClick={() => setIsBestiaryOpen(false)}
-                />
-                <aside className="absolute inset-y-0 left-0 w-80 sm:w-[360px] max-w-[90vw] bg-surface border-r border-border-strong shadow-panel z-[var(--z-drawer,50)] flex flex-col overflow-hidden">
-                  <div className="flex items-center justify-between px-3 py-1.5 border-b border-hairline bg-elevated/50 shrink-0">
-                    <span className="text-[11px] font-semibold uppercase tracking-wider text-muted">
-                      {t('header.openBestiary')}
-                    </span>
-                    <Button
-                      variant="icon"
-                      size="xs"
-                      onClick={() => setIsBestiaryOpen(false)}
-                      title={t('header.closeDrawer')}
-                      aria-label={t('header.closeDrawer')}
-                    >
-                      <X className="w-3.5 h-3.5" />
-                    </Button>
-                  </div>
-                  <div className="flex-1 min-h-0 flex flex-col overflow-hidden">
-                    <BestiaryLibrary />
-                  </div>
-                </aside>
-              </>
-            )}
-
-            {/* Slide-over Drawer: Statblock Inspector (Right) */}
-            {isStatblockOpen && (
-              <>
-                <div
-                  className="absolute inset-0 bg-black/40 z-[var(--z-popover,40)]"
-                  onClick={() => setIsStatblockOpen(false)}
+                  onClick={() => setIsReferenceOpen(false)}
                 />
                 <aside className="absolute inset-y-0 right-0 w-[420px] max-w-[92vw] bg-surface border-l border-border-strong shadow-panel z-[var(--z-drawer,50)] flex flex-col overflow-hidden">
-                  <div className="flex items-center justify-between px-3 py-1.5 border-b border-hairline bg-elevated/50 shrink-0">
-                    <span className="text-[11px] font-semibold uppercase tracking-wider text-muted">
-                      {t('header.openStatblock')}
-                    </span>
+                  <div className="flex items-center justify-between gap-2 px-3 py-1.5 border-b border-hairline bg-elevated/50 shrink-0">
+                    <Tabs
+                      variant="segmented"
+                      size="xs"
+                      activeId={referenceTab}
+                      onChange={setReferenceTab}
+                      items={[
+                        {
+                          id: 'bestiary',
+                          label: t('header.openBestiary'),
+                          icon: <BookMarked className="h-3 w-3" />,
+                        },
+                        {
+                          id: 'statblock',
+                          label: t('header.openStatblock'),
+                          icon: <FileSpreadsheet className="h-3 w-3" />,
+                        },
+                      ]}
+                    />
                     <Button
                       variant="icon"
                       size="xs"
-                      onClick={() => setIsStatblockOpen(false)}
+                      onClick={() => setIsReferenceOpen(false)}
                       title={t('header.closeDrawer')}
                       aria-label={t('header.closeDrawer')}
                     >
@@ -679,7 +683,7 @@ function MainApp() {
                     </Button>
                   </div>
                   <div className="flex-1 min-h-0 flex flex-col overflow-hidden">
-                    <StatblockInspector />
+                    {referenceTab === 'bestiary' ? <BestiaryLibrary /> : <StatblockInspector />}
                   </div>
                 </aside>
               </>

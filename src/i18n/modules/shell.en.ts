@@ -36,6 +36,7 @@ export const shellEn: ShellDomainTranslations = {
     layoutTracker: 'Tracker',
     openBestiary: 'Bestiary',
     openStatblock: 'Statblock',
+    openReference: 'Reference',
     closeDrawer: 'Close panel',
   },
   masterTools: {

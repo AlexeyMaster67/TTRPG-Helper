@@ -21,10 +21,219 @@ export interface BackupResult {
   message: string;
 }
 
+export interface RollingAutoBackupMeta {
+  id: string;
+  createdAt: number;
+  sizeBytes: number;
+  label?: string;
+}
+
+interface RollingAutoBackupRecord<T = unknown> extends RollingAutoBackupMeta {
+  payload: T;
+}
+
 const STORAGE_KEY_LAST_DATE = 'ttrpg_helper_last_backup_date';
 const STORAGE_KEY_LAST_TIME = 'ttrpg_helper_last_backup_time';
 const LEGACY_STORAGE_KEY_LAST_DATE = 'dnd_ait_last_backup_date';
 const LEGACY_STORAGE_KEY_LAST_TIME = 'dnd_ait_last_backup_time';
+
+const ROLLING_BACKUP_INDEX_KEY = 'ttrpg_helper_rolling_backups_index';
+const ROLLING_BACKUP_ITEM_PREFIX = 'ttrpg_helper_rolling_backup_';
+const DEFAULT_MAX_ROLLING_BACKUPS = 5;
+
+function getSafeLocalStorage(): Storage | null {
+  try {
+    if (typeof localStorage === 'undefined') return null;
+    return localStorage;
+  } catch {
+    return null;
+  }
+}
+
+function estimateByteSize(value: string): number {
+  try {
+    if (typeof TextEncoder !== 'undefined') {
+      return new TextEncoder().encode(value).length;
+    }
+    if (typeof Blob !== 'undefined') {
+      return new Blob([value]).size;
+    }
+  } catch {
+    // Fallback below
+  }
+  return value.length * 2;
+}
+
+function readRollingIndex(storage: Storage): RollingAutoBackupMeta[] {
+  try {
+    const raw = storage.getItem(ROLLING_BACKUP_INDEX_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return [];
+    return parsed
+      .filter(
+        (entry): entry is RollingAutoBackupMeta =>
+          Boolean(entry) &&
+          typeof entry.id === 'string' &&
+          typeof entry.createdAt === 'number' &&
+          typeof entry.sizeBytes === 'number'
+      )
+      .sort((a, b) => b.createdAt - a.createdAt);
+  } catch {
+    return [];
+  }
+}
+
+function writeRollingIndex(storage: Storage, entries: RollingAutoBackupMeta[]): void {
+  storage.setItem(ROLLING_BACKUP_INDEX_KEY, JSON.stringify(entries));
+}
+
+function removeRollingPayload(storage: Storage, id: string): void {
+  try {
+    storage.removeItem(`${ROLLING_BACKUP_ITEM_PREFIX}${id}`);
+  } catch {
+    // Ignore storage removal errors
+  }
+}
+
+/**
+ * Lists all rolling local auto-backups sorted newest first.
+ */
+export function listRollingAutoBackups(): RollingAutoBackupMeta[] {
+  const storage = getSafeLocalStorage();
+  if (!storage) return [];
+  return readRollingIndex(storage);
+}
+
+/**
+ * Saves a timestamped snapshot into localStorage, keeping up to `maxBackups` copies.
+ * Gracefully handles storage quota errors by pruning the oldest snapshot(s) first.
+ */
+export function saveRollingAutoBackup<T = unknown>(
+  payload: T,
+  maxBackups = DEFAULT_MAX_ROLLING_BACKUPS,
+  label?: string
+): RollingAutoBackupMeta | null {
+  const storage = getSafeLocalStorage();
+  if (!storage) return null;
+
+  const limit = Math.max(1, Math.floor(maxBackups));
+  const createdAt = Date.now();
+  const id = `rb_${createdAt}_${Math.random().toString(36).slice(2, 8)}`;
+
+  let serializedRecord: string;
+  let sizeBytes: number;
+  try {
+    const rawPayloadCheck = JSON.stringify(payload);
+    if (rawPayloadCheck === undefined) {
+      console.warn('[BackupService] Rolling backup payload is not JSON-serializable.');
+      return null;
+    }
+    sizeBytes = estimateByteSize(rawPayloadCheck);
+    const record: RollingAutoBackupRecord<T> = {
+      id,
+      createdAt,
+      sizeBytes,
+      ...(label ? { label } : {}),
+      payload,
+    };
+    serializedRecord = JSON.stringify(record);
+  } catch (error) {
+    console.warn('[BackupService] Failed to serialize rolling backup payload:', error);
+    return null;
+  }
+
+  const meta: RollingAutoBackupMeta = {
+    id,
+    createdAt,
+    sizeBytes,
+    ...(label ? { label } : {}),
+  };
+
+  let index = readRollingIndex(storage);
+
+  // Enforce retention cap before writing the new snapshot
+  while (index.length >= limit) {
+    const oldest = index.pop();
+    if (oldest) {
+      removeRollingPayload(storage, oldest.id);
+    }
+  }
+
+  const itemKey = `${ROLLING_BACKUP_ITEM_PREFIX}${id}`;
+  const nextIndex = [meta, ...index];
+
+  // Try writing payload + index; if quota is exceeded, prune oldest snapshots and retry
+  while (true) {
+    try {
+      storage.setItem(itemKey, serializedRecord);
+      writeRollingIndex(storage, nextIndex);
+      return meta;
+    } catch (error) {
+      removeRollingPayload(storage, id);
+      if (index.length === 0) {
+        console.warn('[BackupService] Rolling backup quota exceeded even after pruning:', error);
+        try {
+          writeRollingIndex(storage, []);
+        } catch {
+          // Ignore secondary storage error
+        }
+        return null;
+      }
+      const oldest = index.pop();
+      if (oldest) {
+        removeRollingPayload(storage, oldest.id);
+      }
+      nextIndex.length = 0;
+      nextIndex.push(meta, ...index);
+    }
+  }
+}
+
+/**
+ * Restores a rolling local auto-backup payload by snapshot ID.
+ */
+export function restoreRollingAutoBackup<T = unknown>(id: string): T | null {
+  const storage = getSafeLocalStorage();
+  if (!storage || !id) return null;
+
+  try {
+    const raw = storage.getItem(`${ROLLING_BACKUP_ITEM_PREFIX}${id}`);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as Partial<RollingAutoBackupRecord<T>>;
+    if (parsed && typeof parsed === 'object' && 'payload' in parsed) {
+      return parsed.payload as T;
+    }
+    return null;
+  } catch (error) {
+    console.warn(`[BackupService] Failed to restore rolling backup "${id}":`, error);
+    return null;
+  }
+}
+
+/**
+ * Deletes a rolling local auto-backup snapshot by ID.
+ */
+export function deleteRollingAutoBackup(id: string): boolean {
+  const storage = getSafeLocalStorage();
+  if (!storage || !id) return false;
+
+  const index = readRollingIndex(storage);
+  const nextIndex = index.filter((entry) => entry.id !== id);
+  const itemKey = `${ROLLING_BACKUP_ITEM_PREFIX}${id}`;
+  const existed = nextIndex.length !== index.length || storage.getItem(itemKey) !== null;
+
+  removeRollingPayload(storage, id);
+
+  try {
+    writeRollingIndex(storage, nextIndex);
+  } catch (error) {
+    console.warn(`[BackupService] Failed to update index while deleting "${id}":`, error);
+    return false;
+  }
+
+  return existed;
+}
 
 export class BackupService {
   private static instance: BackupService;
@@ -97,13 +306,6 @@ export class BackupService {
       const result = await this.createBackup(false);
       if (result && result.success) {
         this.persistBackupInfo(today);
-        if (result.created) {
-          console.log(
-            `[BackupService] Automatic backup created: ${result.filename} (stored: ${result.total_backups})`
-          );
-        } else {
-          console.log(`[BackupService] Backup for ${today} is already up to date.`);
-        }
       }
       return result;
     } catch (error) {

@@ -617,7 +617,9 @@ export function NpcGeneratorModal({ isOpen, onClose }: NpcGeneratorModalProps) {
               <span className="text-[11px] font-semibold text-accent uppercase tracking-wider min-w-[115px]">
                 {t('npcGenerator.secretHookColon')}
               </span>
-              <span className="text-secondary flex-1 font-medium italic">«{secret}»</span>
+              <span className="text-secondary flex-1 font-medium italic">
+                {isRu ? `«${secret}»` : `"${secret}"`}
+              </span>
             </div>
           </div>
         </Card>

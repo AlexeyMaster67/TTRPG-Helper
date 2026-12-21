@@ -169,11 +169,11 @@ function localizeBracketInfo(bracket: string, isRu: boolean): string {
     .replace(/Богатая добыча офицеров \(\+самоцветы\)/g, 'Rich officer loot (+gems)')
     .replace(/ДЖЕКПОТ! Потайной тайник командира с сокровищами!/g, 'JACKPOT! Hidden commander cache with treasure!')
     .replace(/Выбран предмет #(\d+) из (\d+) подходящих/g, 'Selected item #$1 of $2 matching')
-    .replace(/зм\b/g, 'gp')
-    .replace(/см\b/g, 'sp')
-    .replace(/мм\b/g, 'cp')
-    .replace(/пм\b/g, 'pp')
-    .replace(/эм\b/g, 'ep');
+    .replace(/зм(?![а-яё])/gi, 'gp')
+    .replace(/см(?![а-яё])/gi, 'sp')
+    .replace(/мм(?![а-яё])/gi, 'cp')
+    .replace(/пм(?![а-яё])/gi, 'pp')
+    .replace(/эм(?![а-яё])/gi, 'ep');
 }
 
 function formatPartySplit(split: PartyCoinSplit, isRu: boolean): string {

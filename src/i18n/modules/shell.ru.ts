@@ -36,6 +36,7 @@ export const shellRu: ShellDomainTranslations = {
     layoutTracker: 'Трекер',
     openBestiary: 'Бестиарий',
     openStatblock: 'Статблок',
+    openReference: 'Справочник',
     closeDrawer: 'Закрыть панель',
   },
   masterTools: {

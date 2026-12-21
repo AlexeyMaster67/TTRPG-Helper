@@ -1,12 +1,13 @@
 import React, { useRef, useState } from 'react';
-import { Blocks, Download, FileCode2, Palette, ScrollText, Skull, Sparkles, Trash2, Upload } from 'lucide-react';
+import { Blocks, Download, FileCode2, Package, Palette, ScrollText, Skull, Sparkles, Trash2, Upload } from 'lucide-react';
 import { useTranslation } from '../../i18n';
 import { createPluginTemplate, TtrpgPluginManifest } from '../../services/pluginService';
+import { downloadPluginAsTtrpgh, parseTtrpghOrJsonFile } from '../../services/ttrpghArchiveService';
 import { usePluginStore } from '../../store/pluginStore';
 import { Badge, Button, Card, EmptyState, Switch } from '../ui';
 
 export const PluginsPanel: React.FC = () => {
-  const { t } = useTranslation();
+  const { t, language } = useTranslation();
   const plugins = usePluginStore((s) => s.plugins);
   const togglePlugin = usePluginStore((s) => s.togglePlugin);
   const installPluginFromJson = usePluginStore((s) => s.installPluginFromJson);
@@ -20,12 +21,28 @@ export const PluginsPanel: React.FC = () => {
     if (!file) return;
     setErrorMsg(null);
     try {
-      const text = await file.text();
-      installPluginFromJson(text);
+      const parsed = await parseTtrpghOrJsonFile(file);
+      if (parsed.packageType !== 'plugin' && parsed.packageType !== 'theme') {
+        throw new Error(
+          language === 'ru'
+            ? `Неподдерживаемый тип пакета "${parsed.packageType}" для плагинов. Ожидается "plugin" или "theme".`
+            : `Unsupported package type "${parsed.packageType}" for Plugins. Expected "plugin" or "theme".`
+        );
+      }
+      installPluginFromJson(JSON.stringify(parsed.payload));
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : t('settings.pluginsImportError'));
     }
     e.target.value = '';
+  };
+
+  const handleExportPluginTtrpgh = async (plugin: TtrpgPluginManifest) => {
+    setErrorMsg(null);
+    try {
+      await downloadPluginAsTtrpgh(plugin);
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : t('settings.pluginsImportError'));
+    }
   };
 
   const handleDownloadTemplate = () => {
@@ -81,7 +98,7 @@ export const PluginsPanel: React.FC = () => {
           <input
             ref={fileInputRef}
             type="file"
-            accept=".json"
+            accept=".ttrpgh,.json"
             onChange={handleImportFile}
             className="hidden"
           />
@@ -174,6 +191,15 @@ export const PluginsPanel: React.FC = () => {
                   </div>
 
                   <div className="flex items-center gap-1">
+                    <Button
+                      variant="ghost"
+                      size="xs"
+                      icon={<Package className="w-3 h-3" />}
+                      onClick={() => handleExportPluginTtrpgh(plugin)}
+                      title={language === 'ru' ? 'Экспорт .ttrpgh' : 'Export .ttrpgh'}
+                    >
+                      .ttrpgh
+                    </Button>
                     <Button
                       variant="ghost"
                       size="xs"

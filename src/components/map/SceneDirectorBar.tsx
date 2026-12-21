@@ -1,24 +1,24 @@
 import React, { useState, useRef, useEffect } from 'react';
 import { createPortal } from 'react-dom';
 import {
-  Check,
   Copy,
   Edit2,
   Film,
   Folder,
   Map,
   MoreVertical,
-  Save,
   Trash2,
+  Upload,
   Video,
   Wand2,
+  X,
 } from 'lucide-react';
 import { useSceneStore, VttScene } from '../../store/sceneStore';
 import { useMapStore } from '../../store/mapStore';
 import { useSettingsStore } from '../../store/settingsStore';
 import { useTranslation } from '../../i18n';
 import { localizeSceneName } from '../../utils/textUtils';
-import { Badge, Button, Card, Input, Modal, Popover, Switch, Tooltip } from '../ui';
+import { Button, Card, Input, Modal, Switch, Tooltip } from '../ui';
 
 export function SceneDirectorBar() {
   const { t } = useTranslation();
@@ -33,10 +33,8 @@ export function SceneDirectorBar() {
     deleteScene,
     duplicateScene,
     switchScene,
-    syncCurrentMapToActiveScene,
   } = useSceneStore();
 
-  const [isSavedFeedback, setIsSavedFeedback] = useState(false);
   const [activeFolderFilter, setActiveFolderFilter] = useState<string>('ALL');
   const [activeMenuSceneId, setActiveMenuSceneId] = useState<string | null>(null);
   const [menuPosition, setMenuPosition] = useState<{ x: number; y: number } | null>(null);
@@ -47,6 +45,7 @@ export function SceneDirectorBar() {
   const [newSceneFolder, setNewSceneFolder] = useState('');
   const [newSceneImageUrl, setNewSceneImageUrl] = useState('');
   const [newSceneIsVideo, setNewSceneIsVideo] = useState(false);
+  const [newSceneFileName, setNewSceneFileName] = useState('');
 
   // Rename Scene Modal
   const [renameSceneTarget, setRenameSceneTarget] = useState<VttScene | null>(null);
@@ -54,6 +53,7 @@ export function SceneDirectorBar() {
   const [renameFolder, setRenameFolder] = useState('');
 
   const scrollContainerRef = useRef<HTMLDivElement>(null);
+  const fileInputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     if (!activeMenuSceneId) return;
@@ -75,20 +75,42 @@ export function SceneDirectorBar() {
     };
   }, [activeMenuSceneId]);
 
-  const handleSync = () => {
-    syncCurrentMapToActiveScene();
-    setIsSavedFeedback(true);
-    setTimeout(() => {
-      setIsSavedFeedback(false);
-    }, 2000);
-  };
-
   const handleOpenCreateModal = () => {
     setNewSceneName(t('map.sceneNamePattern', { number: scenes.length + 1 }));
     setNewSceneFolder(activeFolderFilter !== 'ALL' ? activeFolderFilter : '');
     setNewSceneImageUrl('');
     setNewSceneIsVideo(false);
+    setNewSceneFileName('');
     setIsCreateModalOpen(true);
+  };
+
+  const handleLocalFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+
+    const isVideo = file.type.startsWith('video/');
+    setNewSceneIsVideo(isVideo);
+    setNewSceneFileName(file.name);
+
+    if (isVideo) {
+      setNewSceneImageUrl(URL.createObjectURL(file));
+    } else {
+      const reader = new FileReader();
+      reader.onload = () => {
+        if (typeof reader.result === 'string') {
+          setNewSceneImageUrl(reader.result);
+        }
+      };
+      reader.readAsDataURL(file);
+    }
+
+    e.target.value = '';
+  };
+
+  const handleClearLocalFile = () => {
+    setNewSceneFileName('');
+    setNewSceneImageUrl('');
+    setNewSceneIsVideo(false);
   };
 
   const handleCreateSubmit = (e: React.FormEvent) => {
@@ -136,7 +158,6 @@ export function SceneDirectorBar() {
     }
   };
 
-  const activeScene = scenes.find((s) => s.id === activeSceneId) || scenes[0] || null;
   const menuTargetScene = activeMenuSceneId
     ? scenes.find((s) => s.id === activeMenuSceneId) || null
     : null;
@@ -153,15 +174,11 @@ export function SceneDirectorBar() {
     <>
       <Card
         variant="elevated"
-        className="h-10 px-2.5 flex items-center justify-between gap-2 overflow-hidden flex-shrink-0 z-[var(--z-toolbar,30)] select-none"
+        className="px-2 py-1 flex items-center gap-1.5 overflow-visible flex-shrink-0 z-[var(--z-toolbar,30)] select-none"
       >
-        {/* Left: Brand badge & Folder Filter */}
-        <div className="flex items-center gap-1.5 flex-shrink-0 pr-2 border-r border-hairline">
+        {/* Left: Compact Icon & Folder Filter */}
+        <div className="flex items-center gap-1.5 flex-shrink-0 pr-1.5 border-r border-hairline">
           <Film className="h-3.5 w-3.5 text-accent" />
-          <span className="text-[11px] font-heading font-semibold uppercase tracking-wider text-primary hidden 2xl:inline">
-            {t('map.sceneDirector')}
-          </span>
-          <Badge variant="neutral" value={filteredScenes.length} />
           {availableFolders.length > 0 && (
             <div className="flex items-center gap-1 ml-1">
               <Folder className="h-3 w-3 text-muted" />
@@ -238,79 +255,7 @@ export function SceneDirectorBar() {
         </div>
 
         {/* Right: Actions */}
-        <div className="flex items-center gap-1 flex-shrink-0 pl-2 border-l border-hairline">
-          {activeScene && (
-            <Popover
-              align="right"
-              placement="bottom"
-              panelClassName="w-44 p-1.5 space-y-0.5"
-              trigger={
-                <Tooltip content={t('map.sceneOptions')}>
-                  <Button
-                    variant="icon"
-                    size="xs"
-                    aria-label={t('map.sceneOptions')}
-                  >
-                    <MoreVertical className="h-3.5 w-3.5" />
-                  </Button>
-                </Tooltip>
-              }
-            >
-              {(close) => (
-                <>
-                  <Button
-                    variant="ghost"
-                    size="xs"
-                    className="w-full justify-start"
-                    icon={<Edit2 className="h-3.5 w-3.5 text-semantic-save" />}
-                    onClick={() => {
-                      close();
-                      handleOpenRename(activeScene);
-                    }}
-                  >
-                    {t('map.renameScene')}
-                  </Button>
-                  <Button
-                    variant="ghost"
-                    size="xs"
-                    className="w-full justify-start"
-                    icon={<Copy className="h-3.5 w-3.5 text-accent" />}
-                    onClick={() => {
-                      duplicateScene(activeScene.id);
-                      close();
-                    }}
-                  >
-                    {t('map.duplicateScene')}
-                  </Button>
-                  <div className="h-px bg-hairline my-1" />
-                  <Button
-                    variant="danger"
-                    size="xs"
-                    className="w-full justify-start"
-                    icon={<Trash2 className="h-3.5 w-3.5" />}
-                    onClick={() => {
-                      deleteScene(activeScene.id);
-                      close();
-                    }}
-                  >
-                    {t('map.deleteScene')}
-                  </Button>
-                </>
-              )}
-            </Popover>
-          )}
-
-          <Tooltip content={t('map.proceduralGenerator')}>
-            <Button
-              variant="secondary"
-              size="xs"
-              icon={<Wand2 className="h-3 w-3 text-accent" />}
-              onClick={() => useMapStore.getState().openProceduralModal()}
-            >
-              <span className="hidden 2xl:inline">{t('map.generator')}</span>
-            </Button>
-          </Tooltip>
-
+        <div className="flex items-center gap-1 flex-shrink-0 pl-1.5 border-l border-hairline">
           <Tooltip content={t('map.createScene')}>
             <Button
               variant="secondary"
@@ -319,25 +264,6 @@ export function SceneDirectorBar() {
               className="whitespace-nowrap"
             >
               <span>{t('map.addScene')}</span>
-            </Button>
-          </Tooltip>
-
-          <Tooltip content={t('map.sync')}>
-            <Button
-              variant={isSavedFeedback ? 'success' : 'secondary'}
-              size="xs"
-              icon={
-                isSavedFeedback ? (
-                  <Check className="h-3 w-3" />
-                ) : (
-                  <Save className="h-3 w-3 text-muted" />
-                )
-              }
-              onClick={handleSync}
-            >
-              <span className="hidden 2xl:inline">
-                {isSavedFeedback ? t('map.saved') : t('map.sync')}
-              </span>
             </Button>
           </Tooltip>
         </div>
@@ -442,19 +368,72 @@ export function SceneDirectorBar() {
             </datalist>
           </div>
 
-          <div>
-            <label className="block text-secondary font-medium mb-1">
-              {t('map.sceneMediaUrl')}
+          <div className="space-y-2">
+            <label className="block text-secondary font-medium">
+              {lang === 'en' ? 'Map File (Image or Video)' : 'Файл карты (изображение или видео)'}
             </label>
-            <Input
-              type="text"
-              value={newSceneImageUrl}
-              onChange={(e) => setNewSceneImageUrl(e.target.value)}
-              placeholder="https://... or data:image/..."
-              className="font-mono"
+            <input
+              ref={fileInputRef}
+              type="file"
+              accept="image/*,video/*"
+              onChange={handleLocalFileChange}
+              className="hidden"
             />
-            <p className="text-[11px] text-muted mt-1">{t('map.sceneMediaUrlHint')}</p>
+            <div className="flex items-center gap-2">
+              <Button
+                type="button"
+                variant="secondary"
+                size="sm"
+                icon={<Upload className="h-3.5 w-3.5" />}
+                onClick={() => fileInputRef.current?.click()}
+              >
+                {lang === 'en' ? 'Choose local file' : 'Выбрать файл с диска'}
+              </Button>
+              {newSceneFileName && (
+                <div className="flex items-center gap-1 min-w-0 flex-1 bg-canvas border border-hairline rounded px-2 py-1">
+                  <span className="text-[11px] text-primary truncate flex-1" title={newSceneFileName}>
+                    {newSceneFileName}
+                  </span>
+                  <Button
+                    variant="icon"
+                    size="xs"
+                    type="button"
+                    onClick={handleClearLocalFile}
+                    className="h-5 w-5 min-w-5 min-h-5 p-0 text-muted hover:text-primary flex-shrink-0"
+                    aria-label={lang === 'en' ? 'Clear selected file' : 'Убрать выбранный файл'}
+                  >
+                    <X className="h-3 w-3" />
+                  </Button>
+                </div>
+              )}
+            </div>
+            <p className="text-[11px] text-muted">
+              {lang === 'en'
+                ? 'Works fully offline. Video files are detected automatically.'
+                : 'Работает полностью офлайн. Видео определяются автоматически.'}
+            </p>
           </div>
+
+          <details className="rounded-md border border-hairline bg-canvas/50 px-2.5 py-2">
+            <summary className="cursor-pointer text-[11px] font-medium text-secondary select-none">
+              {lang === 'en'
+                ? 'Or paste a local path / URL (optional)'
+                : 'Или указать локальный путь / URL (необязательно)'}
+            </summary>
+            <div className="mt-2">
+              <Input
+                type="text"
+                value={newSceneImageUrl}
+                onChange={(e) => {
+                  setNewSceneImageUrl(e.target.value);
+                  if (newSceneFileName) setNewSceneFileName('');
+                }}
+                placeholder="data:image/... · file:///... · /maps/tavern.png"
+                className="font-mono"
+              />
+              <p className="text-[11px] text-muted mt-1">{t('map.sceneMediaUrlHint')}</p>
+            </div>
+          </details>
 
           <div className="pt-1">
             <Switch

@@ -822,7 +822,7 @@ export const combatRu: CombatDomainTranslations = {
     conditionsFilter: 'Состояния',
     emptyLogTitle: 'Записей не найдено',
     emptyFilteredHint: 'Попробуйте изменить поисковый запрос или фильтр.',
-    txtHeaderTitle: '              ЖУРНАЛ СОБЫТИЙ БОЯ — TTRPG HELPER 2.0          ',
+    txtHeaderTitle: '              ЖУРНАЛ СОБЫТИЙ БОЯ — TTRPG HELPER 3.0          ',
     txtExportDate: ' Дата выгрузки: {{date}}',
     txtCurrentRound: ' Текущий раунд: {{round}}',
     txtTotalEntries: ' Всего записей: {{count}}',

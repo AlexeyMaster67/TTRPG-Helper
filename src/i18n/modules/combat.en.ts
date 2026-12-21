@@ -822,7 +822,7 @@ export const combatEn: CombatDomainTranslations = {
     conditionsFilter: 'Conditions',
     emptyLogTitle: 'No entries found',
     emptyFilteredHint: 'Try changing search query or filter.',
-    txtHeaderTitle: '              COMBAT EVENT LOG — TTRPG HELPER 2.0            ',
+    txtHeaderTitle: '              COMBAT EVENT LOG — TTRPG HELPER 3.0            ',
     txtExportDate: ' Export date: {{date}}',
     txtCurrentRound: ' Current round: {{round}}',
     txtTotalEntries: ' Total entries: {{count}}',

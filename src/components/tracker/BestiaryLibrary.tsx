@@ -193,13 +193,14 @@ export function BestiaryLibrary() {
 
   const handleCloneMonster = (monster: ParsedMonster, e: React.MouseEvent) => {
     e.stopPropagation();
-    const rawName = cleanRussianText(localizeMonsterName(monster.name_ru || monster.name_en));
+    const rawNameRu = cleanRussianText(localizeMonsterName(monster.name_ru || monster.name_en, 'ru'));
+    const rawNameEn = monster.name_en || localizeMonsterName(monster.name_ru, 'en') || rawNameRu;
     const suffix = t('bestiary.copySuffix');
     setEditingMonsterData({
       ...monster,
       id: `custom-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
-      name_ru: `${rawName} ${suffix}`,
-      name_en: monster.name_en ? `${monster.name_en} ${suffix}` : `${rawName} ${suffix}`,
+      name_ru: `${rawNameRu} ${suffix}`,
+      name_en: `${rawNameEn} ${suffix}`,
       is_custom: true,
     });
     setIsHomebrewModalOpen(true);

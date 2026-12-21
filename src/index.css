@@ -42,6 +42,10 @@ select::-ms-expand {
   display: none;
 }
 
+select::picker-icon {
+  display: none;
+}
+
 /* Tabular numbers for monospace and numeric data */
 .font-mono,
 .font-numeric,

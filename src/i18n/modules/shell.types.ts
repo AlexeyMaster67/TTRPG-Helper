@@ -35,6 +35,7 @@ export interface HeaderNavTranslations {
   layoutTracker: string;
   openBestiary: string;
   openStatblock: string;
+  openReference: string;
   closeDrawer: string;
 }
 

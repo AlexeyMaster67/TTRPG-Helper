@@ -3,6 +3,7 @@ import { useMapStore, revokeBlobUrlIfUnused } from '../../../store/mapStore';
 import { useCombatStore } from '../../../store/combatStore';
 import { usePartyStore } from '../../../store/partyStore';
 import { importCharacterFromTtrpgh } from '../../../services/ttrpghFormat';
+import { parseTtrpghOrJsonFile } from '../../../services/ttrpghArchiveService';
 import { useTranslation } from '../../../i18n';
 
 export interface DragDropTarget {
@@ -25,12 +26,17 @@ export function useMapMediaUpload(stageRef: React.RefObject<any>) {
 
   // Track any locally created blob URLs not yet committed or pending metadata probe
   const pendingBlobUrlsRef = useRef<Set<string>>(new Set());
+  const activeVideoBlobUrlRef = useRef<string | null>(null);
 
   useEffect(() => {
     const pending = pendingBlobUrlsRef.current;
     return () => {
       pending.forEach((url) => revokeBlobUrlIfUnused(url));
       pending.clear();
+      if (activeVideoBlobUrlRef.current?.startsWith('blob:')) {
+        revokeBlobUrlIfUnused(activeVideoBlobUrlRef.current);
+        activeVideoBlobUrlRef.current = null;
+      }
     };
   }, []);
 
@@ -47,7 +53,12 @@ export function useMapMediaUpload(stageRef: React.RefObject<any>) {
         const w = tempVideo.videoWidth || 1920;
         const h = tempVideo.videoHeight || 1080;
         pendingBlobUrlsRef.current.delete(videoUrl);
+        const prevUrl = activeVideoBlobUrlRef.current;
+        activeVideoBlobUrlRef.current = videoUrl;
         setImageUrl(videoUrl, w, h, true);
+        if (prevUrl && prevUrl !== videoUrl && prevUrl.startsWith('blob:')) {
+          revokeBlobUrlIfUnused(prevUrl);
+        }
         tempVideo.onloadedmetadata = null;
         tempVideo.onerror = null;
         tempVideo.removeAttribute('src');
@@ -83,7 +94,12 @@ export function useMapMediaUpload(stageRef: React.RefObject<any>) {
         if (!dataUrl) return;
         const img = new window.Image();
         img.onload = () => {
+          const prevUrl = activeVideoBlobUrlRef.current;
+          activeVideoBlobUrlRef.current = null;
           setImageUrl(dataUrl, img.naturalWidth || 1920, img.naturalHeight || 1080, false);
+          if (prevUrl && prevUrl.startsWith('blob:')) {
+            revokeBlobUrlIfUnused(prevUrl);
+          }
           setDragDropTarget(null);
         };
         img.src = dataUrl;
@@ -184,11 +200,10 @@ export function useMapMediaUpload(stageRef: React.RefObject<any>) {
       }
 
       if (file.name.toLowerCase().endsWith('.ttrpgh')) {
-        const reader = new FileReader();
-        reader.onload = (ev) => {
-          try {
-            const text = ev.target?.result as string;
-            const member = importCharacterFromTtrpgh(text);
+        void parseTtrpghOrJsonFile(file)
+          .then((pkg) => {
+            if (pkg.packageType !== 'character') return;
+            const member = importCharacterFromTtrpgh(JSON.stringify(pkg.payload));
             usePartyStore.getState().addMember(member);
 
             const combatStore = useCombatStore.getState();
@@ -213,11 +228,10 @@ export function useMapMediaUpload(stageRef: React.RefObject<any>) {
             usePartyStore.getState().showToast(
               t('map.importCharacterToast', { name: member.name })
             );
-          } catch (err) {
+          })
+          .catch((err) => {
             console.error('[TacticalBattleMap] Failed to import .ttrpgh:', err);
-          }
-        };
-        reader.readAsText(file);
+          });
         return;
       }
 

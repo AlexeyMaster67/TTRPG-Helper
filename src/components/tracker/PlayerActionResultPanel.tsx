@@ -1,4 +1,4 @@
-import React, { useState, useMemo, useEffect } from 'react';
+import React, { useState, useMemo, useEffect, useRef } from 'react';
 import {
   Swords,
   Heart,
@@ -76,6 +76,27 @@ export function PlayerActionResultPanel({ player }: PlayerActionResultPanelProps
 
   const [activeTab, setActiveTab] = useState<ActionTab>('damage');
   const [feedback, setFeedback] = useState<string | null>(null);
+  const feedbackTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (feedbackTimerRef.current !== null) {
+        clearTimeout(feedbackTimerRef.current);
+        feedbackTimerRef.current = null;
+      }
+    };
+  }, []);
+
+  const showFeedback = (message: string) => {
+    setFeedback(message);
+    if (feedbackTimerRef.current !== null) {
+      clearTimeout(feedbackTimerRef.current);
+    }
+    feedbackTimerRef.current = setTimeout(() => {
+      setFeedback(null);
+      feedbackTimerRef.current = null;
+    }, 3500);
+  };
 
   const getCombatantDisplayName = (c?: Combatant | null) => {
     if (!c) return '';
@@ -269,7 +290,7 @@ export function PlayerActionResultPanel({ player }: PlayerActionResultPanelProps
       },
     });
 
-    setFeedback(
+    showFeedback(
       t('playerAction.feedbackDealtDamage', {
         amount: effectiveDmg,
         type: dmgTypeLocalized,
@@ -279,8 +300,6 @@ export function PlayerActionResultPanel({ player }: PlayerActionResultPanelProps
     setDamageInput('0');
     setIsCrit(false);
     setAttackRollNote('');
-
-    setTimeout(() => setFeedback(null), 3500);
   };
 
   const handleApplyHealing = (e?: React.FormEvent) => {
@@ -339,10 +358,9 @@ export function PlayerActionResultPanel({ player }: PlayerActionResultPanelProps
       },
     });
 
-    setFeedback(
+    showFeedback(
       t('playerAction.feedbackHealed', { amount, target: allyName })
     );
-    setTimeout(() => setFeedback(null), 3500);
   };
 
   const handleApplyCondition = () => {
@@ -393,10 +411,9 @@ export function PlayerActionResultPanel({ player }: PlayerActionResultPanelProps
       },
     });
 
-    setFeedback(
+    showFeedback(
       t('playerAction.feedbackCondApplied', { cond: condName, target: tgtName })
     );
-    setTimeout(() => setFeedback(null), 3500);
   };
 
   const playerNameDisplay = getCombatantDisplayName(player);

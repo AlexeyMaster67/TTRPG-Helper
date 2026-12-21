@@ -4,9 +4,9 @@ import { Stage } from 'react-konva';
 import {
   Crosshair,
   Grid,
+  HelpCircle,
   Map as MapIcon,
   MapPin as MapPinIcon,
-  ToyBrick,
   Upload,
   Users,
   X,
@@ -72,6 +72,7 @@ export function TacticalBattleMap({ isMasterView = true }: TacticalBattleMapProp
   const emptyMapFileInputRef = useRef<HTMLInputElement>(null);
 
   const [isDismissEmptyPrompt, setIsDismissEmptyPrompt] = useState(false);
+  const [showShortcutHints, setShowShortcutHints] = useState(false);
   const [hoveredInfo, setHoveredInfo] = useState<{
     combatant: any;
     screenX: number;
@@ -380,15 +381,6 @@ export function TacticalBattleMap({ isMasterView = true }: TacticalBattleMapProp
                       </Button>
                     ))}
                   </div>
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    className="w-full mt-1"
-                    icon={<ToyBrick className="w-3.5 h-3.5 text-accent" />}
-                    onClick={() => useMapStore.getState().openProceduralModal()}
-                  >
-                    {t('map.architectBtn')}
-                  </Button>
                 </div>
 
                 <span className="text-[11px] text-dim font-mono">
@@ -818,42 +810,60 @@ export function TacticalBattleMap({ isMasterView = true }: TacticalBattleMapProp
           />
         )}
 
-        {/* Floating Shortcut Hint Bar */}
-        <div className="absolute bottom-16 left-3 right-3 overflow-x-auto whitespace-nowrap rounded-sm px-2.5 py-1 text-[11px] text-muted font-mono pointer-events-none hidden 2xl:flex items-center gap-2">
-          <span>
-            {t('map.shortcutWheel')}{' '}
-            <strong className="text-primary">{t('map.shortcutZoom')}</strong>
-          </span>
-          <span aria-hidden="true" className="h-3 w-px shrink-0 bg-hairline" />
-          <span>
-            {t('map.shortcutShift')}{' '}
-            <strong className="text-primary">{t('map.shortcutRuler')}</strong>
-          </span>
-          <span aria-hidden="true" className="h-3 w-px shrink-0 bg-hairline" />
-          <span>
-            {t('map.shortcutRmbT')}{' '}
-            <strong className="text-accent">{t('map.shortcutTarget')}</strong>
-          </span>
-          <span aria-hidden="true" className="h-3 w-px shrink-0 bg-hairline" />
-          <span>
-            {t('map.shortcutClick')}{' '}
-            <strong className="text-accent">{t('map.shortcutInfoAttack')}</strong>
-          </span>
-          <span aria-hidden="true" className="h-3 w-px shrink-0 bg-hairline" />
-          <span>
-            {t('map.shortcutWheelAoe')}{' '}
-            <strong className="text-semantic-magic">{t('map.shortcutRotate')}</strong>
-          </span>
-          <span aria-hidden="true" className="h-3 w-px shrink-0 bg-hairline" />
-          <span>
-            {t('map.shortcutDE')}{' '}
-            <strong className="text-accent">{t('map.shortcutDrawEraser')}</strong>
-          </span>
-          <span aria-hidden="true" className="h-3 w-px shrink-0 bg-hairline" />
-          <span>
-            {t('map.shortcutCtrlZ')}{' '}
-            <strong className="text-primary">{t('map.shortcutUndo')}</strong>
-          </span>
+        {/* Toggleable Shortcut Hint Bar */}
+        <div className="absolute bottom-3 right-3 z-[var(--z-toolbar,30)] flex items-end flex-col gap-1.5 pointer-events-none">
+          {showShortcutHints && (
+            <Card
+              variant="elevated"
+              className="pointer-events-auto overflow-x-auto whitespace-nowrap px-2.5 py-1.5 text-[11px] text-muted font-mono flex items-center gap-2 max-w-[calc(100vw-2rem)]"
+            >
+              <span>
+                {t('map.shortcutWheel')}{' '}
+                <strong className="text-primary">{t('map.shortcutZoom')}</strong>
+              </span>
+              <span aria-hidden="true" className="h-3 w-px shrink-0 bg-hairline" />
+              <span>
+                {t('map.shortcutShift')}{' '}
+                <strong className="text-primary">{t('map.shortcutRuler')}</strong>
+              </span>
+              <span aria-hidden="true" className="h-3 w-px shrink-0 bg-hairline" />
+              <span>
+                {t('map.shortcutRmbT')}{' '}
+                <strong className="text-accent">{t('map.shortcutTarget')}</strong>
+              </span>
+              <span aria-hidden="true" className="h-3 w-px shrink-0 bg-hairline" />
+              <span>
+                {t('map.shortcutClick')}{' '}
+                <strong className="text-accent">{t('map.shortcutInfoAttack')}</strong>
+              </span>
+              <span aria-hidden="true" className="h-3 w-px shrink-0 bg-hairline" />
+              <span>
+                {t('map.shortcutWheelAoe')}{' '}
+                <strong className="text-semantic-magic">{t('map.shortcutRotate')}</strong>
+              </span>
+              <span aria-hidden="true" className="h-3 w-px shrink-0 bg-hairline" />
+              <span>
+                {t('map.shortcutDE')}{' '}
+                <strong className="text-accent">{t('map.shortcutDrawEraser')}</strong>
+              </span>
+              <span aria-hidden="true" className="h-3 w-px shrink-0 bg-hairline" />
+              <span>
+                {t('map.shortcutCtrlZ')}{' '}
+                <strong className="text-primary">{t('map.shortcutUndo')}</strong>
+              </span>
+            </Card>
+          )}
+          <Button
+            variant="icon"
+            size="xs"
+            active={showShortcutHints}
+            aria-label="?"
+            aria-expanded={showShortcutHints}
+            className="pointer-events-auto bg-elevated/90 border border-hairline"
+            onClick={() => setShowShortcutHints((v) => !v)}
+          >
+            <HelpCircle className="h-3.5 w-3.5" />
+          </Button>
         </div>
       </div>
     </div>

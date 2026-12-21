@@ -15,11 +15,17 @@ import {
   Shield,
   Users,
   Minus,
+  Dices,
+  Play,
+  ListPlus,
+  RefreshCw,
 } from 'lucide-react';
 import { useEncounterStore } from '../../store/encounterStore';
 import { useCombatStore } from '../../store/combatStore';
 import { usePartyStore } from '../../store/partyStore';
 import { useSettingsStore } from '../../store/settingsStore';
+import { pluginService } from '../../services/pluginService';
+import { usePluginStore } from '../../store/pluginStore';
 import { EncounterDifficulty, EncounterCombatantPreset } from '../../types/encounter';
 import {
   getPartyThresholds,
@@ -83,6 +89,227 @@ interface BuilderItem {
   count: number;
 }
 
+type QuickBiome = 'dungeon' | 'forest' | 'cave' | 'urban' | 'swamp' | 'desert';
+type QuickDifficulty = 'easy' | 'medium' | 'hard' | 'deadly';
+
+interface SrdCreatureEntry extends QuickMonster {
+  biomes: QuickBiome[];
+}
+
+const QUICK_BIOMES: { id: QuickBiome; en: string; ru: string }[] = [
+  { id: 'dungeon', en: 'Dungeon', ru: 'Подземелье' },
+  { id: 'forest', en: 'Forest', ru: 'Лес' },
+  { id: 'cave', en: 'Cave', ru: 'Пещера' },
+  { id: 'urban', en: 'Urban', ru: 'Город' },
+  { id: 'swamp', en: 'Swamp', ru: 'Болото' },
+  { id: 'desert', en: 'Desert', ru: 'Пустыня' },
+];
+
+const QUICK_DIFFICULTIES: {
+  id: QuickDifficulty;
+  en: string;
+  ru: string;
+  ruEncounterDiff: EncounterDifficulty;
+  variant: 'heal' | 'accent' | 'warning' | 'damage';
+}[] = [
+  { id: 'easy', en: 'Easy', ru: 'Легко', ruEncounterDiff: 'Легко', variant: 'heal' },
+  { id: 'medium', en: 'Medium', ru: 'Средне', ruEncounterDiff: 'Средне', variant: 'accent' },
+  { id: 'hard', en: 'Hard', ru: 'Сложно', ruEncounterDiff: 'Сложно', variant: 'warning' },
+  { id: 'deadly', en: 'Deadly', ru: 'Смертельно', ruEncounterDiff: 'Смертельно', variant: 'damage' },
+];
+
+// Local SRD-safe creature table for instant offline encounter generation
+const SRD_BIOME_CREATURES: SrdCreatureEntry[] = [
+  // CR 1/8
+  { name: 'Kobold', nameRu: 'Кобольд', cr: '1/8', ac: 12, hp: 5, initBonus: 2, speed: '30 ft.', biomes: ['dungeon', 'cave', 'desert'] },
+  { name: 'Cultist', nameRu: 'Культист', cr: '1/8', ac: 12, hp: 9, initBonus: 1, speed: '30 ft.', biomes: ['dungeon', 'urban', 'cave'] },
+  { name: 'Bandit', nameRu: 'Бандит', cr: '1/8', ac: 12, hp: 11, initBonus: 1, speed: '30 ft.', biomes: ['forest', 'urban', 'desert'] },
+  { name: 'Stirge', nameRu: 'Кровосос', cr: '1/8', ac: 14, hp: 2, initBonus: 3, speed: '10 ft., fly 40 ft.', biomes: ['cave', 'swamp', 'dungeon'] },
+  { name: 'Guard', nameRu: 'Стражник', cr: '1/8', ac: 16, hp: 11, initBonus: 1, speed: '30 ft.', biomes: ['urban', 'dungeon'] },
+  // CR 1/4
+  { name: 'Goblin', nameRu: 'Гоблин', cr: '1/4', ac: 15, hp: 7, initBonus: 2, speed: '30 ft.', biomes: ['forest', 'cave', 'dungeon'] },
+  { name: 'Skeleton', nameRu: 'Скелет', cr: '1/4', ac: 13, hp: 13, initBonus: 2, speed: '30 ft.', biomes: ['dungeon', 'cave', 'desert'] },
+  { name: 'Zombie', nameRu: 'Зомби', cr: '1/4', ac: 8, hp: 22, initBonus: -2, speed: '20 ft.', biomes: ['dungeon', 'swamp', 'urban'] },
+  { name: 'Wolf', nameRu: 'Волк', cr: '1/4', ac: 13, hp: 11, initBonus: 2, speed: '40 ft.', biomes: ['forest', 'cave'] },
+  { name: 'Giant Frog', nameRu: 'Гигантская лягушка', cr: '1/4', ac: 11, hp: 18, initBonus: 1, speed: '30 ft., swim 30 ft.', biomes: ['swamp'] },
+  { name: 'Giant Scorpion', nameRu: 'Гигантский скорпион', cr: '3', ac: 15, hp: 52, initBonus: 1, speed: '40 ft.', biomes: ['desert', 'cave'] },
+  // CR 1/2
+  { name: 'Orc', nameRu: 'Орк', cr: '1/2', ac: 13, hp: 15, initBonus: 1, speed: '30 ft.', biomes: ['cave', 'forest', 'desert'] },
+  { name: 'Hobgoblin', nameRu: 'Хобгоблин', cr: '1/2', ac: 18, hp: 11, initBonus: 1, speed: '30 ft.', biomes: ['dungeon', 'forest', 'urban'] },
+  { name: 'Shadow', nameRu: 'Тень', cr: '1/2', ac: 12, hp: 16, initBonus: 2, speed: '40 ft.', biomes: ['dungeon', 'urban', 'swamp'] },
+  { name: 'Crocodile', nameRu: 'Крокодил', cr: '1/2', ac: 12, hp: 19, initBonus: 0, speed: '20 ft., swim 30 ft.', biomes: ['swamp'] },
+  { name: 'Thug', nameRu: 'Головорез', cr: '1/2', ac: 11, hp: 32, initBonus: 0, speed: '30 ft.', biomes: ['urban', 'desert'] },
+  { name: 'Gnoll', nameRu: 'Гнолл', cr: '1/2', ac: 15, hp: 22, initBonus: 1, speed: '30 ft.', biomes: ['desert', 'forest'] },
+  // CR 1
+  { name: 'Dire Wolf', nameRu: 'Лютоволк', cr: '1', ac: 14, hp: 37, initBonus: 2, speed: '50 ft.', biomes: ['forest', 'cave'] },
+  { name: 'Ghoul', nameRu: 'Вурдалак', cr: '1', ac: 12, hp: 22, initBonus: 2, speed: '30 ft.', biomes: ['dungeon', 'swamp', 'urban'] },
+  { name: 'Bugbear', nameRu: 'Медвежатник', cr: '1', ac: 16, hp: 27, initBonus: 2, speed: '30 ft.', biomes: ['cave', 'dungeon', 'forest'] },
+  { name: 'Giant Spider', nameRu: 'Гигантский паук', cr: '1', ac: 14, hp: 26, initBonus: 3, speed: '30 ft., climb 30 ft.', biomes: ['cave', 'forest', 'dungeon'] },
+  { name: 'Spy', nameRu: 'Шпион', cr: '1', ac: 12, hp: 27, initBonus: 2, speed: '30 ft.', biomes: ['urban'] },
+  { name: 'Giant Hyena', nameRu: 'Гигантская гиена', cr: '1', ac: 12, hp: 45, initBonus: 2, speed: '50 ft.', biomes: ['desert'] },
+  // CR 2
+  { name: 'Ogre', nameRu: 'Огр', cr: '2', ac: 11, hp: 59, initBonus: -1, speed: '40 ft.', biomes: ['cave', 'forest', 'swamp'] },
+  { name: 'Gargoyle', nameRu: 'Гаргулья', cr: '2', ac: 15, hp: 52, initBonus: 0, speed: '30 ft., fly 60 ft.', biomes: ['dungeon', 'urban'] },
+  { name: 'Cult Fanatic', nameRu: 'Фанатик культа', cr: '2', ac: 13, hp: 33, initBonus: 2, speed: '30 ft.', biomes: ['dungeon', 'urban'] },
+  { name: 'Ochre Jelly', nameRu: 'Охристое желе', cr: '2', ac: 8, hp: 45, initBonus: -2, speed: '10 ft., climb 10 ft.', biomes: ['dungeon', 'cave'] },
+  { name: 'Will-o\'-Wisp', nameRu: 'Блуждающий огонёк', cr: '2', ac: 19, hp: 22, initBonus: 9, speed: '0 ft., fly 50 ft.', biomes: ['swamp'] },
+  { name: 'Swarm of Poisonous Snakes', nameRu: 'Рой ядовитых змей', cr: '2', ac: 14, hp: 36, initBonus: 4, speed: '30 ft., swim 30 ft.', biomes: ['swamp', 'desert', 'forest'] },
+  // CR 3
+  { name: 'Minotaur', nameRu: 'Минотавр', cr: '3', ac: 14, hp: 76, initBonus: 0, speed: '40 ft.', biomes: ['dungeon', 'cave'] },
+  { name: 'Basilisk', nameRu: 'Василиск', cr: '3', ac: 15, hp: 52, initBonus: -1, speed: '20 ft.', biomes: ['cave', 'desert'] },
+  { name: 'Owlbear', nameRu: 'Совомедведь', cr: '3', ac: 13, hp: 59, initBonus: 1, speed: '40 ft.', biomes: ['forest', 'cave'] },
+  { name: 'Wight', nameRu: 'Умертвие', cr: '3', ac: 14, hp: 45, initBonus: 2, speed: '30 ft.', biomes: ['dungeon', 'swamp', 'urban'] },
+  { name: 'Mummy', nameRu: 'Мумия', cr: '3', ac: 11, hp: 58, initBonus: -1, speed: '20 ft.', biomes: ['desert', 'dungeon'] },
+  { name: 'Veteran', nameRu: 'Ветеран', cr: '3', ac: 17, hp: 58, initBonus: 1, speed: '30 ft.', biomes: ['urban', 'forest'] },
+  // CR 4-5
+  { name: 'Ghost', nameRu: 'Призрак', cr: '4', ac: 11, hp: 45, initBonus: 1, speed: '0 ft., fly 40 ft.', biomes: ['dungeon', 'urban', 'swamp'] },
+  { name: 'Ettin', nameRu: 'Эттин', cr: '4', ac: 12, hp: 85, initBonus: -1, speed: '40 ft.', biomes: ['cave', 'forest'] },
+  { name: 'Lamia', nameRu: 'Ламия', cr: '4', ac: 13, hp: 97, initBonus: 1, speed: '30 ft.', biomes: ['desert', 'urban'] },
+  { name: 'Troll', nameRu: 'Тролль', cr: '5', ac: 15, hp: 84, initBonus: 1, speed: '30 ft.', biomes: ['swamp', 'cave', 'forest'] },
+  { name: 'Wraith', nameRu: 'Умертвие-призрак', cr: '5', ac: 13, hp: 67, initBonus: 3, speed: '0 ft., fly 60 ft.', biomes: ['dungeon', 'swamp', 'urban'] },
+  { name: 'Earth Elemental', nameRu: 'Элементаль земли', cr: '5', ac: 17, hp: 126, initBonus: -1, speed: '30 ft.', biomes: ['cave', 'dungeon', 'desert'] },
+  { name: 'Shambling Mound', nameRu: 'Бродячий курган', cr: '5', ac: 15, hp: 136, initBonus: -1, speed: '20 ft., swim 20 ft.', biomes: ['swamp', 'forest'] },
+  // CR 6-8
+  { name: 'Mage', nameRu: 'Маг', cr: '6', ac: 12, hp: 40, initBonus: 2, speed: '30 ft.', biomes: ['urban', 'dungeon', 'desert'] },
+  { name: 'Chimera', nameRu: 'Химера', cr: '6', ac: 14, hp: 114, initBonus: 0, speed: '30 ft., fly 60 ft.', biomes: ['cave', 'desert'] },
+  { name: 'Young Black Dragon', nameRu: 'Молодой чёрный дракон', cr: '7', ac: 18, hp: 127, initBonus: 2, speed: '40 ft., fly 80 ft., swim 40 ft.', biomes: ['swamp', 'cave'] },
+  { name: 'Giant Ape', nameRu: 'Гигантская обезьяна', cr: '7', ac: 12, hp: 157, initBonus: 2, speed: '40 ft., climb 40 ft.', biomes: ['forest'] },
+  { name: 'Assassin', nameRu: 'Убийца', cr: '8', ac: 15, hp: 78, initBonus: 3, speed: '30 ft.', biomes: ['urban', 'dungeon'] },
+  { name: 'Young Green Dragon', nameRu: 'Молодой зелёный дракон', cr: '8', ac: 18, hp: 136, initBonus: 1, speed: '40 ft., fly 80 ft.', biomes: ['forest'] },
+  { name: 'Hydra', nameRu: 'Гидра', cr: '8', ac: 15, hp: 172, initBonus: 1, speed: '30 ft., swim 30 ft.', biomes: ['swamp', 'cave'] },
+  // CR 9-13+
+  { name: 'Treant', nameRu: 'Энт', cr: '9', ac: 16, hp: 138, initBonus: -1, speed: '30 ft.', biomes: ['forest'] },
+  { name: 'Stone Golem', nameRu: 'Каменный голем', cr: '10', ac: 17, hp: 178, initBonus: -1, speed: '30 ft.', biomes: ['dungeon', 'urban', 'desert'] },
+  { name: 'Roc', nameRu: 'Рух', cr: '11', ac: 15, hp: 248, initBonus: 0, speed: '20 ft., fly 120 ft.', biomes: ['desert', 'forest'] },
+  { name: 'Archmage', nameRu: 'Архимаг', cr: '12', ac: 12, hp: 99, initBonus: 2, speed: '30 ft.', biomes: ['urban', 'dungeon'] },
+  { name: 'Vampire', nameRu: 'Вампир', cr: '13', ac: 16, hp: 144, initBonus: 4, speed: '30 ft.', biomes: ['dungeon', 'urban', 'swamp'] },
+  { name: 'Adult Brass Dragon', nameRu: 'Взрослый латунный дракон', cr: '13', ac: 18, hp: 172, initBonus: 0, speed: '40 ft., burrow 30 ft., fly 80 ft.', biomes: ['desert', 'cave'] },
+  { name: 'Purple Worm', nameRu: 'Пурпурный червь', cr: '15', ac: 18, hp: 247, initBonus: -2, speed: '50 ft., burrow 30 ft.', biomes: ['cave', 'desert'] },
+  { name: 'Iron Golem', nameRu: 'Железный голем', cr: '16', ac: 20, hp: 210, initBonus: -1, speed: '30 ft.', biomes: ['dungeon', 'urban'] },
+];
+
+interface GeneratedEncounterPreview {
+  biome: QuickBiome;
+  difficulty: QuickDifficulty;
+  encounterDifficulty: EncounterDifficulty;
+  combatants: EncounterCombatantPreset[];
+  totalXp: number;
+  adjustedXp: number;
+}
+
+function generateBalancedEncounter(
+  biome: QuickBiome,
+  difficulty: QuickDifficulty,
+  partyCount: number,
+  partyLevel: number,
+  systemId?: string
+): GeneratedEncounterPreview {
+  const safeCount = Math.max(1, partyCount);
+  const [eTh, mTh, hTh, dTh] = getPartyThresholds(partyLevel, systemId);
+  const targetMap: Record<QuickDifficulty, number> = {
+    easy: eTh * safeCount,
+    medium: mTh * safeCount,
+    hard: hTh * safeCount,
+    deadly: dTh * safeCount,
+  };
+  const targetXp = targetMap[difficulty];
+
+  const pool = SRD_BIOME_CREATURES.filter((c) => c.biomes.includes(biome));
+  const fallbackPool = pool.length > 0 ? pool : SRD_BIOME_CREATURES;
+  const maxSingleXp = Math.max(targetXp * 1.15, getXpForCr('1/8'));
+  const minSingleXp = Math.max(0, targetXp * 0.04);
+
+  const usable = fallbackPool.filter((c) => {
+    const xp = getXpForCr(c.cr);
+    return xp <= maxSingleXp && xp >= minSingleXp;
+  });
+  const candidates = usable.length > 0 ? usable : fallbackPool.filter((c) => getXpForCr(c.cr) <= maxSingleXp);
+  const finalCandidates = candidates.length > 0 ? candidates : [fallbackPool[0]];
+
+  let bestCombo: SrdCreatureEntry[] = [finalCandidates[0]];
+  let bestScore = Infinity;
+
+  for (let attempt = 0; attempt < 24; attempt++) {
+    const picked: SrdCreatureEntry[] = [];
+    let rawXp = 0;
+    const maxMonsters = attempt % 3 === 0 ? 1 : 2 + Math.floor(Math.random() * 5);
+
+    // Pick a primary creature biased toward the middle/upper end of candidates
+    const lead = finalCandidates[Math.floor(Math.random() * finalCandidates.length)];
+    picked.push(lead);
+    rawXp += getXpForCr(lead.cr);
+
+    while (picked.length < maxMonsters) {
+      const nextCount = picked.length + 1;
+      const nextMult = getMonsterMultiplier(nextCount, systemId);
+      const currentAdj = rawXp * getMonsterMultiplier(picked.length, systemId);
+      if (currentAdj >= targetXp * 0.85) break;
+
+      // 60% chance to reinforce with the same creature for clean packs
+      const addSame = Math.random() < 0.6;
+      const choice = addSame
+        ? lead
+        : finalCandidates[Math.floor(Math.random() * finalCandidates.length)];
+      const nextAdj = (rawXp + getXpForCr(choice.cr)) * nextMult;
+      if (nextAdj <= targetXp * 1.25) {
+        picked.push(choice);
+        rawXp += getXpForCr(choice.cr);
+      } else {
+        break;
+      }
+    }
+
+    const mult = getMonsterMultiplier(picked.length, systemId);
+    const adjustedXp = Math.round(rawXp * mult);
+    const ratioDiff = Math.abs(adjustedXp - targetXp) / Math.max(1, targetXp);
+    // Slight preference for balanced packs (2-5 monsters) over lone tiny monsters
+    const score = ratioDiff + (adjustedXp > targetXp * 1.15 ? 0.25 : 0);
+
+    if (score < bestScore) {
+      bestScore = score;
+      bestCombo = picked;
+    }
+  }
+
+  // Count occurrences to auto-number duplicates cleanly (#1, #2, ...)
+  const totals = new Map<string, number>();
+  for (const c of bestCombo) {
+    totals.set(c.name, (totals.get(c.name) || 0) + 1);
+  }
+  const seen = new Map<string, number>();
+  const combatants: EncounterCombatantPreset[] = bestCombo.map((c) => {
+    const total = totals.get(c.name) || 1;
+    const idx = (seen.get(c.name) || 0) + 1;
+    seen.set(c.name, idx);
+    const suffix = total > 1 ? ` #${idx}` : '';
+    return {
+      name: `${c.name}${suffix}`,
+      nameRu: `${c.nameRu}${suffix}`,
+      cr: c.cr,
+      isPlayer: false,
+      hp: c.hp,
+      maxHp: c.hp,
+      ac: c.ac,
+      initBonus: c.initBonus,
+      speed: c.speed,
+      color: '#E01A22',
+    };
+  });
+
+  const totalXp = combatants.reduce((sum, c) => sum + getXpForCr(c.cr), 0);
+  const adjustedXp = Math.round(totalXp * getMonsterMultiplier(combatants.length, systemId));
+  const diffEntry = QUICK_DIFFICULTIES.find((d) => d.id === difficulty);
+
+  return {
+    biome,
+    difficulty,
+    encounterDifficulty: diffEntry ? diffEntry.ruEncounterDiff : 'Средне',
+    combatants,
+    totalXp,
+    adjustedXp,
+  };
+}
+
 export function EncounterManagerModal() {
   const { t, language } = useTranslation();
   const isEn = language === 'en';
@@ -90,7 +317,7 @@ export function EncounterManagerModal() {
   const is2024 = isDnd2024System(currentSystemId);
 
   const {
-    encounters,
+    encounters: storedEncounters,
     selectedFolder,
     isModalOpen,
     closeModal,
@@ -102,6 +329,11 @@ export function EncounterManagerModal() {
     exportEncountersJson,
     importEncountersJson,
   } = useEncounterStore();
+  const plugins = usePluginStore((s) => s.plugins);
+  const encounters = useMemo(
+    () => [...pluginService.getActiveEncounters(plugins), ...storedEncounters],
+    [plugins, storedEncounters]
+  );
 
   const combatants = useCombatStore((s) => s.combatants);
   const enemyCombatants = combatants.filter((c) => !c.isPlayer);
@@ -126,7 +358,32 @@ export function EncounterManagerModal() {
   const [partyCount, setPartyCount] = useState<number>(4);
   const [partyLevel, setPartyLevel] = useState<number>(3);
 
+  const [quickBiome, setQuickBiome] = useState<QuickBiome>('dungeon');
+  const [quickDifficulty, setQuickDifficulty] = useState<QuickDifficulty>('medium');
+  const [quickPreview, setQuickPreview] = useState<GeneratedEncounterPreview | null>(null);
+
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const noticeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (noticeTimerRef.current !== null) {
+        clearTimeout(noticeTimerRef.current);
+        noticeTimerRef.current = null;
+      }
+    };
+  }, []);
+
+  const showNotice = (message: string) => {
+    setNotice(message);
+    if (noticeTimerRef.current !== null) {
+      clearTimeout(noticeTimerRef.current);
+    }
+    noticeTimerRef.current = setTimeout(() => {
+      setNotice(null);
+      noticeTimerRef.current = null;
+    }, 3000);
+  };
 
   useEffect(() => {
     if (partyMembers.length > 0) {
@@ -269,8 +526,7 @@ export function EncounterManagerModal() {
 
   const handleStartSaveCurrent = () => {
     if (enemyCombatants.length === 0) {
-      setNotice(t('encounters.noEnemiesNotice'));
-      setTimeout(() => setNotice(null), 3000);
+      showNotice(t('encounters.noEnemiesNotice'));
       return;
     }
     setSaveName(t('encounters.autoSavedName', { count: enemyCombatants.length }));
@@ -289,8 +545,7 @@ export function EncounterManagerModal() {
     if (!saveName.trim()) return;
     saveCurrentCombatAsEncounter(saveName, saveFolder, saveDesc);
     setIsSavingCurrent(false);
-    setNotice(t('encounters.savedSuccessNotice', { name: saveName }));
-    setTimeout(() => setNotice(null), 3000);
+    showNotice(t('encounters.savedSuccessNotice', { name: saveName }));
   };
 
   const handleStartBuilder = () => {
@@ -347,8 +602,7 @@ export function EncounterManagerModal() {
   const handleSaveBuiltEncounter = (e: React.FormEvent) => {
     e.preventDefault();
     if (builderMonsters.length === 0) {
-      setNotice(t('encounters.addMonsterNotice'));
-      setTimeout(() => setNotice(null), 3000);
+      showNotice(t('encounters.addMonsterNotice'));
       return;
     }
 
@@ -384,8 +638,7 @@ export function EncounterManagerModal() {
 
     setIsBuildingNew(false);
     setBuilderMonsters([]);
-    setNotice(t('encounters.builtSavedSuccessNotice', { name: finalName }));
-    setTimeout(() => setNotice(null), 3000);
+    showNotice(t('encounters.builtSavedSuccessNotice', { name: finalName }));
   };
 
   const handleExport = () => {
@@ -405,11 +658,9 @@ export function EncounterManagerModal() {
     try {
       const text = await file.text();
       const count = importEncountersJson(text);
-      setNotice(t('encounters.importedNotice', { count }));
-      setTimeout(() => setNotice(null), 3000);
+      showNotice(t('encounters.importedNotice', { count }));
     } catch {
-      setNotice(t('encounters.importErrorNotice'));
-      setTimeout(() => setNotice(null), 3000);
+      showNotice(t('encounters.importErrorNotice'));
     }
     e.target.value = '';
   };
@@ -430,10 +681,65 @@ export function EncounterManagerModal() {
     }
   };
 
+  const handleGenerateQuickEncounter = () => {
+    const generated = generateBalancedEncounter(
+      quickBiome,
+      quickDifficulty,
+      partyCount,
+      partyLevel,
+      currentSystemId
+    );
+    setQuickPreview(generated);
+  };
+
+  const buildEncounterPayloadFromPreview = (preview: GeneratedEncounterPreview) => {
+    const biomeMeta = QUICK_BIOMES.find((b) => b.id === preview.biome);
+    const biomeLabel = biomeMeta ? (isEn ? biomeMeta.en : biomeMeta.ru) : preview.biome;
+    const diffMeta = QUICK_DIFFICULTIES.find((d) => d.id === preview.difficulty);
+    const diffLabel = diffMeta ? (isEn ? diffMeta.en : diffMeta.ru) : preview.difficulty;
+
+    return {
+      name: isEn
+        ? `${biomeLabel} Skirmish (${diffLabel})`
+        : `Столкновение: ${biomeLabel} (${diffLabel})`,
+      folder: biomeLabel,
+      description: isEn
+        ? `Quick-generated for level ${partyLevel} party (${partyCount} heroes).`
+        : `Быстрая генерация для отряда ${partyLevel} ур. (${partyCount} героев).`,
+      combatants: preview.combatants,
+      totalXp: preview.totalXp,
+      adjustedXp: preview.adjustedXp,
+      difficulty: preview.encounterDifficulty,
+    };
+  };
+
+  const handleAddQuickToList = () => {
+    if (!quickPreview) return;
+    const payload = buildEncounterPayloadFromPreview(quickPreview);
+    addEncounter(payload);
+    showNotice(
+      isEn
+        ? `Added "${payload.name}" to encounters`
+        : `Добавлено в список: «${payload.name}»`
+    );
+    setQuickPreview(null);
+  };
+
+  const handleLaunchQuickEncounter = () => {
+    if (!quickPreview) return;
+    const payload = buildEncounterPayloadFromPreview(quickPreview);
+    addEncounter(payload);
+    const created = useEncounterStore.getState().encounters[0];
+    if (created && created.name === payload.name) {
+      loadEncounterIntoCombat(created.id, 'replace');
+    }
+    setQuickPreview(null);
+  };
+
   const getGroupedMonsters = (list: EncounterCombatantPreset[]) => {
     const map = new Map<string, { name: string; cr?: string; count: number }>();
     for (const c of list) {
-      const baseName = (isEn ? c.name : c.nameRu || c.name).replace(/\s+\d+$/, '');
+      const baseName = (isEn ? c.name : c.nameRu || c.name).replace(/\s+#?\d+$/, '');
       const key = `${baseName}_${c.cr || ''}`;
       const existing = map.get(key);
       if (existing) {
@@ -552,6 +858,142 @@ export function EncounterManagerModal() {
               {t('encounters.deadlyColon')} {partyThresholds.deadly} XP
             </Badge>
           </div>
+        </Card>
+
+        {/* 5-SECOND QUICK ENCOUNTER GENERATOR */}
+        <Card variant="subtle" className="p-2.5 px-3 space-y-2.5 border-border-accent/40">
+          <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+            <div className="flex items-center gap-1.5 font-semibold text-accent shrink-0">
+              <Dices className="h-3.5 w-3.5" />
+              <span>{isEn ? 'Quick Generator' : 'Быстрый генератор'}</span>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2 flex-1 justify-end">
+              <label className="flex items-center gap-1.5 text-[11px] text-secondary">
+                <span className="text-muted">{isEn ? 'Biome:' : 'Биом:'}</span>
+                <select
+                  value={quickBiome}
+                  onChange={(e) => setQuickBiome(e.target.value as QuickBiome)}
+                  className="bg-canvas border border-hairline rounded px-2 py-1 text-xs text-primary focus:outline-none focus:border-border-accent"
+                >
+                  {QUICK_BIOMES.map((b) => (
+                    <option key={b.id} value={b.id}>
+                      {isEn ? b.en : b.ru}
+                    </option>
+                  ))}
+                </select>
+              </label>
+
+              <label className="flex items-center gap-1.5 text-[11px] text-secondary">
+                <span className="text-muted">{isEn ? 'Level:' : 'Уровень:'}</span>
+                <input
+                  type="number"
+                  min={1}
+                  max={20}
+                  value={partyLevel}
+                  onChange={(e) => {
+                    const val = parseInt(e.target.value, 10);
+                    if (!isNaN(val)) {
+                      setPartyLevel(Math.min(20, Math.max(1, val)));
+                    }
+                  }}
+                  className="w-14 bg-canvas border border-hairline rounded px-1.5 py-1 text-xs font-mono tabular-nums text-primary text-center focus:outline-none focus:border-border-accent"
+                />
+              </label>
+
+              <label className="flex items-center gap-1.5 text-[11px] text-secondary">
+                <span className="text-muted">{isEn ? 'Difficulty:' : 'Сложность:'}</span>
+                <select
+                  value={quickDifficulty}
+                  onChange={(e) => setQuickDifficulty(e.target.value as QuickDifficulty)}
+                  className="bg-canvas border border-hairline rounded px-2 py-1 text-xs text-primary focus:outline-none focus:border-border-accent"
+                >
+                  {QUICK_DIFFICULTIES.map((d) => (
+                    <option key={d.id} value={d.id}>
+                      {isEn ? d.en : d.ru}
+                    </option>
+                  ))}
+                </select>
+              </label>
+
+              <Button
+                variant="primary"
+                size="xs"
+                onClick={handleGenerateQuickEncounter}
+                icon={
+                  quickPreview ? (
+                    <RefreshCw className="h-3 w-3" />
+                  ) : (
+                    <Dices className="h-3 w-3" />
+                  )
+                }
+              >
+                {quickPreview
+                  ? isEn
+                    ? 'Reroll'
+                    : 'Перебросить'
+                  : isEn
+                    ? 'Generate'
+                    : 'Сгенерировать'}
+              </Button>
+            </div>
+          </div>
+
+          {quickPreview && (
+            <div className="pt-2 border-t border-hairline flex flex-wrap items-center justify-between gap-2 text-xs">
+              <div className="flex flex-wrap items-center gap-1.5 flex-1 min-w-[200px]">
+                <Badge
+                  variant={getDifficultyVariant(quickPreview.encounterDifficulty)}
+                  size="sm"
+                >
+                  {getDifficultyLabel(quickPreview.encounterDifficulty, isEn ? 'en' : 'ru')}
+                </Badge>
+                <span className="font-mono tabular-nums text-[11px] text-accent">
+                  {quickPreview.totalXp} XP
+                </span>
+                {!is2024 && quickPreview.adjustedXp !== quickPreview.totalXp && (
+                  <span className="font-mono tabular-nums text-[10px] text-muted">
+                    ({isEn ? 'adj.' : 'скорр.'} {quickPreview.adjustedXp} XP)
+                  </span>
+                )}
+                <div className="flex flex-wrap gap-1 ml-1">
+                  {quickPreview.combatants.map((c, idx) => (
+                    <Badge key={idx} variant="neutral" size="sm">
+                      {isEn ? c.name : c.nameRu || c.name}
+                      <span className="text-dim font-mono ml-1">CR {c.cr}</span>
+                    </Badge>
+                  ))}
+                </div>
+              </div>
+
+              <div className="flex items-center gap-1.5 shrink-0">
+                <Button
+                  variant="outline"
+                  size="xs"
+                  onClick={handleAddQuickToList}
+                  icon={<ListPlus className="h-3.5 w-3.5" />}
+                >
+                  {isEn ? 'Add to List' : 'В список'}
+                </Button>
+                <Button
+                  variant="primary"
+                  size="xs"
+                  onClick={handleLaunchQuickEncounter}
+                  icon={<Play className="h-3 w-3" />}
+                >
+                  {isEn ? 'Launch' : 'В бой'}
+                </Button>
+                <Button
+                  variant="icon"
+                  size="xs"
+                  onClick={() => setQuickPreview(null)}
+                  aria-label={isEn ? 'Dismiss preview' : 'Скрыть'}
+                >
+                  <X className="h-3.5 w-3.5" />
+                </Button>
+              </div>
+            </div>
+          )}
         </Card>
 
         {notice && (

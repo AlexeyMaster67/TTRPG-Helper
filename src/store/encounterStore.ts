@@ -10,6 +10,7 @@ import { usePartyStore } from './partyStore';
 import { useSettingsStore } from './settingsStore';
 import { rollDie } from '../engine/rolls';
 import { t } from '../i18n';
+import { pluginService } from '../services/pluginService';
 
 interface EncounterState {
   encounters: Encounter[];
@@ -106,7 +107,9 @@ export const useEncounterStore = create<EncounterState>((set, get) => ({
 
   loadEncounterIntoCombat: (encounterId, mode) => {
     const { encounters } = get();
-    const enc = encounters.find((e) => e.id === encounterId);
+    const enc =
+      encounters.find((e) => e.id === encounterId) ||
+      pluginService.getActiveEncounters().find((e) => e.id === encounterId);
     if (!enc) return;
 
     const combatStore = useCombatStore.getState();

@@ -16,6 +16,8 @@ import {
 } from 'lucide-react';
 import { Combatant } from '../../../types/combat';
 import { useCombatStore } from '../../../store/combatStore';
+import { usePluginStore } from '../../../store/pluginStore';
+import { pluginService } from '../../../services/pluginService';
 import {
   ActiveEffectModifier,
   DND_2024_EFFECT_PRESETS,
@@ -67,6 +69,12 @@ export function CombatantEffectsModal({
   const activeEffects = useCombatStore((s) => s.activeEffects[combatant.id]) || [];
   const { addEffectToCombatant, removeEffectFromCombatant, clearCombatantEffects } =
     useCombatStore();
+  const plugins = usePluginStore((s) => s.plugins);
+
+  const allPresets = useMemo(
+    () => [...DND_2024_EFFECT_PRESETS, ...pluginService.getActiveEffects(plugins)],
+    [plugins]
+  );
 
   const [activeTab, setActiveTab] = useState<EffectsTab>('presets');
 
@@ -135,8 +143,19 @@ export function CombatantEffectsModal({
     [t]
   );
 
-  const handleApplyPreset = (presetId: string) => {
-    const effect = createEffectFromPreset(presetId);
+  const handleApplyPreset = (preset: ActiveEffectModifier) => {
+    const isBuiltIn = DND_2024_EFFECT_PRESETS.some((p) => p.id === preset.id);
+    if (isBuiltIn) {
+      addEffectToCombatant(combatant.id, createEffectFromPreset(preset.id));
+      return;
+    }
+    const randomSuffix = Math.random().toString(36).substring(2, 7);
+    const effect: ActiveEffectModifier = {
+      ...preset,
+      id: `effect_${preset.id}_${Date.now()}_${randomSuffix}`,
+      modifiers: preset.modifiers ? { ...preset.modifiers } : undefined,
+      aura: preset.aura ? { ...preset.aura } : undefined,
+    };
     addEffectToCombatant(combatant.id, effect);
   };
 
@@ -340,7 +359,7 @@ export function CombatantEffectsModal({
 
         {activeTab === 'presets' && (
           <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-            {DND_2024_EFFECT_PRESETS.map((p) => {
+            {allPresets.map((p) => {
               const Icon = PRESET_ICONS[p.iconTag || ''] || Sparkles;
               const presetName = language === 'en' ? p.name_en || p.name : p.name;
               const presetDesc =
@@ -349,7 +368,7 @@ export function CombatantEffectsModal({
                 <Card
                   key={p.id}
                   variant="interactive"
-                  onClick={() => handleApplyPreset(p.id)}
+                  onClick={() => handleApplyPreset(p)}
                   className="p-2.5"
                 >
                   <div className="mb-1 flex items-center justify-between gap-1">

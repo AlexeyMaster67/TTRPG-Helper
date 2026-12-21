@@ -177,7 +177,7 @@ export class CampaignPackService {
       const normalizedPack: CampaignPack = {
         metadata: {
           version: '2.0',
-          app: 'DnD_AIT',
+          app: 'TTRPG_Helper',
           format: 'ait-pack',
           campaignName: data.metadata?.campaignName || data.campaignName || t('party.importedCampaignName'),
           createdAt: data.metadata?.createdAt || Date.now(),

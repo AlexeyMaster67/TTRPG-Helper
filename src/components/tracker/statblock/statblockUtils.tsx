@@ -359,10 +359,10 @@ export function translateSpellDuration(val?: string, lang?: 'en' | 'ru'): string
 }
 
 export const SIZE_OPTIONS = [
-  { id: 'Medium' as CreatureSize, label: '1×1', nameRu: 'Средний (1×1)' },
-  { id: 'Large' as CreatureSize, label: '2×2', nameRu: 'Большой (2×2)' },
-  { id: 'Huge' as CreatureSize, label: '3×3', nameRu: 'Огромный (3×3)' },
-  { id: 'Gargantuan' as CreatureSize, label: '4×4', nameRu: 'Громадный (4×4)' },
+  { id: 'Medium' as CreatureSize, label: '1×1', nameRu: 'Средний (1×1)', nameEn: 'Medium (1×1)' },
+  { id: 'Large' as CreatureSize, label: '2×2', nameRu: 'Большой (2×2)', nameEn: 'Large (2×2)' },
+  { id: 'Huge' as CreatureSize, label: '3×3', nameRu: 'Огромный (3×3)', nameEn: 'Huge (3×3)' },
+  { id: 'Gargantuan' as CreatureSize, label: '4×4', nameRu: 'Громадный (4×4)', nameEn: 'Gargantuan (4×4)' },
 ] as const;
 
 export function renderTextWithSpellBadges(
@@ -401,7 +401,7 @@ export function renderTextWithSpellBadges(
         className="mx-0.5 inline-flex h-5 align-baseline border-semantic-magic/50 bg-semantic-magic/10 px-1.5 py-0 text-xs font-semibold text-semantic-magic hover:border-border-accent hover:text-accent"
         title={t('statblock.spellChipTooltip', { name: cleanSpellName }, currentLang)}
       >
-        <span>«{cleanSpellName}»</span>
+        <span>{currentLang === 'en' ? `"${cleanSpellName}"` : `«${cleanSpellName}»`}</span>
       </Button>
     );
 

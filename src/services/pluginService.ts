@@ -1,4 +1,7 @@
-import { ParsedMonster } from '../types/database';
+import { ParsedMonster, ParsedSpell } from '../types/database';
+import { Encounter } from '../types/encounter';
+import { ActiveEffectModifier } from '../engine/effectStackEngine';
+import { AtlasStampDef } from '../data/atlasStamps';
 
 export interface PluginMagicItem {
   rarity?: 'common' | 'uncommon' | 'rare' | 'very_rare' | 'legendary';
@@ -21,6 +24,10 @@ export interface TtrpgPluginManifest {
   enabled: boolean;
   isBuiltIn?: boolean;
   monsters?: ParsedMonster[];
+  spells?: ParsedSpell[];
+  encounters?: Encounter[];
+  effects?: ActiveEffectModifier[];
+  stamps?: AtlasStampDef[];
   trinkets?: string[];
   magicItems?: PluginMagicItem[];
   rulesNotes?: PluginRuleEntry[];
@@ -238,6 +245,12 @@ export function validatePluginManifest(raw: unknown): TtrpgPluginManifest {
     enabled: typeof obj.enabled === 'boolean' ? obj.enabled : true,
     isBuiltIn: Boolean(obj.isBuiltIn),
     monsters: Array.isArray(obj.monsters) ? (obj.monsters as ParsedMonster[]) : undefined,
+    spells: Array.isArray(obj.spells) ? (obj.spells as ParsedSpell[]) : undefined,
+    encounters: Array.isArray(obj.encounters) ? (obj.encounters as Encounter[]) : undefined,
+    effects: Array.isArray(obj.effects) ? (obj.effects as ActiveEffectModifier[]) : undefined,
+    stamps: Array.isArray(obj.stamps)
+      ? (obj.stamps as AtlasStampDef[]).filter((s) => s && typeof s.id === 'string' && Array.isArray(s.paths))
+      : undefined,
     trinkets: Array.isArray(obj.trinkets)
       ? obj.trinkets.filter((t): t is string => typeof t === 'string' && t.trim().length > 0)
       : undefined,
@@ -294,6 +307,83 @@ export const pluginService = {
             id: m.id || `${p.id}-${m.name_en || m.name_ru || 'monster'}`,
           });
         }
+      }
+    }
+    return out;
+  },
+
+  getActiveSpells(plugins?: TtrpgPluginManifest[]): ParsedSpell[] {
+    const list = plugins ?? this.loadPlugins();
+    const out: ParsedSpell[] = [];
+    for (const p of list) {
+      if (p.enabled && Array.isArray(p.spells)) {
+        for (const s of p.spells) {
+          out.push({
+            ...s,
+            classes: s.classes ?? [],
+            components_v: s.components_v ?? true,
+            components_s: s.components_s ?? true,
+            components_m: s.components_m ?? false,
+            materials_consumed: s.materials_consumed ?? false,
+            concentration: s.concentration ?? false,
+            is_ritual: s.is_ritual ?? false,
+            is_srd: s.is_srd ?? false,
+            source: s.source ?? p.name,
+            alt_names: s.alt_names ?? null,
+            target_area_type: s.target_area_type ?? null,
+            target_area_size: s.target_area_size ?? null,
+            materials_ru: s.materials_ru ?? null,
+            materials_cost_gp: s.materials_cost_gp ?? null,
+            higher_levels_ru: s.higher_levels_ru ?? null,
+            description_en: s.description_en ?? null,
+            id: s.id || `${p.id}-spell-${s.name_en || s.name_ru}`,
+          });
+        }
+      }
+    }
+    return out;
+  },
+
+  getActiveEncounters(plugins?: TtrpgPluginManifest[]): Encounter[] {
+    const list = plugins ?? this.loadPlugins();
+    const out: Encounter[] = [];
+    for (const p of list) {
+      if (p.enabled && Array.isArray(p.encounters)) {
+        for (const enc of p.encounters) {
+          out.push({
+            ...enc,
+            folder: enc.folder ?? p.name,
+            createdAt: enc.createdAt ?? Date.now(),
+            id: enc.id || `${p.id}-enc-${enc.name}`,
+          });
+        }
+      }
+    }
+    return out;
+  },
+
+  getActiveEffects(plugins?: TtrpgPluginManifest[]): ActiveEffectModifier[] {
+    const list = plugins ?? this.loadPlugins();
+    const out: ActiveEffectModifier[] = [];
+    for (const p of list) {
+      if (p.enabled && Array.isArray(p.effects)) {
+        for (const ef of p.effects) {
+          out.push({
+            ...ef,
+            id: ef.id || `${p.id}-eff-${ef.name}`,
+          });
+        }
+      }
+    }
+    return out;
+  },
+
+  getActiveStamps(plugins?: TtrpgPluginManifest[]): AtlasStampDef[] {
+    const list = plugins ?? this.loadPlugins();
+    const out: AtlasStampDef[] = [];
+    for (const p of list) {
+      if (p.enabled && Array.isArray(p.stamps)) {
+        out.push(...p.stamps);
       }
     }
     return out;

@@ -60,6 +60,32 @@ export function revokeBlobUrlIfUnused(url: string | null | undefined): void {
   }
 }
 
+/**
+ * Computes tactical grid cell size in pixels corresponding to 1 physical inch
+ * on a flat tabletop TV / monitor given its diagonal size in inches.
+ */
+export function calculateTvGridCellSize(
+  diagonalInches: number,
+  widthPx?: number,
+  heightPx?: number
+): number {
+  const safeDiag = Math.max(10, Math.min(200, diagonalInches));
+  const w =
+    widthPx && widthPx > 0
+      ? widthPx
+      : typeof window !== 'undefined' && window.screen?.width
+      ? window.screen.width
+      : 1920;
+  const h =
+    heightPx && heightPx > 0
+      ? heightPx
+      : typeof window !== 'undefined' && window.screen?.height
+      ? window.screen.height
+      : 1080;
+  const ppi = Math.hypot(w, h) / safeDiag;
+  return Math.max(24, Math.min(220, Math.round(ppi)));
+}
+
 interface MapStoreActions {
   setImageUrl: (url: string | null, width?: number, height?: number, isVideo?: boolean) => void;
   setScale: (scale: number) => void;
@@ -154,6 +180,10 @@ interface MapStoreActions {
   clearProps: () => void;
   setSelectedPropId: (id: string | null) => void;
   setActivePropType: (propId: string) => void;
+  isPlayerDisplayOpen: boolean;
+  setPlayerDisplayOpen: (open: boolean) => void;
+  isCurtainActive: boolean;
+  setCurtainActive: (active: boolean) => void;
 }
 
 export type MapStore = TacticalMapState & MapStoreActions;
@@ -204,6 +234,13 @@ export const useMapStore = create<MapStore>((set, get) => ({
   activeLightPresetId: 'torch',
   isProceduralModalOpen: false,
   backgroundTexture: 'none',
+  isPlayerDisplayOpen: false,
+  setPlayerDisplayOpen: (open) => set({ isPlayerDisplayOpen: open }),
+  isCurtainActive: false,
+  setCurtainActive: (active) => {
+    set({ isCurtainActive: active });
+    get().broadcastMapState();
+  },
 
   setImageUrl: (url, width = 1600, height = 1200, isVideo = false) => {
     const prevUrl = get().imageUrl;
@@ -264,7 +301,7 @@ export const useMapStore = create<MapStore>((set, get) => ({
   },
 
   setGridCellSize: (size) => {
-    const clamped = Math.max(25, Math.min(200, size));
+    const clamped = Math.max(24, Math.min(220, size));
     set({ gridCellSize: clamped });
     get().broadcastMapState();
   },
@@ -899,7 +936,8 @@ export const useMapStore = create<MapStore>((set, get) => ({
         ambientDarkness: state.ambientDarkness,
         backgroundTexture: state.backgroundTexture,
         props: state.props,
-      },
+        isCurtainActive: state.isCurtainActive,
+      } as any,
     });
   },
 

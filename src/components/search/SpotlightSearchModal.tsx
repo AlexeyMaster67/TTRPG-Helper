@@ -176,7 +176,27 @@ export function SpotlightSearchModal({ isOpen, onClose }: SpotlightSearchModalPr
 
   const inputRef = useRef<HTMLInputElement>(null);
   const resultsContainerRef = useRef<HTMLDivElement>(null);
+  const addedToCombatTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const copiedTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const addedToNotesTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const addCombatant = useCombatStore((s) => s.addCombatant);
+
+  useEffect(() => {
+    return () => {
+      if (addedToCombatTimerRef.current !== null) {
+        clearTimeout(addedToCombatTimerRef.current);
+        addedToCombatTimerRef.current = null;
+      }
+      if (copiedTimerRef.current !== null) {
+        clearTimeout(copiedTimerRef.current);
+        copiedTimerRef.current = null;
+      }
+      if (addedToNotesTimerRef.current !== null) {
+        clearTimeout(addedToNotesTimerRef.current);
+        addedToNotesTimerRef.current = null;
+      }
+    };
+  }, []);
 
   useEffect(() => {
     if (isOpen) {
@@ -375,7 +395,13 @@ export function SpotlightSearchModal({ isOpen, onClose }: SpotlightSearchModalPr
       statblock: m,
     });
     setAddedToCombat(true);
-    setTimeout(() => setAddedToCombat(false), 2000);
+    if (addedToCombatTimerRef.current !== null) {
+      clearTimeout(addedToCombatTimerRef.current);
+    }
+    addedToCombatTimerRef.current = setTimeout(() => {
+      setAddedToCombat(false);
+      addedToCombatTimerRef.current = null;
+    }, 2000);
   };
 
   const handleCopyMarkdown = () => {
@@ -383,7 +409,13 @@ export function SpotlightSearchModal({ isOpen, onClose }: SpotlightSearchModalPr
     const md = buildMarkdownSnippet(activeResult, language, t);
     navigator.clipboard.writeText(md).catch(() => {});
     setCopied(true);
-    setTimeout(() => setCopied(false), 2000);
+    if (copiedTimerRef.current !== null) {
+      clearTimeout(copiedTimerRef.current);
+    }
+    copiedTimerRef.current = setTimeout(() => {
+      setCopied(false);
+      copiedTimerRef.current = null;
+    }, 2000);
   };
 
   const handleAddToNotes = async () => {
@@ -411,7 +443,13 @@ export function SpotlightSearchModal({ isOpen, onClose }: SpotlightSearchModalPr
 
       usePartyStore.getState().showToast(t('search.insertedToNotesToast', { title: displayTitle }));
       setAddedToNotes(true);
-      setTimeout(() => setAddedToNotes(false), 2000);
+      if (addedToNotesTimerRef.current !== null) {
+        clearTimeout(addedToNotesTimerRef.current);
+      }
+      addedToNotesTimerRef.current = setTimeout(() => {
+        setAddedToNotes(false);
+        addedToNotesTimerRef.current = null;
+      }, 2000);
     } catch (err) {
       console.warn('[SpotlightSearchModal] Failed to insert note:', err);
     }

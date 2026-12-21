@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react';
 import clsx from 'clsx';
-import { Eye, Maximize2, Minimize2, Sparkles, X } from 'lucide-react';
+import { Eye, Maximize2, Minimize2, Shield, Sparkles, X } from 'lucide-react';
 import { useCombatStore } from '../../store/combatStore';
 import { useMapStore } from '../../store/mapStore';
 import { CURRENT_APP_VERSION } from '../../services/updateService';
@@ -52,6 +52,7 @@ export function PlayerDisplayView() {
   const [activeRoll, setActiveRoll] = useState<PublicRollNotification | null>(null);
   const [activeShowcase, setActiveShowcase] = useState<NpcShowcaseData | null>(null);
   const [activeHandout, setActiveHandout] = useState<HandoutData | null>(null);
+  const [isCurtainActive, setIsCurtainActive] = useState(false);
   const [isFullscreen, setIsFullscreen] = useState(false);
 
   const activeCombatant =
@@ -113,6 +114,12 @@ export function PlayerDisplayView() {
           backgroundTexture: (msg.payload.backgroundTexture as MapBackgroundTexture) ?? 'none',
           props: msg.payload.props || [],
         });
+        if ('isCurtainActive' in msg.payload) {
+          setIsCurtainActive(Boolean((msg.payload as { isCurtainActive?: boolean }).isCurtainActive));
+        }
+      } else if ((msg as { type: string }).type === 'PLAYER_CURTAIN') {
+        const curtainPayload = (msg as unknown as { payload?: { isCurtainActive?: boolean } }).payload;
+        setIsCurtainActive(Boolean(curtainPayload?.isCurtainActive));
       } else if (msg.type === 'BROADCAST_ROLL') {
         setActiveRoll(msg.payload);
       } else if (msg.type === 'BROADCAST_NPC_SHOWCASE') {
@@ -175,6 +182,11 @@ export function PlayerDisplayView() {
         t('playerDisplay.creatureFallback')
       )
     : t('playerDisplay.notStarted');
+
+  const handoutText =
+    activeHandout?.content ||
+    (activeHandout as (HandoutData & { text?: string }) | null)?.text ||
+    '';
 
   const handoutTypeBorderClass =
     activeHandout?.type === 'decree'
@@ -435,9 +447,48 @@ export function PlayerDisplayView() {
           </div>
         )}
 
-        {/* 4.1. HANDOUT OVERLAY */}
+        {/* 4.1. CURTAIN / COVER OVERLAY */}
+        <div
+          aria-hidden={!isCurtainActive}
+          className={clsx(
+            'absolute inset-0 z-[var(--z-drawer,50)] flex flex-col items-center justify-center bg-canvas text-center p-6 transition-opacity duration-500 ease-out',
+            isCurtainActive
+              ? 'opacity-100 pointer-events-auto'
+              : 'opacity-0 pointer-events-none'
+          )}
+          style={{
+            backgroundImage:
+              'radial-gradient(circle at center, rgba(212, 175, 55, 0.08) 0%, rgba(9, 9, 11, 0.96) 55%, #09090b 100%)',
+          }}
+        >
+          <div className="flex flex-col items-center gap-4 max-w-md select-none">
+            <div className="w-16 h-16 rounded-full border border-border-accent/60 bg-surface/60 flex items-center justify-center text-accent shadow-modal">
+              <Shield className="h-7 w-7 opacity-85" />
+            </div>
+            <div className="space-y-1.5">
+              <p className="text-[11px] font-semibold uppercase tracking-[0.28em] text-muted">
+                TTRPG Helper
+              </p>
+              <h2 className="text-2xl sm:text-3xl font-heading font-bold tracking-[0.14em] uppercase text-primary">
+                {language === 'en' ? 'Pause' : 'Пауза'}
+              </h2>
+            </div>
+            <div className="flex items-center gap-2 text-accent/60">
+              <span className="h-px w-8 bg-border-accent/40" />
+              <Sparkles className="h-3 w-3" />
+              <span className="h-px w-8 bg-border-accent/40" />
+            </div>
+            <p className="text-xs text-muted tracking-wide">
+              {language === 'en'
+                ? 'The table will resume shortly'
+                : 'Игра скоро продолжится'}
+            </p>
+          </div>
+        </div>
+
+        {/* 4.2. HANDOUT OVERLAY */}
         {activeHandout && (
-          <div className="absolute inset-0 z-[var(--z-drawer,50)] flex items-center justify-center bg-[var(--bg-overlay)] p-4 sm:p-8">
+          <div className="absolute inset-0 z-[var(--z-modal,60)] flex items-center justify-center bg-[var(--bg-overlay)] p-4 sm:p-8">
             <Card
               variant="elevated"
               className={clsx(
@@ -482,9 +533,11 @@ export function PlayerDisplayView() {
                 </div>
               )}
 
-              <div className="text-sm sm:text-base text-secondary leading-relaxed whitespace-pre-line text-left px-2 sm:px-4">
-                {language === 'en' ? activeHandout.content : cleanRussianText(activeHandout.content)}
-              </div>
+              {handoutText && (
+                <div className="text-sm sm:text-base text-secondary leading-relaxed whitespace-pre-line text-left px-2 sm:px-4">
+                  {language === 'en' ? handoutText : cleanRussianText(handoutText)}
+                </div>
+              )}
 
               <div className="pt-4 border-t border-hairline flex items-center justify-between text-xs text-muted italic">
                 <span className="flex items-center gap-1.5">

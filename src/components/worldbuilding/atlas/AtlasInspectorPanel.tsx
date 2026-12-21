@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import {
   Brush,
   ChevronDown,
@@ -18,7 +18,8 @@ import {
   Type,
   Waves,
 } from 'lucide-react';
-import { ATLAS_STAMP_DEFS, AtlasStampCategory } from '../../../data/atlasStamps';
+import { getAllAtlasStampDefs, AtlasStampCategory } from '../../../data/atlasStamps';
+import { usePluginStore } from '../../../store/pluginStore';
 import {
   AtlasBiome,
   AtlasConfig,
@@ -110,6 +111,7 @@ export const AtlasInspectorPanel: React.FC<AtlasInspectorPanelProps> = ({
   onResetEdits,
 }) => {
   const { t } = useTranslation();
+  const plugins = usePluginStore((s) => s.plugins);
   const [activeTab, setActiveTab] = useState<InspectorTab>('landscape');
   const [showAdvanced, setShowAdvanced] = useState(false);
   const [stampCategory, setStampCategory] = useState<AtlasStampCategory>('civilization');
@@ -157,7 +159,10 @@ export const AtlasInspectorPanel: React.FC<AtlasInspectorPanelProps> = ({
     { value: 'snow', label: t('wb.atlasBiomeSnow') },
   ];
 
-  const filteredStamps = ATLAS_STAMP_DEFS.filter((s) => s.category === stampCategory);
+  const filteredStamps = useMemo(
+    () => getAllAtlasStampDefs().filter((s) => s.category === stampCategory),
+    [plugins, stampCategory]
+  );
 
   const renderToolGrid = (items: Array<{ id: AtlasEditorTool; label: string; icon: React.ReactNode }>) => (
     <div className="grid grid-cols-2 gap-1.5">
@@ -432,7 +437,7 @@ export const AtlasInspectorPanel: React.FC<AtlasInspectorPanelProps> = ({
                       onClick={() => onSelectStampId(s.id)}
                       className="justify-start"
                     >
-                      <span className="truncate">{t(s.labelKey as any)}</span>
+                      <span className="truncate">{t(s.labelKey as any) || s.labelKey}</span>
                     </Button>
                   ))}
                 </div>

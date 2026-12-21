@@ -124,7 +124,7 @@ export interface TtrpghFile {
 }
 
 export const TTRPGH_FORMAT_VERSION = 1;
-export const TTRPGH_APP_VERSION = '2.4.0';
+export const TTRPGH_APP_VERSION = '3.2.0';
 
 /**
  * Cross-environment UTF-8 Base64 helper

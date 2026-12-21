@@ -25,6 +25,7 @@ import {
 } from 'lucide-react';
 import { lssImportService } from '../../services/lssImportService';
 import { importCharacterFromTtrpgh, downloadTtrpghFile } from '../../services/ttrpghFormat';
+import { parseTtrpghOrJsonFile } from '../../services/ttrpghArchiveService';
 import {
   Badge,
   Button,
@@ -195,16 +196,28 @@ export function PartyManagerModal() {
     for (let i = 0; i < files.length; i++) {
       const file = files[i];
       try {
+        if (file.name.toLowerCase().endsWith('.ttrpgh')) {
+          const pkg = await parseTtrpghOrJsonFile(file);
+          if (pkg.packageType === 'character') {
+            const imported = importCharacterFromTtrpgh(JSON.stringify(pkg.payload));
+            addMember(imported);
+            ttrpghCount++;
+          }
+          continue;
+        }
+
         const text = await file.text();
-        const isTtrpgh =
-          file.name.toLowerCase().endsWith('.ttrpgh') ||
+        const isTtrpghJson =
           text.includes('"format": "ttrpgh"') ||
           text.includes('"format":"ttrpgh"');
 
-        if (isTtrpgh) {
-          const imported = importCharacterFromTtrpgh(text);
-          addMember(imported);
-          ttrpghCount++;
+        if (isTtrpghJson) {
+          const pkg = await parseTtrpghOrJsonFile(file);
+          if (pkg.packageType === 'character') {
+            const imported = importCharacterFromTtrpgh(JSON.stringify(pkg.payload));
+            addMember(imported);
+            ttrpghCount++;
+          }
         } else {
           const fallbackName = file.name.replace(/\.json$/i, '');
           const parsed = lssImportService.parseLssJson(text, fallbackName);

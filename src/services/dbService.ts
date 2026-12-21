@@ -8,6 +8,7 @@ import {
   ParsedItem,
   MonsterSearchFilters,
 } from '../types/database';
+import { pluginService } from './pluginService';
 
 function safeJsonParse<T>(jsonValue: any, defaultValue: T): T {
   if (jsonValue === null || jsonValue === undefined) {
@@ -358,34 +359,46 @@ export class DatabaseService {
     school?: string,
     limit = 50
   ): Promise<ParsedSpell[]> {
+    const trimmedLower = query.trim().toLowerCase();
+    const schoolLower = school && school.trim() ? school.trim().toLowerCase() : '';
+
+    const matchesSpellFilters = (s: {
+      name_ru?: string | null;
+      name_en?: string | null;
+      alt_names?: any;
+      level?: number | string | null;
+      school?: string | null;
+      school_ru?: string | null;
+    }): boolean => {
+      if (trimmedLower) {
+        const nameMatch =
+          (s.name_ru && s.name_ru.toLowerCase().includes(trimmedLower)) ||
+          (s.name_en && s.name_en.toLowerCase().includes(trimmedLower)) ||
+          matchAltNames(s.alt_names, trimmedLower);
+        if (!nameMatch) return false;
+      }
+      if (level !== undefined && level !== null && level >= 0) {
+        if (Number(s.level) !== level) return false;
+      }
+      if (schoolLower) {
+        const schoolMatch =
+          (s.school && s.school.toLowerCase().includes(schoolLower)) ||
+          (s.school_ru && s.school_ru.toLowerCase().includes(schoolLower));
+        if (!schoolMatch) return false;
+      }
+      return true;
+    };
+
+    const pluginSpells = pluginService.getActiveSpells().filter(matchesSpellFilters);
+
     const db = await this.load();
     if (!db) {
       try {
         const rawList = await this.loadJsonFallback('ttrpg_spells.json');
-        const trimmed = query.trim().toLowerCase();
-        let filtered = rawList;
-        if (trimmed) {
-          filtered = filtered.filter(
-            (s) =>
-              (s.name_ru && s.name_ru.toLowerCase().includes(trimmed)) ||
-              (s.name_en && s.name_en.toLowerCase().includes(trimmed)) ||
-              matchAltNames(s.alt_names, trimmed)
-          );
-        }
-        if (level !== undefined && level !== null && level >= 0) {
-          filtered = filtered.filter((s) => Number(s.level) === level);
-        }
-        if (school && school.trim()) {
-          const sc = school.trim().toLowerCase();
-          filtered = filtered.filter(
-            (s) =>
-              (s.school && s.school.toLowerCase().includes(sc)) ||
-              (s.school_ru && s.school_ru.toLowerCase().includes(sc))
-          );
-        }
-        return filtered.slice(0, limit).map((r) => this.parseSpellRow(r));
+        const filtered = rawList.filter(matchesSpellFilters);
+        return [...pluginSpells, ...filtered.map((r) => this.parseSpellRow(r))].slice(0, limit);
       } catch {
-        return [];
+        return pluginSpells.slice(0, limit);
       }
     }
 
@@ -421,7 +434,7 @@ export class DatabaseService {
     `;
 
     const rows = await db.select<SpellDbRow[]>(sql, params);
-    return rows.map((r) => this.parseSpellRow(r));
+    return [...pluginSpells, ...rows.map((r) => this.parseSpellRow(r))].slice(0, limit);
   }
 
   /**

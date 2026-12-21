@@ -1,4 +1,10 @@
-import { BroadcastMessage } from '../types/broadcast';
+import { BroadcastMessage, HandoutData } from '../types/broadcast';
+
+export interface QuickHandoutPayload {
+  title: string;
+  imageUrl?: string;
+  text?: string;
+}
 
 type Listener = (message: BroadcastMessage) => void;
 
@@ -13,6 +19,7 @@ class BroadcastService {
   private listeners: Set<Listener> = new Set();
   private recentMessageIds: Set<string> = new Set();
   private isTauri: boolean = false;
+  private storageListener: ((e: StorageEvent) => void) | null = null;
 
   constructor() {
     // 1. Detect Tauri environment
@@ -24,7 +31,7 @@ class BroadcastService {
     // 2. BroadcastChannel for browser contexts
     if (typeof window !== 'undefined' && 'BroadcastChannel' in window) {
       try {
-        this.channel = new BroadcastChannel('dnd_ait_channel');
+        this.channel = new BroadcastChannel('ttrpg_helper_channel');
         this.channel.onmessage = (event: MessageEvent<Envelope | BroadcastMessage>) => {
           this.handleIncoming(event.data);
         };
@@ -35,8 +42,8 @@ class BroadcastService {
 
     // 3. LocalStorage storage event fallback (across tabs & windows of same origin)
     if (typeof window !== 'undefined') {
-      window.addEventListener('storage', (e: StorageEvent) => {
-        if (e.key === 'dnd_ait_ipc_packet' && e.newValue) {
+      this.storageListener = (e: StorageEvent) => {
+        if (e.key === 'ttrpg_helper_ipc_packet' && e.newValue) {
           try {
             const envelope: Envelope = JSON.parse(e.newValue);
             this.handleIncoming(envelope);
@@ -44,7 +51,8 @@ class BroadcastService {
             // Ignore parse errors
           }
         }
-      });
+      };
+      window.addEventListener('storage', this.storageListener);
     }
   }
 
@@ -123,11 +131,58 @@ class BroadcastService {
     // 3. Send via localStorage storage-event trigger
     if (typeof window !== 'undefined') {
       try {
-        window.localStorage.setItem('dnd_ait_ipc_packet', JSON.stringify(envelope));
+        window.localStorage.setItem('ttrpg_helper_ipc_packet', JSON.stringify(envelope));
       } catch (e) {
         // ignore
       }
     }
+  }
+
+  public pushHandout(handout: QuickHandoutPayload): void {
+    const payload: HandoutData = {
+      id: `handout_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
+      title: handout.title,
+      content: handout.text ?? '',
+      imageUrl: handout.imageUrl,
+      type: 'custom',
+      timestamp: Date.now(),
+    };
+    this.send({
+      type: 'BROADCAST_HANDOUT',
+      payload,
+    });
+  }
+
+  public clearHandout(): void {
+    this.send({
+      type: 'DISMISS_HANDOUT',
+    });
+  }
+
+  public setCurtainActive(isCurtainActive: boolean): void {
+    this.send({
+      type: 'PLAYER_CURTAIN',
+      payload: { isCurtainActive },
+    } as unknown as BroadcastMessage);
+  }
+
+  public destroy(): void {
+    if (typeof window !== 'undefined' && this.storageListener) {
+      window.removeEventListener('storage', this.storageListener);
+      this.storageListener = null;
+    }
+
+    if (this.channel) {
+      try {
+        this.channel.close();
+      } catch {
+        // Ignore close errors
+      }
+      this.channel = null;
+    }
+
+    this.listeners.clear();
+    this.recentMessageIds.clear();
   }
 
   public subscribe(listener: Listener): () => void {

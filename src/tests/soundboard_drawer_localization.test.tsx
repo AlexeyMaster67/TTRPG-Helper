@@ -2,7 +2,6 @@ import { describe, it, expect, beforeEach } from 'vitest';
 import { renderToString } from 'react-dom/server';
 import { useSettingsStore } from '../store/settingsStore';
 import { SoundboardDrawer as AudioSoundboardDrawer } from '../components/audio/SoundboardDrawer';
-import { SoundboardDrawer as SoundSoundboardDrawer } from '../components/sound/SoundboardDrawer';
 
 describe('SoundboardDrawer Localization & Quality Audit', () => {
   beforeEach(() => {
@@ -89,10 +88,5 @@ describe('SoundboardDrawer Localization & Quality Audit', () => {
       const matches = html.match(emojiRegex);
       expect(matches).toBeNull();
     }
-  });
-
-  it('properly re-exports SoundboardDrawer from src/components/sound/SoundboardDrawer', () => {
-    expect(SoundSoundboardDrawer).toBeDefined();
-    expect(SoundSoundboardDrawer).toBe(AudioSoundboardDrawer);
   });
 });

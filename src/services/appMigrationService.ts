@@ -110,14 +110,6 @@ class AppMigrationService {
         localStorage.setItem(STORAGE_KEY_MIGRATION_DONE, 'true');
         localStorage.setItem(STORAGE_KEY_MIGRATION_REPORT, JSON.stringify(report));
       }
-
-      if (report.migrated) {
-        console.info(
-          `[Migration] Successfully migrated ${report.copiedFiles.length} items from "${report.sourceDir}" to "${report.targetDirs.join(', ')}"`
-        );
-      } else if (report.skippedReason) {
-        console.log(`[Migration] Check completed: ${report.skippedReason}`);
-      }
     } catch (err: unknown) {
       console.error('[Migration] Failed to execute data migration:', err);
       report.error = err instanceof Error ? err.message : String(err);

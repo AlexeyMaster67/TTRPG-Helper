@@ -1,9 +1,10 @@
-import React, { useEffect, useRef } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   AppWindow,
   CloudFog,
   DoorClosed,
   Eraser,
+  Eye,
   EyeOff,
   Grid,
   Hand,
@@ -25,18 +26,21 @@ import {
   ZoomIn,
   ZoomOut,
 } from 'lucide-react';
-import { useMapStore, revokeBlobUrlIfUnused } from '../../store/mapStore';
+import {
+  useMapStore,
+  revokeBlobUrlIfUnused,
+  calculateTvGridCellSize,
+} from '../../store/mapStore';
 import { useCombatStore } from '../../store/combatStore';
 import { useTokenForgeStore } from '../../store/tokenForgeStore';
 import { useTranslation } from '../../i18n';
 import { broadcastService } from '../../services/broadcastService';
 import { GridType } from '../../types/map';
-import { Button, Card, Popover, Tabs, Tooltip } from '../ui';
+import { Button, Card, Popover, Switch, Tabs, Tooltip } from '../ui';
 import { MapToolbarTooltipSurface } from './MapToolbarTooltipSurface';
 import { AoePopover, AOE_DAMAGE_COLORS, QUICK_PRESETS } from './toolbar/AoePopover';
 import { LightPopover } from './toolbar/LightPopover';
 import { WeatherPopover, WEATHER_OPTIONS } from './toolbar/WeatherPopover';
-import { GridTexturesPopover } from './toolbar/GridTexturesPopover';
 import { PropsPopover } from './toolbar/PropsPopover';
 import { ContextualToolStrip } from './toolbar/ContextualToolStrip';
 
@@ -55,7 +59,7 @@ export function MapToolbar({
   viewportSize,
   topLeftSlot,
 }: MapToolbarProps) {
-  const { t } = useTranslation();
+  const { t, language } = useTranslation();
 
   const scale = useMapStore((s) => s.scale);
   const gridCellSize = useMapStore((s) => s.gridCellSize);
@@ -68,6 +72,8 @@ export function MapToolbar({
   const walls = useMapStore((s) => s.walls);
   const isFogEnabled = useMapStore((s) => s.isFogEnabled);
   const mapTokens = useMapStore((s) => s.mapTokens);
+  const isPlayerDisplayOpen = useMapStore((s) => s.isPlayerDisplayOpen);
+  const isCurtainActive = useMapStore((s) => s.isCurtainActive);
 
   const setImageUrl = useMapStore((s) => s.setImageUrl);
   const setGridCellSize = useMapStore((s) => s.setGridCellSize);
@@ -82,6 +88,9 @@ export function MapToolbar({
   const toggleFog = useMapStore((s) => s.toggleFog);
   const addMapToken = useMapStore((s) => s.addMapToken);
   const openProceduralModal = useMapStore((s) => s.openProceduralModal);
+  const setCurtainActive = useMapStore((s) => s.setCurtainActive);
+
+  const [tvDiagonal, setTvDiagonal] = useState('55');
 
   const surfaceRef = useRef<HTMLDivElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -110,7 +119,11 @@ export function MapToolbar({
       tempVideo.src = videoUrl;
       tempVideo.onloadedmetadata = () => {
         pendingBlobUrlsRef.current.delete(videoUrl);
+        const prevImageUrl = useMapStore.getState().imageUrl;
         setImageUrl(videoUrl, tempVideo.videoWidth || 1920, tempVideo.videoHeight || 1080, true);
+        if (prevImageUrl && prevImageUrl !== videoUrl && prevImageUrl.startsWith('blob:')) {
+          revokeBlobUrlIfUnused(prevImageUrl);
+        }
         tempVideo.onloadedmetadata = null;
         tempVideo.onerror = null;
         tempVideo.removeAttribute('src');
@@ -591,7 +604,7 @@ export function MapToolbar({
         </div>
 
         {/* Top Responsive Row: Scene Director (Left) + Viewport, Grid & Environment Island (Right) */}
-        <div className="pointer-events-none absolute top-2.5 inset-x-2.5 z-[var(--z-toolbar,30)] flex flex-wrap items-start justify-between gap-2">
+        <div className="pointer-events-none absolute top-2.5 inset-x-2.5 z-[var(--z-toolbar,30)] flex flex-wrap items-center justify-center gap-2">
           {topLeftSlot && (
             <div className="pointer-events-auto min-w-0 max-w-full">
               {topLeftSlot}
@@ -599,7 +612,7 @@ export function MapToolbar({
           )}
           <Card
             variant="elevated"
-            className="pointer-events-auto ml-auto flex items-center flex-wrap gap-1.5 px-2 py-1 text-xs select-none"
+            className="pointer-events-auto flex items-center flex-wrap gap-1.5 px-2 py-1 text-xs select-none"
           >
           {isMasterView && (
             <>
@@ -607,55 +620,122 @@ export function MapToolbar({
 
               <div className="h-4 w-px bg-hairline" />
 
-              <Tooltip content={t('map.gridToggleTip')}>
-                <Button
-                  variant="ghost"
-                  size="xs"
-                  active={isGridVisible}
-                  icon={<Grid className="h-3.5 w-3.5" />}
-                  onClick={toggleGrid}
-                >
-                  <span className="hidden 2xl:inline">{t('map.gridBtn')}</span>
-                </Button>
-              </Tooltip>
+              <Popover
+                align="center"
+                placement="bottom"
+                panelClassName="w-60 p-3 space-y-3"
+                trigger={
+                  <Tooltip content={t('map.gridToggleTip')}>
+                    <Button
+                      variant="ghost"
+                      size="xs"
+                      active={isGridVisible}
+                      icon={<Grid className="h-3.5 w-3.5" />}
+                    >
+                      <span className="hidden 2xl:inline">{t('map.gridBtn')}</span>
+                    </Button>
+                  </Tooltip>
+                }
+              >
+                <div className="space-y-3 text-xs">
+                  <div className="flex items-center justify-between border-b border-hairline pb-2">
+                    <Switch
+                      size="sm"
+                      checked={isGridVisible}
+                      onChange={toggleGrid}
+                      label={t('map.showGridSwitch')}
+                    />
+                  </div>
 
-              <div className="flex items-center gap-0.5 font-mono text-xs">
-                <Button
-                  variant="secondary"
-                  size="xs"
-                  className="w-6 px-0"
-                  aria-label={t('map.gridDecreaseAria')}
-                  onClick={() => setGridCellSize(gridCellSize - 5)}
-                >
-                  -
-                </Button>
-                <span className="text-[11px] text-secondary px-1 font-mono tabular-nums">
-                  {gridCellSize}px
-                </span>
-                <Button
-                  variant="secondary"
-                  size="xs"
-                  className="w-6 px-0"
-                  aria-label={t('map.gridIncreaseAria')}
-                  onClick={() => setGridCellSize(gridCellSize + 5)}
-                >
-                  +
-                </Button>
-              </div>
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-[11px] font-medium text-secondary">
+                      {t('map.cellSizeLabel')}
+                    </span>
+                    <div className="flex items-center gap-0.5 font-mono text-xs">
+                      <Button
+                        variant="secondary"
+                        size="xs"
+                        className="w-6 px-0"
+                        aria-label={t('map.gridDecreaseAria')}
+                        onClick={() => setGridCellSize(gridCellSize - 5)}
+                      >
+                        -
+                      </Button>
+                      <span className="text-[11px] text-secondary px-1 font-mono tabular-nums">
+                        {gridCellSize}px
+                      </span>
+                      <Button
+                        variant="secondary"
+                        size="xs"
+                        className="w-6 px-0"
+                        aria-label={t('map.gridIncreaseAria')}
+                        onClick={() => setGridCellSize(gridCellSize + 5)}
+                      >
+                        +
+                      </Button>
+                    </div>
+                  </div>
 
-              <Tabs
-                size="xs"
-                variant="segmented"
-                activeId={gridType}
-                onChange={(id) => setGridType(id as GridType)}
-                items={[
-                  { id: 'square', label: t('map.gridSquare') },
-                  { id: 'hex-pointy', label: t('map.gridHexV') },
-                  { id: 'hex-flat', label: t('map.gridHexH') },
-                ]}
-              />
+                  <div className="space-y-1">
+                    <span className="text-[11px] font-semibold uppercase tracking-wider text-muted block">
+                      {t('map.gridGeometryLabel')}
+                    </span>
+                    <Tabs
+                      size="xs"
+                      fullWidth
+                      variant="segmented"
+                      activeId={gridType}
+                      onChange={(id) => setGridType(id as GridType)}
+                      items={[
+                        { id: 'square', label: t('map.gridSquare') },
+                        { id: 'hex-pointy', label: t('map.gridHexV') },
+                        { id: 'hex-flat', label: t('map.gridHexH') },
+                      ]}
+                    />
+                  </div>
 
-              <GridTexturesPopover />
+                  <div className="pt-2 border-t border-hairline flex items-center justify-between gap-2">
+                    <span
+                      className="text-[11px] font-medium text-secondary whitespace-nowrap"
+                      title={
+                        language === 'en'
+                          ? 'Calibrate 1 inch cell for flat TV tabletop play'
+                          : 'Калибровка клетки 1 дюйм для игры на ТВ'
+                      }
+                    >
+                      TV 1&quot;
+                    </span>
+                    <div className="flex items-center gap-1">
+                      <input
+                        type="number"
+                        min={10}
+                        max={150}
+                        step={1}
+                        value={tvDiagonal}
+                        onChange={(e) => setTvDiagonal(e.target.value)}
+                        aria-label={
+                          language === 'en'
+                            ? 'TV diagonal in inches'
+                            : 'Диагональ ТВ в дюймах'
+                        }
+                        className="w-12 h-7 px-1.5 rounded-sm bg-canvas border border-hairline text-primary font-mono text-[11px] tabular-nums text-right outline-none focus:border-border-accent"
+                      />
+                      <span className="text-[11px] text-muted font-mono">&quot;</span>
+                      <Button
+                        variant="secondary"
+                        size="xs"
+                        onClick={() => {
+                          const diag = parseFloat(tvDiagonal);
+                          if (!Number.isFinite(diag) || diag <= 0) return;
+                          setGridCellSize(calculateTvGridCellSize(diag));
+                        }}
+                      >
+                        {language === 'en' ? 'Set' : 'Задать'}
+                      </Button>
+                    </div>
+                  </div>
+                </div>
+              </Popover>
 
               <div className="h-4 w-px bg-hairline" />
             </>
@@ -714,22 +794,71 @@ export function MapToolbar({
 
           {isMasterView && (
             <>
-              <Tooltip content={t('map.playersSyncTip')}>
-                <Button
-                  variant="success"
-                  size="xs"
-                  icon={<Monitor className="h-3.5 w-3.5" />}
-                  onClick={() => {
-                    const { panX, panY, scale: currentScale } = useMapStore.getState();
-                    broadcastService.send({
-                      type: 'SYNC_VIEWPORT',
-                      payload: { panX, panY, scale: currentScale },
-                    });
-                  }}
-                >
-                  <span className="hidden 2xl:inline">{t('map.playersSync')}</span>
-                </Button>
-              </Tooltip>
+              {isPlayerDisplayOpen && (
+                <>
+                  <Tooltip content={t('map.playersSyncTip')}>
+                    <Button
+                      variant="success"
+                      size="xs"
+                      icon={<Monitor className="h-3.5 w-3.5" />}
+                      onClick={() => {
+                        const { panX, panY, scale: currentScale } = useMapStore.getState();
+                        broadcastService.send({
+                          type: 'SYNC_VIEWPORT',
+                          payload: { panX, panY, scale: currentScale },
+                        });
+                      }}
+                    >
+                      <span className="hidden 2xl:inline">{t('map.playersSync')}</span>
+                    </Button>
+                  </Tooltip>
+
+                  <Tooltip
+                    content={
+                      isCurtainActive
+                        ? language === 'en'
+                          ? 'Reveal Player Display'
+                          : 'Открыть экран игроков'
+                        : language === 'en'
+                        ? 'Hide map behind curtain'
+                        : 'Скрыть карту занавесом'
+                    }
+                  >
+                    <Button
+                      variant="secondary"
+                      size="xs"
+                      active={isCurtainActive}
+                      aria-label={
+                        isCurtainActive
+                          ? language === 'en'
+                            ? 'Reveal Player Display'
+                            : 'Открыть экран игроков'
+                          : language === 'en'
+                          ? 'Curtain'
+                          : 'Занавес'
+                      }
+                      icon={
+                        isCurtainActive ? (
+                          <Eye className="h-3.5 w-3.5" />
+                        ) : (
+                          <EyeOff className="h-3.5 w-3.5" />
+                        )
+                      }
+                      onClick={() => setCurtainActive(!isCurtainActive)}
+                    >
+                      <span className="hidden 2xl:inline">
+                        {isCurtainActive
+                          ? language === 'en'
+                            ? 'Reveal'
+                            : 'Открыть'
+                          : language === 'en'
+                          ? 'Curtain'
+                          : 'Занавес'}
+                      </span>
+                    </Button>
+                  </Tooltip>
+                </>
+              )}
 
               <div className="h-4 w-px bg-hairline" />
 
