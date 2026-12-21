@@ -23,7 +23,7 @@ export function getAllRuleEngines(): SystemRuleEngine[] {
 }
 
 export const SYSTEM_REGISTRY: Record<string, SystemMetadata> = {
-  // D&D Family
+  // Built-in open SRD 5.2.1 baseline system
   srd_5_2_1: {
     id: 'srd_5_2_1',
     name: 'SRD 5.2.1',
@@ -46,122 +46,8 @@ export const SYSTEM_REGISTRY: Record<string, SystemMetadata> = {
       actionEconomy: 'action_bonus_reaction',
     },
   },
-  dnd5e_2014: {
-    id: 'dnd5e_2014',
-    name: 'D&D 5e (2014)',
-    shortName: 'D&D 5e (2014)',
-    family: 'dnd5e',
-    edition: '2014 Classic',
-    version: '1.0.0',
-    status: 'stable',
-    themeId: 'dnd5e',
-    description: 'Classic 5th edition ruleset with core classes, spell slots, and 6-level exhaustion.',
-    shortDescription: 'Classic 2014 edition & bestiary',
-    author: 'Wizards of the Coast',
-    supportedFeatures: {
-      spellSlots: true,
-      weaponMastery: false,
-      armorAblation: false,
-      degreesOfSuccess: false,
-      deathSaveTrack: true,
-      humanityTrack: false,
-      actionEconomy: 'action_bonus_reaction',
-    },
-  },
-  dnd5e_2024: {
-    id: 'dnd5e_2024',
-    name: 'D&D 5e (2024)',
-    shortName: 'D&D 5e (2024)',
-    family: 'dnd5e',
-    edition: '2024 Revised',
-    version: '2.0.0',
-    status: 'beta',
-    themeId: 'dnd5e',
-    description: 'Revised 2024 edition featuring Weapon Mastery properties, Dazed condition, and numeric exhaustion (-2/level).',
-    shortDescription: 'Revised rules, Weapon Mastery',
-    author: 'Wizards of the Coast',
-    supportedFeatures: {
-      spellSlots: true,
-      weaponMastery: true,
-      armorAblation: false,
-      degreesOfSuccess: false,
-      deathSaveTrack: true,
-      humanityTrack: false,
-      actionEconomy: 'action_bonus_reaction',
-    },
-  },
 
-  // Pathfinder Family
-  pathfinder2e: {
-    id: 'pathfinder2e',
-    name: 'Pathfinder 2e (PF2e)',
-    shortName: 'Pathfinder 2e',
-    family: 'pathfinder',
-    edition: 'Remastered',
-    version: '1.0.0',
-    status: 'beta',
-    themeId: 'pathfinder2e',
-    description: 'Tactical system with 3-action turns, 4 degrees of success (±10), and Perception initiative.',
-    shortDescription: '3-action economy, degrees of success',
-    author: 'Paizo / ORC License',
-    supportedFeatures: {
-      spellSlots: true,
-      weaponMastery: false,
-      armorAblation: false,
-      degreesOfSuccess: true,
-      deathSaveTrack: false,
-      humanityTrack: false,
-      actionEconomy: 'three_action',
-    },
-  },
-  pathfinder1e: {
-    id: 'pathfinder1e',
-    name: 'Pathfinder 1e',
-    shortName: 'Pathfinder 1e',
-    family: 'pathfinder',
-    edition: '1st Edition Classic',
-    version: '0.1.0',
-    status: 'planned',
-    themeId: 'pathfinder2e',
-    description: 'Classic modular d20 3.5-based roleplaying system with deep character customization.',
-    shortDescription: 'Classic edition',
-    author: 'Paizo Inc.',
-    supportedFeatures: {
-      spellSlots: true,
-      weaponMastery: false,
-      armorAblation: false,
-      degreesOfSuccess: false,
-      deathSaveTrack: false,
-      humanityTrack: false,
-      actionEconomy: 'action_bonus_reaction',
-    },
-  },
-
-  // Cyberpunk Family
-  cyberpunk_red: {
-    id: 'cyberpunk_red',
-    name: 'Cyberpunk RED',
-    shortName: 'Cyberpunk RED',
-    family: 'cyberpunk',
-    edition: 'Core Rulebook System',
-    version: '1.0.0',
-    status: 'wip',
-    themeId: 'cyberpunk-red',
-    description: 'Dark future mechanics: REF+1d10 initiative, ablative head/body armor SP, Humanity, and wound thresholds.',
-    shortDescription: 'REF+1d10, zoned SP armor, Humanity',
-    author: 'R. Talsorian Games Mechanics Engine',
-    supportedFeatures: {
-      spellSlots: false,
-      weaponMastery: false,
-      armorAblation: true,
-      degreesOfSuccess: false,
-      deathSaveTrack: true,
-      humanityTrack: true,
-      actionEconomy: 'move_and_action',
-    },
-  },
-
-  // Custom / Other
+  // Custom / Plugin Systems
   custom_system: {
     id: 'custom_system',
     name: 'Custom System (Homebrew Engine)',
@@ -191,7 +77,7 @@ export function getAllSystems(): SystemMetadata[] {
 }
 
 export function getSystemById(id: string): SystemMetadata {
-  return SYSTEM_REGISTRY[id] || SYSTEM_REGISTRY['dnd5e_2024'];
+  return SYSTEM_REGISTRY[id] || SYSTEM_REGISTRY['srd_5_2_1'];
 }
 
 export function getSystemsByFamily(family: string): SystemMetadata[] {
@@ -201,7 +87,7 @@ export function getSystemsByFamily(family: string): SystemMetadata[] {
 /**
  * Universal Creature Mapper for backwards compatibility with D&D 5e Combatant.
  */
-export function combatantToUniversal(combatant: Combatant, systemId: string = 'dnd5e_2024'): UniversalCreature {
+export function combatantToUniversal(combatant: Combatant, systemId: string = 'srd_5_2_1'): UniversalCreature {
   const numericSpeed = parseInt(String(combatant.speed || '30').replace(/\D/g, ''), 10) || 30;
 
   return {

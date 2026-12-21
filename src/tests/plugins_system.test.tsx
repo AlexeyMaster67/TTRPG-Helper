@@ -3,17 +3,15 @@ import { renderToString } from 'react-dom/server';
 import {
   createPluginTemplate,
   pluginService,
+  registerPluginRuleEngine,
+  unregisterPluginRuleEngine,
   validatePluginManifest,
 } from '../services/pluginService';
+import { getRuleEngine } from '../systems/registry';
 import { usePluginStore } from '../store/pluginStore';
 import { useSettingsStore } from '../store/settingsStore';
 import { PluginsPanel } from '../components/settings/PluginsPanel';
 import { dbService } from '../services/dbService';
-import {
-  buildAtlasStampSvgMarkup,
-  getAllAtlasStampDefs,
-  type AtlasPaletteColors,
-} from '../data/atlasStamps';
 
 describe('Plugin System (Phase 3)', () => {
   beforeEach(() => {
@@ -206,15 +204,6 @@ describe('Plugin System (Phase 3)', () => {
     const activeStamps = pluginService.getActiveStamps(plugins);
     expect(activeStamps).toHaveLength(1);
     expect(activeStamps[0].id).toBe('plugin-stamp-obelisk');
-    expect(getAllAtlasStampDefs().some((s) => s.id === 'plugin-stamp-obelisk')).toBe(true);
-
-    const mockPalette = {
-      stampAccent: '#ff0000',
-      stampStroke: '#000000',
-      stampFill: '#ffffff',
-    } as AtlasPaletteColors;
-    const svg = buildAtlasStampSvgMarkup('plugin-stamp-obelisk', 100, 100, 1, 0, mockPalette);
-    expect(svg).toContain('M 12 28 L 16 4 L 20 28 Z');
 
     // Toggling off removes all active plugin contributions
     usePluginStore.getState().togglePlugin('v2-pack');
@@ -223,5 +212,65 @@ describe('Plugin System (Phase 3)', () => {
     expect(pluginService.getActiveEncounters(disabledPlugins)).toHaveLength(0);
     expect(pluginService.getActiveEffects(disabledPlugins)).toHaveLength(0);
     expect(pluginService.getActiveStamps(disabledPlugins)).toHaveLength(0);
+  });
+
+  it('registers pluginPanels and safely unloads them on disable or remove', () => {
+    const manifest = validatePluginManifest({
+      id: 'mod-dice-tray',
+      name: 'Dice Tray Module',
+      version: '1.0.0',
+      packageType: 'module',
+      enabled: true,
+      panels: [
+        { id: 'panel-dice-tray', title: 'Dice Tray', titleRu: 'Лоток кубов', order: 10, placement: 'tab' },
+      ],
+    });
+    usePluginStore.getState().installPluginFromJson(JSON.stringify(manifest));
+
+    usePluginStore.getState().registerPluginPanel({
+      id: 'panel-dice-tray',
+      pluginId: 'mod-dice-tray',
+      title: 'Dice Tray',
+      titleRu: 'Лоток кубов',
+      order: 10,
+      placement: 'tab',
+    });
+    usePluginStore.getState().registerPluginPanel({
+      id: 'panel-other',
+      pluginId: 'other-plugin',
+      title: 'Other Panel',
+      order: 5,
+      placement: 'sidebar',
+    });
+
+    // Sorted by order
+    expect(usePluginStore.getState().pluginPanels.map((p) => p.id)).toEqual([
+      'panel-other',
+      'panel-dice-tray',
+    ]);
+
+    // Disabling mod-dice-tray unloads only its panels
+    usePluginStore.getState().togglePlugin('mod-dice-tray');
+    expect(usePluginStore.getState().pluginPanels.map((p) => p.id)).toEqual(['panel-other']);
+
+    // Direct unregister removes remaining panel
+    usePluginStore.getState().unregisterPluginPanel('panel-other');
+    expect(usePluginStore.getState().pluginPanels).toHaveLength(0);
+  });
+
+  it('dynamically registers and unregisters declarative plugin rule engines', () => {
+    const engine = registerPluginRuleEngine('sys-plugin-osr', {
+      id: 'custom_osr_test',
+      name: 'Custom OSR Test',
+      actionEconomy: 'action_points',
+      diceFormula: '1d20',
+    });
+
+    expect(engine.metadata.id).toBe('custom_osr_test');
+    expect(getRuleEngine('custom_osr_test')).toBeDefined();
+
+    const removed = unregisterPluginRuleEngine('sys-plugin-osr');
+    expect(removed).toBe(true);
+    expect(getRuleEngine('custom_osr_test')).toBeUndefined();
   });
 });

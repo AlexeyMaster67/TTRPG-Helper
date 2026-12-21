@@ -1,7 +1,66 @@
 import { ParsedMonster, ParsedSpell } from '../types/database';
 import { Encounter } from '../types/encounter';
 import { ActiveEffectModifier } from '../engine/effectStackEngine';
-import { AtlasStampDef } from '../data/atlasStamps';
+export interface PluginStampDef {
+  id: string;
+  label?: string;
+  category?: string;
+  viewBox?: string;
+  paths: string[];
+  [key: string]: unknown;
+}
+import { registerRuleEngine, RULE_ENGINES } from '../systems/registry';
+import type { ActionEconomyType, SystemMetadata, SystemRuleEngine } from '../types/system';
+
+export type PluginPackageType = 'content' | 'system' | 'module' | 'theme' | 'plugin';
+
+export type PluginPanelPlacement = 'sidebar' | 'settings' | 'tab' | 'modal';
+
+export interface PluginPanelRegistration {
+  id: string;
+  pluginId: string;
+  title: string;
+  titleRu?: string;
+  icon?: string;
+  order?: number;
+  placement?: PluginPanelPlacement;
+  render?: () => unknown;
+}
+
+export interface DeclarativeRuleSystemConfig {
+  id: string;
+  name: string;
+  shortName?: string;
+  version?: string;
+  family?: SystemMetadata['family'];
+  edition?: string;
+  status?: SystemMetadata['status'];
+  themeId?: string;
+  author?: string;
+  description?: string;
+  trackerFields?: Array<{
+    key: string;
+    label: { ru: string; en: string };
+    type: 'number' | 'pool' | 'track' | 'toggle' | 'text';
+    defaultValue?: number | string | boolean;
+    min?: number;
+    max?: number;
+    resetOn?: string;
+    showInHeader?: boolean;
+  }>;
+  actionEconomy: ActionEconomyType | { type: ActionEconomyType; pointsPerTurn?: number };
+  diceFormula: string | { initiative: string; check: string; attack?: string; damage?: string };
+  conditions?: Array<{
+    id: string;
+    name: { ru: string; en: string };
+    description?: { ru: string; en: string };
+    maxLevel?: number;
+  }>;
+  terminology?: {
+    ru: Record<string, string>;
+    en: Record<string, string>;
+  };
+}
 
 export interface PluginMagicItem {
   rarity?: 'common' | 'uncommon' | 'rare' | 'very_rare' | 'legendary';
@@ -19,6 +78,7 @@ export interface TtrpgPluginManifest {
   id: string;
   name: string;
   version: string;
+  packageType?: PluginPackageType;
   author?: string;
   description?: string;
   enabled: boolean;
@@ -27,11 +87,13 @@ export interface TtrpgPluginManifest {
   spells?: ParsedSpell[];
   encounters?: Encounter[];
   effects?: ActiveEffectModifier[];
-  stamps?: AtlasStampDef[];
+  stamps?: PluginStampDef[];
   trinkets?: string[];
   magicItems?: PluginMagicItem[];
   rulesNotes?: PluginRuleEntry[];
   themeOverrides?: Record<string, string>;
+  panels?: Array<Omit<PluginPanelRegistration, 'pluginId'>>;
+  ruleSystem?: DeclarativeRuleSystemConfig;
 }
 
 const STORAGE_KEY = 'ttrpg_plugins_v1';
@@ -236,10 +298,23 @@ export function validatePluginManifest(raw: unknown): TtrpgPluginManifest {
         )
       : undefined;
 
+  const validPackageTypes = new Set<PluginPackageType>([
+    'content',
+    'system',
+    'module',
+    'theme',
+    'plugin',
+  ]);
+  const packageType =
+    typeof obj.packageType === 'string' && validPackageTypes.has(obj.packageType as PluginPackageType)
+      ? (obj.packageType as PluginPackageType)
+      : undefined;
+
   return {
     id,
     name,
     version,
+    packageType,
     author: typeof obj.author === 'string' ? obj.author.trim() : undefined,
     description: typeof obj.description === 'string' ? obj.description.trim() : undefined,
     enabled: typeof obj.enabled === 'boolean' ? obj.enabled : true,
@@ -249,7 +324,7 @@ export function validatePluginManifest(raw: unknown): TtrpgPluginManifest {
     encounters: Array.isArray(obj.encounters) ? (obj.encounters as Encounter[]) : undefined,
     effects: Array.isArray(obj.effects) ? (obj.effects as ActiveEffectModifier[]) : undefined,
     stamps: Array.isArray(obj.stamps)
-      ? (obj.stamps as AtlasStampDef[]).filter((s) => s && typeof s.id === 'string' && Array.isArray(s.paths))
+      ? (obj.stamps as PluginStampDef[]).filter((s) => s && typeof s.id === 'string' && Array.isArray(s.paths))
       : undefined,
     trinkets: Array.isArray(obj.trinkets)
       ? obj.trinkets.filter((t): t is string => typeof t === 'string' && t.trim().length > 0)
@@ -263,6 +338,15 @@ export function validatePluginManifest(raw: unknown): TtrpgPluginManifest {
     themeOverrides:
       safeThemeOverrides && Object.keys(safeThemeOverrides).length > 0
         ? safeThemeOverrides
+        : undefined,
+    panels: Array.isArray(obj.panels)
+      ? (obj.panels as Array<Omit<PluginPanelRegistration, 'pluginId'>>).filter(
+          (p) => p && typeof p.id === 'string' && p.id.trim().length > 0 && typeof p.title === 'string'
+        )
+      : undefined,
+    ruleSystem:
+      obj.ruleSystem && typeof obj.ruleSystem === 'object'
+        ? (obj.ruleSystem as DeclarativeRuleSystemConfig)
         : undefined,
   };
 }
@@ -378,9 +462,9 @@ export const pluginService = {
     return out;
   },
 
-  getActiveStamps(plugins?: TtrpgPluginManifest[]): AtlasStampDef[] {
+  getActiveStamps(plugins?: TtrpgPluginManifest[]): PluginStampDef[] {
     const list = plugins ?? this.loadPlugins();
-    const out: AtlasStampDef[] = [];
+    const out: PluginStampDef[] = [];
     for (const p of list) {
       if (p.enabled && Array.isArray(p.stamps)) {
         out.push(...p.stamps);
@@ -438,3 +522,157 @@ export const pluginService = {
     (root as unknown as Record<string, string[] | undefined>)[APPLIED_THEME_VARS_KEY] = nextVars;
   },
 };
+
+const pluginRuleEngineOwnership = new Map<string, Set<string>>();
+
+function isSystemRuleEngine(
+  input: SystemRuleEngine | DeclarativeRuleSystemConfig
+): input is SystemRuleEngine {
+  return (
+    typeof (input as SystemRuleEngine).calculateInitiative === 'function' &&
+    typeof (input as SystemRuleEngine).resolveCheck === 'function' &&
+    typeof (input as SystemRuleEngine).calculateHit === 'function' &&
+    typeof (input as SystemRuleEngine).applyDamage === 'function'
+  );
+}
+
+function buildDeclarativeRuleEngine(config: DeclarativeRuleSystemConfig): SystemRuleEngine {
+  const actionEconomyType: ActionEconomyType =
+    typeof config.actionEconomy === 'string' ? config.actionEconomy : config.actionEconomy.type;
+
+  const metadata: SystemMetadata = {
+    id: config.id,
+    name: config.name,
+    shortName: config.shortName ?? config.name,
+    family: config.family ?? 'custom',
+    edition: config.edition ?? 'Plugin',
+    version: config.version ?? '1.0.0',
+    status: config.status ?? 'beta',
+    themeId: config.themeId ?? 'dnd5e',
+    description: config.description ?? '',
+    author: config.author,
+    supportedFeatures: {
+      spellSlots: false,
+      weaponMastery: false,
+      armorAblation: false,
+      degreesOfSuccess: false,
+      deathSaveTrack: false,
+      humanityTrack: false,
+      actionEconomy: actionEconomyType,
+    },
+  };
+
+  return {
+    metadata,
+    calculateInitiative(creature, rollOverride) {
+      const rolledValue = rollOverride ?? 10;
+      const bonus = creature.stats.initBonus ?? 0;
+      return {
+        total: rolledValue + bonus,
+        rolledValue,
+        bonus,
+        tieBreaker: bonus,
+      };
+    },
+    resolveCheck(statKey, creature, dc, context) {
+      const bonus = (creature.stats[statKey] ?? 0) + (context?.situationalBonus ?? 0);
+      const rolledValue = 10;
+      const total = rolledValue + bonus;
+      return {
+        total,
+        rolledValue,
+        bonus,
+        isCriticalSuccess: false,
+        isCriticalFailure: false,
+        margin: dc !== undefined ? total - dc : undefined,
+      };
+    },
+    calculateHit(attackRoll, target, isCritRoll) {
+      const ac = target.stats.ac ?? 10;
+      const isHit = Boolean(isCritRoll) || attackRoll >= ac;
+      return {
+        isHit,
+        isCritical: Boolean(isCritRoll),
+        isFumble: false,
+        details: `${attackRoll} vs AC ${ac}`,
+      };
+    },
+    applyDamage(target, rawDamage) {
+      const currentHp = target.resources.hp?.current ?? target.stats.hp ?? 0;
+      const effectiveDamage = Math.max(0, rawDamage);
+      const nextHp = Math.max(0, currentHp - effectiveDamage);
+      const updatedCreature = {
+        ...target,
+        stats: { ...target.stats, hp: nextHp },
+        resources: target.resources.hp
+          ? {
+              ...target.resources,
+              hp: { ...target.resources.hp, current: nextHp },
+            }
+          : target.resources,
+      };
+      return {
+        updatedCreature,
+        result: {
+          hpDamage: effectiveDamage,
+          tempHpAbsorbed: 0,
+          armorDamage: 0,
+          effectiveDamage,
+          isCriticalWound: false,
+          statusEffectsApplied: [],
+        },
+      };
+    },
+  };
+}
+
+/**
+ * Registers a rule engine (full implementation or declarative config) provided by a plugin
+ * into the global dynamic rule engine registry.
+ */
+export function registerPluginRuleEngine(
+  pluginId: string,
+  engineOrConfig: SystemRuleEngine | DeclarativeRuleSystemConfig
+): SystemRuleEngine {
+  const engine = isSystemRuleEngine(engineOrConfig)
+    ? engineOrConfig
+    : buildDeclarativeRuleEngine(engineOrConfig);
+
+  registerRuleEngine(engine);
+
+  const owned = pluginRuleEngineOwnership.get(pluginId) ?? new Set<string>();
+  owned.add(engine.metadata.id);
+  pluginRuleEngineOwnership.set(pluginId, owned);
+
+  return engine;
+}
+
+/**
+ * Safely unregisters either all rule engines owned by a pluginId, or a single engine by systemId.
+ */
+export function unregisterPluginRuleEngine(pluginIdOrSystemId: string): boolean {
+  const owned = pluginRuleEngineOwnership.get(pluginIdOrSystemId);
+  if (owned) {
+    let removed = false;
+    for (const sysId of owned) {
+      if (sysId in RULE_ENGINES) {
+        delete RULE_ENGINES[sysId];
+        removed = true;
+      }
+    }
+    pluginRuleEngineOwnership.delete(pluginIdOrSystemId);
+    return removed;
+  }
+
+  let removed = false;
+  if (pluginIdOrSystemId in RULE_ENGINES) {
+    delete RULE_ENGINES[pluginIdOrSystemId];
+    removed = true;
+  }
+  for (const [pluginId, sysIds] of pluginRuleEngineOwnership.entries()) {
+    if (sysIds.delete(pluginIdOrSystemId) && sysIds.size === 0) {
+      pluginRuleEngineOwnership.delete(pluginId);
+    }
+  }
+  return removed;
+}

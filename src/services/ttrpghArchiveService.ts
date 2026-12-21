@@ -1,11 +1,40 @@
 import JSZip from 'jszip';
 import { TtrpgPluginManifest, validatePluginManifest } from './pluginService';
 
-export type TtrpghPackageType = 'plugin' | 'system' | 'character' | 'campaign' | 'theme';
+export type TtrpghPackageType =
+  | 'plugin'
+  | 'content'
+  | 'system'
+  | 'module'
+  | 'character'
+  | 'campaign'
+  | 'theme';
 
-export const TTRPGH_ARCHIVE_SCHEMA_VERSION = 1;
+export const TTRPGH_SCHEMA_VERSION = 2;
+export const TTRPGH_ARCHIVE_SCHEMA_VERSION = TTRPGH_SCHEMA_VERSION;
 export const TTRPGH_FILE_EXTENSION = '.ttrpgh';
 export const TTRPGH_MIME_TYPE = 'application/x-ttrpgh';
+
+export const TTRPGH_MAX_ARCHIVE_BYTES = 50 * 1024 * 1024; // 50 MB
+export const TTRPGH_MAX_FILE_BYTES = 15 * 1024 * 1024; // 15 MB
+
+export const TTRPGH_FORBIDDEN_EXTENSIONS = [
+  '.exe',
+  '.dll',
+  '.bat',
+  '.cmd',
+  '.ps1',
+  '.vbs',
+  '.scr',
+  '.msi',
+  '.com',
+  '.sh',
+] as const;
+
+export interface ArchiveSecurityEntry {
+  path: string;
+  size?: number;
+}
 
 export interface TtrpghArchiveManifest {
   id: string;
@@ -46,7 +75,9 @@ export type TtrpghAssetInput =
 
 const PAYLOAD_FILE_BY_TYPE: Record<TtrpghPackageType, string> = {
   plugin: 'plugin.json',
+  content: 'compendium.json',
   system: 'system.json',
+  module: 'module.json',
   character: 'character.json',
   campaign: 'session.json',
   theme: 'plugin.json',
@@ -55,6 +86,7 @@ const PAYLOAD_FILE_BY_TYPE: Record<TtrpghPackageType, string> = {
 const FALLBACK_PAYLOAD_FILES: string[] = [
   'plugin.json',
   'system.json',
+  'module.json',
   'compendium.json',
   'character.json',
   'session.json',
@@ -82,11 +114,79 @@ const MIME_BY_EXT: Record<string, string> = {
 
 const VALID_PACKAGE_TYPES = new Set<TtrpghPackageType>([
   'plugin',
+  'content',
   'system',
+  'module',
   'character',
   'campaign',
   'theme',
 ]);
+
+/**
+ * Validates archive entries and total/per-file sizes against zip-slip,
+ * absolute paths, forbidden executable extensions, and size limits.
+ * Throws an Error with a clear reason if any security rule is violated.
+ */
+export function validateArchiveSecurity(
+  entries: ArchiveSecurityEntry[],
+  totalArchiveBytes?: number
+): void {
+  if (totalArchiveBytes !== undefined && totalArchiveBytes > TTRPGH_MAX_ARCHIVE_BYTES) {
+    throw new Error(
+      `Security violation in .ttrpgh archive: archive size (${totalArchiveBytes} bytes) exceeds maximum limit (${TTRPGH_MAX_ARCHIVE_BYTES} bytes).`
+    );
+  }
+
+  for (const entry of entries) {
+    const rawPath = entry.path;
+
+    if (!rawPath || rawPath.includes('\0')) {
+      throw new Error(`Security violation in .ttrpgh archive: invalid path "${rawPath}".`);
+    }
+
+    // Reject absolute POSIX, UNC, or Windows drive-letter paths
+    if (
+      rawPath.startsWith('/') ||
+      rawPath.startsWith('\\') ||
+      /^[a-zA-Z]:[\\/]/.test(rawPath) ||
+      /^[a-zA-Z]:/.test(rawPath)
+    ) {
+      throw new Error(
+        `Security violation in .ttrpgh archive: absolute path is forbidden ("${rawPath}").`
+      );
+    }
+
+    // Reject zip-slip traversal segments
+    const normalized = rawPath.replace(/\\/g, '/');
+    const segments = normalized.split('/');
+    if (
+      rawPath.includes('../') ||
+      rawPath.includes('..\\') ||
+      segments.some((seg) => seg === '..')
+    ) {
+      throw new Error(
+        `Security violation in .ttrpgh archive: path traversal (zip-slip) is forbidden ("${rawPath}").`
+      );
+    }
+
+    // Reject forbidden executable/script extensions
+    const lowerPath = normalized.toLowerCase();
+    for (const ext of TTRPGH_FORBIDDEN_EXTENSIONS) {
+      if (lowerPath.endsWith(ext)) {
+        throw new Error(
+          `Security violation in .ttrpgh archive: forbidden file extension "${ext}" ("${rawPath}").`
+        );
+      }
+    }
+
+    // Reject oversized individual files
+    if (entry.size !== undefined && entry.size > TTRPGH_MAX_FILE_BYTES) {
+      throw new Error(
+        `Security violation in .ttrpgh archive: file "${rawPath}" (${entry.size} bytes) exceeds maximum size (${TTRPGH_MAX_FILE_BYTES} bytes).`
+      );
+    }
+  }
+}
 
 function inferMimeType(path: string): string {
   const idx = path.lastIndexOf('.');
@@ -274,7 +374,8 @@ export async function exportPluginToTtrpghBlob(
   assets?: Record<string, TtrpghAssetInput>
 ): Promise<Blob> {
   const packageType: TtrpghPackageType =
-    plugin.themeOverrides &&
+    plugin.packageType ??
+    (plugin.themeOverrides &&
     Object.keys(plugin.themeOverrides).length > 0 &&
     !plugin.monsters?.length &&
     !plugin.spells?.length &&
@@ -283,7 +384,7 @@ export async function exportPluginToTtrpghBlob(
     !plugin.magicItems?.length &&
     !plugin.rulesNotes?.length
       ? 'theme'
-      : 'plugin';
+      : 'plugin');
 
   const manifest = buildManifest(packageType, {
     id: plugin.id,
@@ -291,9 +392,15 @@ export async function exportPluginToTtrpghBlob(
     version: plugin.version,
     author: plugin.author,
     description: plugin.description,
+    schemaVersion: TTRPGH_SCHEMA_VERSION,
   });
 
-  const zip = await buildArchiveZip(manifest, plugin, assets, 'plugin.json');
+  const payloadFileName =
+    packageType === 'module' || packageType === 'system' || packageType === 'content'
+      ? PAYLOAD_FILE_BY_TYPE[packageType]
+      : 'plugin.json';
+
+  const zip = await buildArchiveZip(manifest, plugin, assets, payloadFileName);
   return zip.generateAsync({
     type: 'blob',
     compression: 'DEFLATE',
@@ -329,7 +436,7 @@ export async function exportSessionToTtrpghBlob(
     version?: string;
     description?: string;
     author?: string;
-    packageType?: 'campaign' | 'system' | 'character';
+    packageType?: 'campaign' | 'system' | 'character' | 'module' | 'content';
   },
   assets?: Record<string, TtrpghAssetInput>
 ): Promise<Blob> {
@@ -361,12 +468,25 @@ export async function parseTtrpghArchiveBytes(
     throw new Error('Invalid .ttrpgh archive: missing ZIP header signature.');
   }
 
+  validateArchiveSecurity([], bytes.byteLength);
+
   let zip: JSZip;
   try {
     zip = await JSZip.loadAsync(bytes);
   } catch {
     throw new Error('Corrupted .ttrpgh archive: failed to open ZIP container.');
   }
+
+  const securityEntries: ArchiveSecurityEntry[] = Object.values(zip.files).map((entry) => {
+    const internalData = (entry as unknown as { _data?: { uncompressedSize?: number } })._data;
+    const size =
+      typeof internalData?.uncompressedSize === 'number' &&
+      Number.isFinite(internalData.uncompressedSize)
+        ? internalData.uncompressedSize
+        : undefined;
+    return { path: entry.name, size };
+  });
+  validateArchiveSecurity(securityEntries, bytes.byteLength);
 
   const manifestEntry = zip.file('manifest.json');
   if (!manifestEntry) {
@@ -419,6 +539,11 @@ export async function parseTtrpghArchiveBytes(
     const relName = normalizedPath.slice('assets/'.length);
     if (!relName || relName.includes('..')) continue;
     const data = await entry.async('uint8array');
+    if (data.byteLength > TTRPGH_MAX_FILE_BYTES) {
+      throw new Error(
+        `Security violation in .ttrpgh archive: file "${normalizedPath}" (${data.byteLength} bytes) exceeds maximum size (${TTRPGH_MAX_FILE_BYTES} bytes).`
+      );
+    }
     assets[relName] = {
       path: normalizedPath,
       name: relName,
@@ -508,6 +633,12 @@ export async function parseTtrpghOrJsonFile(file: File): Promise<TtrpghParsedArc
 
   if (bytes.length === 0) {
     throw new Error('File is empty.');
+  }
+
+  if (bytes.byteLength > TTRPGH_MAX_ARCHIVE_BYTES) {
+    throw new Error(
+      `Security violation in .ttrpgh archive: archive size (${bytes.byteLength} bytes) exceeds maximum limit (${TTRPGH_MAX_ARCHIVE_BYTES} bytes).`
+    );
   }
 
   if (isZipMagicBytes(bytes)) {

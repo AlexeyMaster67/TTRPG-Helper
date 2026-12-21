@@ -1,0 +1,236 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://ttrpg-helper.app/schemas/system.schema.json",
+  "title": "TTRPG Helper Declarative Rule System",
+  "description": "Declarative definition of a TTRPG rule system plugin (system.json).",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "id",
+    "name",
+    "trackerFields",
+    "actionEconomy",
+    "diceFormula",
+    "conditions",
+    "terminology"
+  ],
+  "properties": {
+    "id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 64,
+      "pattern": "^[a-z][a-z0-9_-]*$",
+      "description": "Unique system identifier (e.g. dnd5e_2024, pathfinder2e, cyberpunk_red, custom_osr)."
+    },
+    "name": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128,
+      "description": "Display name of the rule system."
+    },
+    "shortName": {
+      "type": "string",
+      "maxLength": 64
+    },
+    "version": {
+      "type": "string",
+      "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+(?:[-+][0-9A-Za-z.-]+)?$",
+      "default": "1.0.0"
+    },
+    "family": {
+      "type": "string",
+      "enum": ["dnd5e", "pathfinder", "cyberpunk", "custom"],
+      "default": "custom"
+    },
+    "edition": {
+      "type": "string",
+      "maxLength": 64
+    },
+    "status": {
+      "type": "string",
+      "enum": ["stable", "beta", "wip", "planned"],
+      "default": "beta"
+    },
+    "themeId": {
+      "type": "string",
+      "maxLength": 64
+    },
+    "author": {
+      "type": "string",
+      "maxLength": 200
+    },
+    "description": {
+      "type": "string",
+      "maxLength": 2000
+    },
+    "trackerFields": {
+      "type": "array",
+      "minItems": 1,
+      "items": { "$ref": "#/$defs/trackerField" },
+      "description": "Combat tracker fields and resource pools exposed by this system."
+    },
+    "actionEconomy": {
+      "$ref": "#/$defs/actionEconomy",
+      "description": "Action economy configuration for a combatant turn."
+    },
+    "diceFormula": {
+      "$ref": "#/$defs/diceFormula",
+      "description": "Core dice formulas used by the declarative rule engine."
+    },
+    "conditions": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/conditionDef" },
+      "description": "Status conditions defined by this system."
+    },
+    "terminology": {
+      "type": "object",
+      "required": ["ru", "en"],
+      "additionalProperties": false,
+      "properties": {
+        "ru": {
+          "type": "object",
+          "additionalProperties": { "type": "string" },
+          "description": "Russian UI terminology overrides."
+        },
+        "en": {
+          "type": "object",
+          "additionalProperties": { "type": "string" },
+          "description": "English UI terminology overrides."
+        }
+      },
+      "description": "Localized RU/EN terminology dictionary."
+    },
+    "supportedFeatures": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "spellSlots": { "type": "boolean" },
+        "weaponMastery": { "type": "boolean" },
+        "armorAblation": { "type": "boolean" },
+        "degreesOfSuccess": { "type": "boolean" },
+        "deathSaveTrack": { "type": "boolean" },
+        "humanityTrack": { "type": "boolean" }
+      }
+    }
+  },
+  "$defs": {
+    "localizedText": {
+      "type": "object",
+      "required": ["ru", "en"],
+      "additionalProperties": false,
+      "properties": {
+        "ru": { "type": "string", "minLength": 1 },
+        "en": { "type": "string", "minLength": 1 }
+      }
+    },
+    "trackerField": {
+      "type": "object",
+      "required": ["key", "label", "type"],
+      "additionalProperties": false,
+      "properties": {
+        "key": {
+          "type": "string",
+          "pattern": "^[a-zA-Z][a-zA-Z0-9_]*$"
+        },
+        "label": { "$ref": "#/$defs/localizedText" },
+        "type": {
+          "type": "string",
+          "enum": ["number", "pool", "track", "toggle", "text"]
+        },
+        "defaultValue": { "type": ["number", "string", "boolean"] },
+        "min": { "type": "number" },
+        "max": { "type": "number" },
+        "resetOn": {
+          "type": "string",
+          "enum": ["turn", "round", "encounter", "short_rest", "long_rest", "never"]
+        },
+        "showInHeader": { "type": "boolean", "default": false }
+      }
+    },
+    "actionEconomy": {
+      "oneOf": [
+        {
+          "type": "string",
+          "enum": [
+            "action_bonus_reaction",
+            "three_action",
+            "move_and_action",
+            "action_points"
+          ]
+        },
+        {
+          "type": "object",
+          "required": ["type"],
+          "additionalProperties": false,
+          "properties": {
+            "type": {
+              "type": "string",
+              "enum": [
+                "action_bonus_reaction",
+                "three_action",
+                "move_and_action",
+                "action_points"
+              ]
+            },
+            "pointsPerTurn": { "type": "integer", "minimum": 1 },
+            "slots": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "required": ["id", "label", "count"],
+                "additionalProperties": false,
+                "properties": {
+                  "id": { "type": "string", "minLength": 1 },
+                  "label": { "$ref": "#/$defs/localizedText" },
+                  "count": { "type": "integer", "minimum": 1 }
+                }
+              }
+            }
+          }
+        }
+      ]
+    },
+    "diceFormula": {
+      "oneOf": [
+        {
+          "type": "string",
+          "minLength": 2,
+          "description": "Default core roll formula (e.g. 1d20, 1d10, 2d6)."
+        },
+        {
+          "type": "object",
+          "required": ["initiative", "check"],
+          "additionalProperties": false,
+          "properties": {
+            "initiative": { "type": "string", "minLength": 2 },
+            "check": { "type": "string", "minLength": 2 },
+            "attack": { "type": "string", "minLength": 2 },
+            "damage": { "type": "string", "minLength": 2 },
+            "criticalMargin": { "type": "integer", "minimum": 1 }
+          }
+        }
+      ]
+    },
+    "conditionDef": {
+      "type": "object",
+      "required": ["id", "name"],
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "pattern": "^[a-z][a-z0-9_-]*$"
+        },
+        "name": { "$ref": "#/$defs/localizedText" },
+        "description": { "$ref": "#/$defs/localizedText" },
+        "maxLevel": { "type": "integer", "minimum": 1 },
+        "color": { "type": "string" },
+        "icon": { "type": "string" },
+        "modifiers": {
+          "type": "object",
+          "additionalProperties": true
+        }
+      }
+    }
+  }
+}

@@ -8,7 +8,6 @@ import {
   Layout,
   Search,
   AlertTriangle,
-  BookOpen,
   Wrench,
   BookMarked,
   FileSpreadsheet,
@@ -119,9 +118,6 @@ const TokenForgeModal = lazy(() =>
 const ProceduralMapModal = lazy(() =>
   import('./components/map/ProceduralMapModal').then((m) => ({ default: m.ProceduralMapModal }))
 );
-const WBWorkspace = lazy(() =>
-  import('./components/worldbuilding/WBWorkspace').then((m) => ({ default: m.WBWorkspace }))
-);
 const UpdateNotificationModal = lazy(() =>
   import('./components/common/UpdateNotificationModal').then((m) => ({
     default: m.UpdateNotificationModal,
@@ -134,7 +130,7 @@ if (typeof document !== 'undefined') {
   document.documentElement.setAttribute('data-system', initialTheme);
 }
 
-type WorkspaceMode = 'scene' | 'world' | 'workshop';
+type WorkspaceMode = 'scene' | 'workshop';
 type SceneLayoutMode = 'map' | 'split' | 'tracker';
 type ReferenceTab = 'bestiary' | 'statblock';
 
@@ -214,8 +210,6 @@ function MainApp() {
       } else if (detail === 'combat' || detail === 'tracker') {
         setActiveTab('scene');
         setSceneLayout('tracker');
-      } else if (detail === 'worldbuilding' || detail === 'world') {
-        setActiveTab('world');
       } else if (detail === 'scene' || detail === 'workshop') {
         setActiveTab(detail);
       }
@@ -236,7 +230,7 @@ function MainApp() {
   const [isSpotlightOpen, setIsSpotlightOpen] = useState(false);
   const [isHandoutsOpen, setIsHandoutsOpen] = useState(false);
 
-  // Global Ctrl+K / Ctrl+B / Ctrl+1..3 / Escape shortcuts
+  // Global Ctrl+K / Ctrl+B / Ctrl+1..2 / Escape shortcuts
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
@@ -249,9 +243,6 @@ function MainApp() {
         e.preventDefault();
         setActiveTab('scene');
       } else if ((e.ctrlKey || e.metaKey) && e.key === '2') {
-        e.preventDefault();
-        setActiveTab('world');
-      } else if ((e.ctrlKey || e.metaKey) && e.key === '3') {
         e.preventDefault();
         setActiveTab('workshop');
       } else if (e.key === 'Escape') {
@@ -434,16 +425,10 @@ function MainApp() {
       title: `${t('header.scene')} (Ctrl+1)`,
     },
     {
-      id: 'world',
-      label: t('header.world'),
-      icon: <BookOpen className="h-3.5 w-3.5" />,
-      title: `${t('header.world')} (Ctrl+2)`,
-    },
-    {
       id: 'workshop',
       label: t('header.workshop'),
       icon: <Wrench className="h-3.5 w-3.5" />,
-      title: `${t('header.workshop')} (Ctrl+3)`,
+      title: `${t('header.workshop')} (Ctrl+2)`,
     },
   ];
 
@@ -689,12 +674,6 @@ function MainApp() {
               </>
             )}
           </div>
-        </div>
-      ) : activeTab === 'world' ? (
-        <div className="flex flex-1 min-h-0 overflow-hidden bg-canvas">
-          <Suspense fallback={null}>
-            <WBWorkspace />
-          </Suspense>
         </div>
       ) : (
         <WorkshopView

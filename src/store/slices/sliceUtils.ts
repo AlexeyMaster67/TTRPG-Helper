@@ -41,8 +41,8 @@ export function createSnapshot(state: {
   activeEffects?: Record<string, any[]>;
 }, desc?: string): CombatSnapshot {
   return {
-    systemId: state.systemId || 'dnd5e_2024',
-    systemVersion: state.systemVersion || '2.0.0',
+    systemId: state.systemId || 'srd_5_2_1',
+    systemVersion: state.systemVersion || '1.0.0',
     combatants: JSON.parse(JSON.stringify(state.combatants)),
     currentTurnIndex: state.currentTurnIndex,
     roundCounter: state.roundCounter,

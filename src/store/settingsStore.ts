@@ -8,7 +8,7 @@ export interface SettingsState {
   language: 'en' | 'ru'; // default strictly 'en'
 
   // Multi-System Theme Settings
-  currentSystemId: string; // default: 'dnd5e_2024'
+  currentSystemId: string; // default: 'srd_5_2_1'
   themeBySystem: boolean; // default: true
   fallbackTheme: string; // default: 'dnd5e'
   globalTheme: string; // alias to fallbackTheme for specialist compatibility
@@ -41,13 +41,7 @@ export function resolveEffectiveTheme(
   }
 
   const id = (currentSystemId || '').toLowerCase().trim();
-  if (id.includes('cyberpunk') || id === 'cyberpunk-red') {
-    return 'cyberpunk-red';
-  }
-  if (id.includes('pathfinder') || id.includes('pf2e') || id === 'pathfinder2e') {
-    return 'pathfinder2e';
-  }
-  if (id.includes('dnd') || id === 'dnd5e' || id === 'dnd5e_2024') {
+  if (id.includes('srd') || id.includes('dnd') || id === 'dnd5e' || id === 'srd_5_2_1') {
     return 'dnd5e';
   }
 
@@ -100,7 +94,7 @@ const initialUiScale =
     ? initialSettings.uiScale
     : 100;
 
-const initialSystemId = initialSettings.currentSystemId || 'dnd5e_2024';
+const initialSystemId = initialSettings.currentSystemId || 'srd_5_2_1';
 const initialThemeBySystem =
   typeof initialSettings.themeBySystem === 'boolean'
     ? initialSettings.themeBySystem
@@ -148,7 +142,7 @@ export const useSettingsStore = create<SettingsState>((set, get, api) => {
   },
 
   setCurrentSystemId: (systemId: string) => {
-    const cleaned = systemId.trim() || 'dnd5e_2024';
+    const cleaned = systemId.trim() || 'srd_5_2_1';
     set({ currentSystemId: cleaned });
     saveStoredSettings({ currentSystemId: cleaned });
   },

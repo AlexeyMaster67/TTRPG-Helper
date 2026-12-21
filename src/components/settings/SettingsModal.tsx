@@ -265,8 +265,6 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, onClose })
 
   const themeOptions = [
     { id: 'dnd5e', name: t('settings.themeDnd5e'), swatchColor: '#e5b84b' },
-    { id: 'cyberpunk-red', name: t('settings.themeCyberpunk'), swatchColor: '#f2df0a' },
-    { id: 'pathfinder2e', name: t('settings.themePf2e'), swatchColor: '#c28f47' },
   ];
 
   const hotkeyRows = [

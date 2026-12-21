@@ -5,5 +5,3 @@
 
 export * from './registry';
 export * from './dnd5e';
-export * from './cyberpunk_red';
-export * from './pathfinder2e';

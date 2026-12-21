@@ -370,19 +370,19 @@ describe('useCombatStore Modular Slices Architecture', () => {
 
     it('enforces multi-system locking and safe campaign duplication', () => {
       const store = useCombatStore.getState();
-      expect(store.systemId).toBe('dnd5e_2024');
+      expect(store.systemId).toBe('srd_5_2_1');
 
       // In-place switch without force should fail if combatants exist
-      const lockRes = store.setSystemId('pathfinder2e', false);
+      const lockRes = store.setSystemId('custom_system', false);
       expect(lockRes.success).toBe(false);
-      expect(useCombatStore.getState().systemId).toBe('dnd5e_2024');
+      expect(useCombatStore.getState().systemId).toBe('srd_5_2_1');
 
       // Duplicate campaign creates standalone state without mutating original
-      const dupRes = store.duplicateCampaignInSystem('pathfinder2e');
+      const dupRes = store.duplicateCampaignInSystem('custom_system');
       expect(dupRes.success).toBe(true);
-      expect(dupRes.duplicatedState.systemId).toBe('pathfinder2e');
+      expect(dupRes.duplicatedState.systemId).toBe('custom_system');
       expect(dupRes.duplicatedState.combatants?.length).toBe(store.combatants.length);
-      expect(useCombatStore.getState().systemId).toBe('dnd5e_2024');
+      expect(useCombatStore.getState().systemId).toBe('srd_5_2_1');
     });
   });
 });

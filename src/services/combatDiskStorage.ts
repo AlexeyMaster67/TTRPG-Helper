@@ -38,8 +38,8 @@ export async function saveActiveCombatToDisk(data: {
   system_id?: string;
   system_version?: string;
 }): Promise<void> {
-  const sysId = data.systemId || data.system_id || 'dnd5e_2024';
-  const sysVer = data.systemVersion || data.system_version || '2.0.0';
+  const sysId = data.systemId || data.system_id || 'srd_5_2_1';
+  const sysVer = data.systemVersion || data.system_version || '1.0.0';
   const payload: ActiveCombatSaveData = {
     system_id: sysId,
     system_version: sysVer,

@@ -6,16 +6,31 @@
  * - encounters.json
  * - party.json
  *
- * If missing system_id, updates state to:
- * - system_id: 'dnd5e_2024'
- * - system_version: '2.0.0'
+ * If missing system_id or referencing an extracted legacy system, migrates state to:
+ * - system_id: 'srd_5_2_1'
+ * - system_version: '1.0.0'
  *
  * Before any file mutation, creates a timestamped safety backup in the backups/ directory.
- * Preserves 100% of combatants, party members, and custom attributes.
+ * Preserves 100% of combatants, party members, tokens, maps, and custom attributes.
  */
 
-export const DEFAULT_MIGRATION_SYSTEM_ID = 'dnd5e_2024';
-export const DEFAULT_MIGRATION_SYSTEM_VERSION = '2.0.0';
+export const DEFAULT_MIGRATION_SYSTEM_ID = 'srd_5_2_1';
+export const DEFAULT_MIGRATION_SYSTEM_VERSION = '1.0.0';
+
+export const EXTRACTED_LEGACY_SYSTEM_IDS = [
+  'dnd5e_2014',
+  'dnd5e_2024',
+  'pathfinder2e',
+  'pathfinder1e',
+  'cyberpunk_red',
+] as const;
+
+export function needsSystemMigration(systemId: unknown): boolean {
+  if (!systemId || typeof systemId !== 'string') return true;
+  const normalized = systemId.trim();
+  if (!normalized) return true;
+  return (EXTRACTED_LEGACY_SYSTEM_IDS as readonly string[]).includes(normalized);
+}
 
 export const TARGET_SAVE_FILES = [
   'combat_active.json',
@@ -68,51 +83,104 @@ async function loadNodeFsAndPath(): Promise<{ fs: NodeFsModule; path: NodePathMo
 /**
  * Pure migration logic for combat_active.json payload.
  */
-export function migrateCombatActiveData(data: any): { migrated: boolean; data: any } {
+export function migrateCombatActiveData(data: any): {
+  migrated: boolean;
+  migratedFromLegacySystem?: boolean;
+  previousSystemId?: string;
+  data: any;
+} {
   if (!data || typeof data !== 'object') {
     return { migrated: false, data };
   }
 
-  if (data.system_id && data.system_version) {
+  const rootSysId = data.system_id || data.systemId;
+  const rootNeedsSysMigration = needsSystemMigration(rootSysId);
+  const combatantsNeedMigration =
+    Array.isArray(data.combatants) &&
+    data.combatants.some(
+      (c: any) =>
+        needsSystemMigration(c?.system_id) ||
+        needsSystemMigration(c?.systemId) ||
+        !c?.system_version
+    );
+
+  if (!rootNeedsSysMigration && data.system_id && data.system_version && !combatantsNeedMigration) {
     return { migrated: false, data };
   }
 
+  const previousSystemId =
+    typeof rootSysId === 'string' && rootSysId.trim() ? rootSysId.trim() : undefined;
+  const migratedFromLegacySystem = Boolean(previousSystemId && rootNeedsSysMigration);
+
   const clone = JSON.parse(JSON.stringify(data));
-  clone.system_id = DEFAULT_MIGRATION_SYSTEM_ID;
-  clone.system_version = DEFAULT_MIGRATION_SYSTEM_VERSION;
-  clone.systemId = DEFAULT_MIGRATION_SYSTEM_ID;
-  clone.systemVersion = DEFAULT_MIGRATION_SYSTEM_VERSION;
+  if (rootNeedsSysMigration || !clone.system_id) {
+    clone.system_id = DEFAULT_MIGRATION_SYSTEM_ID;
+    clone.system_version = DEFAULT_MIGRATION_SYSTEM_VERSION;
+    clone.systemId = DEFAULT_MIGRATION_SYSTEM_ID;
+    clone.systemVersion = DEFAULT_MIGRATION_SYSTEM_VERSION;
+  } else if (!clone.system_version) {
+    clone.system_version = DEFAULT_MIGRATION_SYSTEM_VERSION;
+    clone.systemVersion = DEFAULT_MIGRATION_SYSTEM_VERSION;
+  }
 
   if (Array.isArray(clone.combatants)) {
     for (const c of clone.combatants) {
-      if (!c.system_id) {
+      if (needsSystemMigration(c.system_id)) {
         c.system_id = DEFAULT_MIGRATION_SYSTEM_ID;
         c.system_version = DEFAULT_MIGRATION_SYSTEM_VERSION;
       }
-      if (!c.systemId) {
-        c.systemId = c.system_id || DEFAULT_MIGRATION_SYSTEM_ID;
+      if (needsSystemMigration(c.systemId)) {
+        c.systemId = DEFAULT_MIGRATION_SYSTEM_ID;
+        c.systemVersion = DEFAULT_MIGRATION_SYSTEM_VERSION;
+      }
+      if (!c.system_version) {
+        c.system_version = DEFAULT_MIGRATION_SYSTEM_VERSION;
+      }
+      if (!c.systemVersion) {
         c.systemVersion = c.system_version || DEFAULT_MIGRATION_SYSTEM_VERSION;
       }
     }
   }
 
-  return { migrated: true, data: clone };
+  return {
+    migrated: true,
+    migratedFromLegacySystem,
+    previousSystemId,
+    data: clone,
+  };
 }
 
 /**
  * Pure migration logic for encounters.json payload.
  */
-export function migrateEncountersData(data: any): { migrated: boolean; data: any } {
+export function migrateEncountersData(data: any): {
+  migrated: boolean;
+  migratedFromLegacySystem?: boolean;
+  data: any;
+} {
   if (!data) return { migrated: false, data };
 
   if (Array.isArray(data)) {
-    const needsMigration = data.some((enc) => !enc.system_id);
+    const needsMigration = data.some(
+      (enc) =>
+        needsSystemMigration(enc?.system_id) ||
+        needsSystemMigration(enc?.systemId) ||
+        (Array.isArray(enc?.combatants) &&
+          enc.combatants.some(
+            (c: any) => needsSystemMigration(c?.system_id) || needsSystemMigration(c?.systemId)
+          ))
+    );
     if (!needsMigration) {
       return { migrated: false, data };
     }
+    const migratedFromLegacySystem = data.some(
+      (enc) =>
+        typeof enc?.system_id === 'string' &&
+        needsSystemMigration(enc.system_id)
+    );
     const clone = JSON.parse(JSON.stringify(data));
     for (const enc of clone) {
-      if (!enc.system_id) {
+      if (needsSystemMigration(enc.system_id) || needsSystemMigration(enc.systemId)) {
         enc.system_id = DEFAULT_MIGRATION_SYSTEM_ID;
         enc.system_version = DEFAULT_MIGRATION_SYSTEM_VERSION;
         enc.systemId = DEFAULT_MIGRATION_SYSTEM_ID;
@@ -120,36 +188,47 @@ export function migrateEncountersData(data: any): { migrated: boolean; data: any
       }
       if (Array.isArray(enc.combatants)) {
         for (const c of enc.combatants) {
-          if (!c.system_id) {
+          if (needsSystemMigration(c.system_id) || needsSystemMigration(c.systemId)) {
             c.system_id = DEFAULT_MIGRATION_SYSTEM_ID;
             c.system_version = DEFAULT_MIGRATION_SYSTEM_VERSION;
-          }
-          if (!c.systemId) {
-            c.systemId = c.system_id || DEFAULT_MIGRATION_SYSTEM_ID;
-            c.systemVersion = c.system_version || DEFAULT_MIGRATION_SYSTEM_VERSION;
+            c.systemId = DEFAULT_MIGRATION_SYSTEM_ID;
+            c.systemVersion = DEFAULT_MIGRATION_SYSTEM_VERSION;
           }
         }
       }
     }
-    return { migrated: true, data: clone };
+    return { migrated: true, migratedFromLegacySystem, data: clone };
   }
 
   if (typeof data === 'object') {
-    if (data.system_id && data.system_version) {
+    const rootSysId = data.system_id || data.systemId;
+    const rootNeedsMigration = needsSystemMigration(rootSysId) || !data.system_version;
+    const subNeedsCheck = Array.isArray(data.encounters);
+    if (!rootNeedsMigration && !subNeedsCheck) {
       return { migrated: false, data };
     }
     const clone = JSON.parse(JSON.stringify(data));
-    clone.system_id = DEFAULT_MIGRATION_SYSTEM_ID;
-    clone.system_version = DEFAULT_MIGRATION_SYSTEM_VERSION;
-    clone.systemId = DEFAULT_MIGRATION_SYSTEM_ID;
-    clone.systemVersion = DEFAULT_MIGRATION_SYSTEM_VERSION;
+    let migrated = false;
+    let migratedFromLegacySystem = false;
+    if (rootNeedsMigration) {
+      migrated = true;
+      if (typeof rootSysId === 'string' && needsSystemMigration(rootSysId)) {
+        migratedFromLegacySystem = true;
+      }
+      clone.system_id = DEFAULT_MIGRATION_SYSTEM_ID;
+      clone.system_version = DEFAULT_MIGRATION_SYSTEM_VERSION;
+      clone.systemId = DEFAULT_MIGRATION_SYSTEM_ID;
+      clone.systemVersion = DEFAULT_MIGRATION_SYSTEM_VERSION;
+    }
     if (Array.isArray(clone.encounters)) {
       const subRes = migrateEncountersData(clone.encounters);
       if (subRes.migrated) {
         clone.encounters = subRes.data;
+        migrated = true;
+        if (subRes.migratedFromLegacySystem) migratedFromLegacySystem = true;
       }
     }
-    return { migrated: true, data: clone };
+    return { migrated, migratedFromLegacySystem, data: migrated ? clone : data };
   }
 
   return { migrated: false, data };
@@ -158,42 +237,65 @@ export function migrateEncountersData(data: any): { migrated: boolean; data: any
 /**
  * Pure migration logic for party.json payload.
  */
-export function migratePartyData(data: any): { migrated: boolean; data: any } {
+export function migratePartyData(data: any): {
+  migrated: boolean;
+  migratedFromLegacySystem?: boolean;
+  data: any;
+} {
   if (!data) return { migrated: false, data };
 
   if (Array.isArray(data)) {
-    const needsMigration = data.some((member) => !member.system_id);
+    const needsMigration = data.some(
+      (member) => needsSystemMigration(member?.system_id) || needsSystemMigration(member?.systemId)
+    );
     if (!needsMigration) {
       return { migrated: false, data };
     }
+    const migratedFromLegacySystem = data.some(
+      (member) =>
+        typeof member?.system_id === 'string' && needsSystemMigration(member.system_id)
+    );
     const clone = JSON.parse(JSON.stringify(data));
     for (const member of clone) {
-      if (!member.system_id) {
+      if (needsSystemMigration(member.system_id) || needsSystemMigration(member.systemId)) {
         member.system_id = DEFAULT_MIGRATION_SYSTEM_ID;
         member.system_version = DEFAULT_MIGRATION_SYSTEM_VERSION;
         member.systemId = DEFAULT_MIGRATION_SYSTEM_ID;
         member.systemVersion = DEFAULT_MIGRATION_SYSTEM_VERSION;
       }
     }
-    return { migrated: true, data: clone };
+    return { migrated: true, migratedFromLegacySystem, data: clone };
   }
 
   if (typeof data === 'object') {
-    if (data.system_id && data.system_version) {
+    const rootSysId = data.system_id || data.systemId;
+    const rootNeedsMigration = needsSystemMigration(rootSysId) || !data.system_version;
+    const subNeedsCheck = Array.isArray(data.members);
+    if (!rootNeedsMigration && !subNeedsCheck) {
       return { migrated: false, data };
     }
     const clone = JSON.parse(JSON.stringify(data));
-    clone.system_id = DEFAULT_MIGRATION_SYSTEM_ID;
-    clone.system_version = DEFAULT_MIGRATION_SYSTEM_VERSION;
-    clone.systemId = DEFAULT_MIGRATION_SYSTEM_ID;
-    clone.systemVersion = DEFAULT_MIGRATION_SYSTEM_VERSION;
+    let migrated = false;
+    let migratedFromLegacySystem = false;
+    if (rootNeedsMigration) {
+      migrated = true;
+      if (typeof rootSysId === 'string' && needsSystemMigration(rootSysId)) {
+        migratedFromLegacySystem = true;
+      }
+      clone.system_id = DEFAULT_MIGRATION_SYSTEM_ID;
+      clone.system_version = DEFAULT_MIGRATION_SYSTEM_VERSION;
+      clone.systemId = DEFAULT_MIGRATION_SYSTEM_ID;
+      clone.systemVersion = DEFAULT_MIGRATION_SYSTEM_VERSION;
+    }
     if (Array.isArray(clone.members)) {
       const subRes = migratePartyData(clone.members);
       if (subRes.migrated) {
         clone.members = subRes.data;
+        migrated = true;
+        if (subRes.migratedFromLegacySystem) migratedFromLegacySystem = true;
       }
     }
-    return { migrated: true, data: clone };
+    return { migrated, migratedFromLegacySystem, data: migrated ? clone : data };
   }
 
   return { migrated: false, data };

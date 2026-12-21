@@ -1,0 +1,93 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://ttrpg-helper.app/schemas/manifest.schema.json",
+  "title": "TTRPG Helper .ttrpgh Archive Manifest",
+  "description": "Schema for manifest.json inside a .ttrpgh package archive (schemaVersion 2, backward compatible with v1).",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["id", "name", "version", "schemaVersion", "packageType"],
+  "properties": {
+    "id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128,
+      "pattern": "^[a-zA-Z0-9][a-zA-Z0-9._-]*$",
+      "description": "Unique package identifier."
+    },
+    "name": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 200,
+      "description": "Human-readable package name."
+    },
+    "version": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 64,
+      "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+(?:[-+][0-9A-Za-z.-]+)?$",
+      "description": "Semantic version string (e.g. 1.0.0)."
+    },
+    "schemaVersion": {
+      "type": "integer",
+      "enum": [1, 2],
+      "default": 2,
+      "description": "Manifest schema version. Version 2 is current; version 1 is accepted for backward compatibility."
+    },
+    "packageType": {
+      "type": "string",
+      "enum": [
+        "content",
+        "system",
+        "module",
+        "theme",
+        "plugin",
+        "character",
+        "campaign"
+      ],
+      "description": "Package classification. Primary plugin types are content, system, module, and theme; plugin, character, and campaign are supported for compatibility."
+    },
+    "author": {
+      "type": "string",
+      "maxLength": 200,
+      "description": "Package author or maintainer."
+    },
+    "description": {
+      "type": "string",
+      "maxLength": 2000,
+      "description": "Short summary of what the package provides."
+    },
+    "entry": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 256,
+      "pattern": "^(?!\\/|\\\\|[a-zA-Z]:)(?!.*\\.\\.).+\\.json$",
+      "description": "Relative path to the primary JSON payload inside the archive (e.g. plugin.json, system.json, module.json, compendium.json)."
+    },
+    "assets": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 512,
+        "pattern": "^(?!\\/|\\\\|[a-zA-Z]:)(?!.*\\.\\.)assets/.+$"
+      },
+      "uniqueItems": true,
+      "description": "Optional list of safe relative asset paths bundled under assets/."
+    },
+    "minAppVersion": {
+      "type": "string",
+      "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+(?:[-+][0-9A-Za-z.-]+)?$",
+      "description": "Minimum TTRPG Helper application version required to load this package."
+    },
+    "license": {
+      "type": "string",
+      "maxLength": 128,
+      "description": "SPDX license identifier or short license name (e.g. CC-BY-4.0, MIT, ORC)."
+    },
+    "createdAt": {
+      "type": "string",
+      "format": "date-time",
+      "description": "ISO 8601 UTC creation timestamp."
+    }
+  }
+}

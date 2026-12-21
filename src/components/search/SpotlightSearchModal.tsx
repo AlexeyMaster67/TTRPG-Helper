@@ -10,7 +10,6 @@ import {
   Plus,
   Copy,
   Check,
-  FileText,
   Swords,
   X,
   ArrowUp,
@@ -22,8 +21,6 @@ import { ParsedMonster, ParsedSpell, ParsedItem } from '../../types/database';
 import { CONDITIONS_2024_DATA, ConditionInfo } from '../../engine/conditions';
 import { DND_2024_RULES, Dnd2024RuleItem } from '../../data/dnd2024Rules';
 import { useCombatStore } from '../../store/combatStore';
-import { useWBStore } from '../../store/wbStore';
-import { usePartyStore } from '../../store/partyStore';
 import {
   cleanRussianText,
   formatSpeed,
@@ -171,14 +168,12 @@ export function SpotlightSearchModal({ isOpen, onClose }: SpotlightSearchModalPr
   const [selectedIndex, setSelectedIndex] = useState(0);
   const [isLoading, setIsLoading] = useState(false);
   const [copied, setCopied] = useState(false);
-  const [addedToNotes, setAddedToNotes] = useState(false);
   const [addedToCombat, setAddedToCombat] = useState(false);
 
   const inputRef = useRef<HTMLInputElement>(null);
   const resultsContainerRef = useRef<HTMLDivElement>(null);
   const addedToCombatTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const copiedTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const addedToNotesTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const addCombatant = useCombatStore((s) => s.addCombatant);
 
   useEffect(() => {
@@ -190,10 +185,6 @@ export function SpotlightSearchModal({ isOpen, onClose }: SpotlightSearchModalPr
       if (copiedTimerRef.current !== null) {
         clearTimeout(copiedTimerRef.current);
         copiedTimerRef.current = null;
-      }
-      if (addedToNotesTimerRef.current !== null) {
-        clearTimeout(addedToNotesTimerRef.current);
-        addedToNotesTimerRef.current = null;
       }
     };
   }, []);
@@ -418,43 +409,6 @@ export function SpotlightSearchModal({ isOpen, onClose }: SpotlightSearchModalPr
     }, 2000);
   };
 
-  const handleAddToNotes = async () => {
-    if (!activeResult) return;
-    try {
-      const snippet = buildMarkdownSnippet(activeResult, language, t);
-      const wb = useWBStore.getState();
-
-      if (!wb.vaultPath) {
-        await wb.initVault();
-      }
-
-      const currentState = useWBStore.getState();
-      const displayTitle = getDisplayTitle(activeResult, language) || t('search.insertedNoteTitle');
-
-      if (currentState.activeNoteId && currentState.notes[currentState.activeNoteId]) {
-        const base = currentState.activeNoteContent.trimEnd();
-        const nextContent = base ? `${base}\n\n${snippet}\n` : `${snippet}\n`;
-        currentState.updateActiveContent(nextContent);
-        await currentState.saveActiveNote();
-      } else {
-        const entityType = activeResult.type === 'item' ? 'item' : 'lore';
-        await currentState.createNote('', displayTitle, entityType, snippet);
-      }
-
-      usePartyStore.getState().showToast(t('search.insertedToNotesToast', { title: displayTitle }));
-      setAddedToNotes(true);
-      if (addedToNotesTimerRef.current !== null) {
-        clearTimeout(addedToNotesTimerRef.current);
-      }
-      addedToNotesTimerRef.current = setTimeout(() => {
-        setAddedToNotes(false);
-        addedToNotesTimerRef.current = null;
-      }, 2000);
-    } catch (err) {
-      console.warn('[SpotlightSearchModal] Failed to insert note:', err);
-    }
-  };
-
   const categoryTabs: TabItem<SpotlightCategory>[] = [
     { id: 'all', label: t('search.allCategories'), icon: <Sparkles className="h-3.5 w-3.5" /> },
     { id: 'monster', label: t('search.monsters'), icon: <Swords className="h-3.5 w-3.5" /> },
@@ -615,22 +569,6 @@ export function SpotlightSearchModal({ isOpen, onClose }: SpotlightSearchModalPr
                       {addedToCombat ? t('search.added') : t('search.toCombat')}
                     </Button>
                   )}
-
-                  <Button
-                    variant="secondary"
-                    size="xs"
-                    onClick={handleAddToNotes}
-                    title={t('search.toNotesTitle')}
-                    icon={
-                      addedToNotes ? (
-                        <Check className="h-3.5 w-3.5 text-semantic-heal" />
-                      ) : (
-                        <FileText className="h-3.5 w-3.5 text-accent" />
-                      )
-                    }
-                  >
-                    {addedToNotes ? t('search.inNotes') : t('search.toNotes')}
-                  </Button>
 
                   <Button
                     variant="secondary"

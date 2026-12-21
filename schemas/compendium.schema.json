@@ -1,0 +1,243 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://ttrpg-helper.app/schemas/compendium.schema.json",
+  "title": "TTRPG Helper Compendium Content Pack",
+  "description": "Formal JSON Schema describing monsters, spells, items, encounters, active effects, and map stamps inside a .ttrpgh compendium or content plugin.",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "id": { "type": "string", "minLength": 1 },
+    "name": { "type": "string", "minLength": 1 },
+    "version": { "type": "string", "minLength": 1 },
+    "author": { "type": "string" },
+    "description": { "type": "string" },
+    "monsters": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/monster" }
+    },
+    "spells": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/spell" }
+    },
+    "items": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/item" }
+    },
+    "magicItems": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/item" }
+    },
+    "encounters": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/encounter" }
+    },
+    "effects": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/effect" }
+    },
+    "stamps": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/stamp" }
+    },
+    "trinkets": {
+      "type": "array",
+      "items": { "type": "string", "minLength": 1 }
+    },
+    "rulesNotes": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/ruleNote" }
+    }
+  },
+  "$defs": {
+    "namedFeature": {
+      "type": "object",
+      "required": ["name", "desc"],
+      "additionalProperties": true,
+      "properties": {
+        "name": { "type": "string", "minLength": 1 },
+        "desc": { "type": "string" }
+      }
+    },
+    "monster": {
+      "type": "object",
+      "required": ["id", "name_en", "name_ru"],
+      "additionalProperties": true,
+      "properties": {
+        "id": { "type": "string", "minLength": 1 },
+        "name_en": { "type": "string", "minLength": 1 },
+        "name_ru": { "type": "string", "minLength": 1 },
+        "size": { "type": "string" },
+        "size_ru": { "type": "string" },
+        "creature_type": { "type": "string" },
+        "creature_type_ru": { "type": "string" },
+        "alignment": { "type": "string" },
+        "ac": { "type": "number", "minimum": 0 },
+        "hp_average": { "type": "number", "minimum": 0 },
+        "hp_formula": { "type": "string" },
+        "speed": { "type": "string" },
+        "init_bonus": { "type": "number" },
+        "passive_init": { "type": "number" },
+        "cr": { "type": ["string", "number"] },
+        "xp": { "type": "number", "minimum": 0 },
+        "pb": { "type": "number", "minimum": 0 },
+        "str": { "type": "number" },
+        "dex": { "type": "number" },
+        "con": { "type": "number" },
+        "intellect": { "type": "number" },
+        "wis": { "type": "number" },
+        "cha": { "type": "number" },
+        "saves": {
+          "type": "object",
+          "additionalProperties": { "type": ["number", "string"] }
+        },
+        "skills": {
+          "type": "object",
+          "additionalProperties": { "type": ["number", "string"] }
+        },
+        "damage_vulnerabilities": { "type": "string" },
+        "damage_resistances": { "type": "string" },
+        "damage_immunities": { "type": "string" },
+        "condition_immunities": { "type": "string" },
+        "senses": { "type": "string" },
+        "languages": { "type": "string" },
+        "traits": { "type": "array", "items": { "$ref": "#/$defs/namedFeature" } },
+        "actions": { "type": "array", "items": { "$ref": "#/$defs/namedFeature" } },
+        "bonus_actions": { "type": "array", "items": { "$ref": "#/$defs/namedFeature" } },
+        "reactions": { "type": "array", "items": { "$ref": "#/$defs/namedFeature" } },
+        "legendary_actions": { "type": "array", "items": { "$ref": "#/$defs/namedFeature" } },
+        "spells": { "type": "array", "items": { "type": "string" } },
+        "source": { "type": "string" },
+        "is_srd": { "type": "boolean" },
+        "is_custom": { "type": "boolean" }
+      }
+    },
+    "spell": {
+      "type": "object",
+      "required": ["id", "name_en", "name_ru", "level", "school"],
+      "additionalProperties": true,
+      "properties": {
+        "id": { "type": "string", "minLength": 1 },
+        "name_en": { "type": "string", "minLength": 1 },
+        "name_ru": { "type": "string", "minLength": 1 },
+        "level": { "type": "integer", "minimum": 0, "maximum": 9 },
+        "school": { "type": "string", "minLength": 1 },
+        "school_ru": { "type": "string" },
+        "casting_time_ru": { "type": "string" },
+        "range_ru": { "type": "string" },
+        "duration_ru": { "type": "string" },
+        "description_ru": { "type": "string" },
+        "description_en": { "type": ["string", "null"] },
+        "higher_levels_ru": { "type": ["string", "null"] },
+        "classes": { "type": "array", "items": { "type": "string" } },
+        "components_v": { "type": "boolean" },
+        "components_s": { "type": "boolean" },
+        "components_m": { "type": "boolean" },
+        "materials_ru": { "type": ["string", "null"] },
+        "materials_consumed": { "type": "boolean" },
+        "materials_cost_gp": { "type": ["number", "null"] },
+        "concentration": { "type": "boolean" },
+        "is_ritual": { "type": "boolean" },
+        "source": { "type": "string" },
+        "is_srd": { "type": "boolean" }
+      }
+    },
+    "item": {
+      "type": "object",
+      "required": ["name", "type", "desc"],
+      "additionalProperties": false,
+      "properties": {
+        "id": { "type": "string", "minLength": 1 },
+        "name": { "type": "string", "minLength": 1 },
+        "name_ru": { "type": "string" },
+        "type": { "type": "string", "minLength": 1 },
+        "rarity": {
+          "type": "string",
+          "enum": ["common", "uncommon", "rare", "very_rare", "legendary", "artifact"]
+        },
+        "attunement": { "type": "boolean" },
+        "weight": { "type": "number", "minimum": 0 },
+        "cost": { "type": "string" },
+        "desc": { "type": "string" },
+        "source": { "type": "string" }
+      }
+    },
+    "encounter": {
+      "type": "object",
+      "required": ["id", "name", "combatants"],
+      "additionalProperties": true,
+      "properties": {
+        "id": { "type": "string", "minLength": 1 },
+        "name": { "type": "string", "minLength": 1 },
+        "folder": { "type": "string" },
+        "description": { "type": "string" },
+        "createdAt": { "type": "number" },
+        "combatants": {
+          "type": "array",
+          "items": { "type": "object" }
+        }
+      }
+    },
+    "effect": {
+      "type": "object",
+      "required": ["id", "name"],
+      "additionalProperties": true,
+      "properties": {
+        "id": { "type": "string", "minLength": 1 },
+        "name": { "type": "string", "minLength": 1 },
+        "name_en": { "type": "string" },
+        "durationRounds": { "type": "integer", "minimum": 0 },
+        "source": { "type": "string" },
+        "modifiers": {
+          "type": "object",
+          "additionalProperties": true,
+          "properties": {
+            "acBonus": { "type": "number" },
+            "attackBonus": { "type": "number" },
+            "damageBonus": { "type": "number" },
+            "saveBonus": { "type": "number" },
+            "speedBonus": { "type": "number" },
+            "initBonus": { "type": "number" }
+          }
+        }
+      }
+    },
+    "stamp": {
+      "type": "object",
+      "required": ["id", "category", "labelKey", "paths"],
+      "additionalProperties": false,
+      "properties": {
+        "id": { "type": "string", "minLength": 1 },
+        "category": { "type": "string", "minLength": 1 },
+        "labelKey": { "type": "string", "minLength": 1 },
+        "defaultScale": { "type": "number", "exclusiveMinimum": 0 },
+        "viewBox": { "type": "number", "exclusiveMinimum": 0 },
+        "paths": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "required": ["d"],
+            "additionalProperties": false,
+            "properties": {
+              "d": { "type": "string", "minLength": 1 },
+              "fill": { "type": "string" },
+              "stroke": { "type": "string" },
+              "strokeWidth": { "type": "number", "minimum": 0 },
+              "closed": { "type": "boolean" },
+              "opacity": { "type": "number", "minimum": 0, "maximum": 1 }
+            }
+          }
+        }
+      }
+    },
+    "ruleNote": {
+      "type": "object",
+      "required": ["title", "summary"],
+      "additionalProperties": false,
+      "properties": {
+        "title": { "type": "string", "minLength": 1 },
+        "summary": { "type": "string", "minLength": 1 }
+      }
+    }
+  }
+}

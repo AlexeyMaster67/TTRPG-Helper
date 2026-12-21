@@ -50,9 +50,6 @@ const FAMILY_LABEL_KEYS: Record<SystemFamily, string> = {
 
 const SYS_DESC_KEYS: Record<string, string> = {
   srd_5_2_1: 'settings.sysDescSrd521',
-  pathfinder2e: 'settings.sysDescPf2e',
-  pathfinder1e: 'settings.sysDescPf1e',
-  cyberpunk_red: 'settings.sysDescCyberpunk',
   custom_system: 'settings.sysDescCustom',
 };
 
@@ -81,8 +78,8 @@ export function SystemSelectionPanel({
   const [feedbackMessage, setFeedbackMessage] = useState<{ type: 'success' | 'warn'; text: string } | null>(null);
   const [selectedFamily, setSelectedFamily] = useState<string>('all');
 
-  const allSystems = getAllSystems().filter((sys) => sys.id !== 'dnd5e_2014' && sys.id !== 'dnd5e_2024');
-  const families: SystemFamily[] = ['dnd5e', 'pathfinder', 'cyberpunk', 'custom'];
+  const allSystems = getAllSystems();
+  const families: SystemFamily[] = Array.from(new Set(allSystems.map((sys) => sys.family)));
 
   const getLocalizedSysName = (sys: SystemMetadata) => {
     if (sys.id === 'custom_system') return t('systemNames.custom');

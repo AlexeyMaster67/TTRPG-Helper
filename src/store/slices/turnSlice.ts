@@ -394,8 +394,8 @@ export const createTurnSlice: StateCreator<
           : activeId;
 
       const newState = {
-        systemId: savedSessionData.systemId || savedSessionData.system_id || 'dnd5e_2024',
-        systemVersion: savedSessionData.systemVersion || savedSessionData.system_version || '2.0.0',
+        systemId: savedSessionData.systemId || savedSessionData.system_id || 'srd_5_2_1',
+        systemVersion: savedSessionData.systemVersion || savedSessionData.system_version || '1.0.0',
         combatants: sanitizedCombatants,
         currentTurnIndex: newTurnIndex,
         roundCounter: savedSessionData.roundCounter || 1,

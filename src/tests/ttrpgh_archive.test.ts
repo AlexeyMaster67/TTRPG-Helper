@@ -8,6 +8,11 @@ import {
   parseTtrpghArchiveBytes,
   parseTtrpghOrJsonFile,
   TTRPGH_ARCHIVE_SCHEMA_VERSION,
+  TTRPGH_FORBIDDEN_EXTENSIONS,
+  TTRPGH_MAX_ARCHIVE_BYTES,
+  TTRPGH_MAX_FILE_BYTES,
+  TTRPGH_SCHEMA_VERSION,
+  validateArchiveSecurity,
 } from '../services/ttrpghArchiveService';
 import { createPluginTemplate, TtrpgPluginManifest } from '../services/pluginService';
 
@@ -196,5 +201,82 @@ describe('.ttrpgh Plain ZIP Archive Format', () => {
     badManifestZip.file('plugin.json', JSON.stringify({}));
     const badManifestBytes = await badManifestZip.generateAsync({ type: 'uint8array' });
     await expect(parseTtrpghArchiveBytes(badManifestBytes)).rejects.toThrow(/packageType/i);
+  });
+
+  it('uses schemaVersion 2 and supports module packageType round-trip', async () => {
+    expect(TTRPGH_SCHEMA_VERSION).toBe(2);
+    expect(TTRPGH_ARCHIVE_SCHEMA_VERSION).toBe(2);
+
+    const modPlugin = makePlugin({
+      id: 'gm-notes-module',
+      name: 'GM Notes Module',
+      packageType: 'module',
+      panels: [{ id: 'gm-notes-panel', title: 'GM Notes', titleRu: 'Заметки Мастера', placement: 'tab' }],
+    });
+
+    const blob = await exportPluginToTtrpghBlob(modPlugin);
+    const bytes = new Uint8Array(await blob.arrayBuffer());
+    const rawZip = await JSZip.loadAsync(bytes);
+    expect(rawZip.file('module.json')).not.toBeNull();
+
+    const parsed = await parseTtrpghArchiveBytes(bytes);
+    expect(parsed.packageType).toBe('module');
+    expect(parsed.manifest.packageType).toBe('module');
+    expect(parsed.manifest.schemaVersion).toBe(2);
+    expect((parsed.payload as TtrpgPluginManifest).panels?.[0].id).toBe('gm-notes-panel');
+  });
+
+  it('blocks forbidden executable extensions, zip-slip paths, and oversized archives', async () => {
+    // Allowed safe entries pass without throwing
+    expect(() =>
+      validateArchiveSecurity(
+        [
+          { path: 'manifest.json', size: 512 },
+          { path: 'module.json', size: 1024 },
+          { path: 'assets/tokens/goblin.png', size: 2048 },
+        ],
+        4096
+      )
+    ).not.toThrow();
+
+    // Every forbidden extension is blocked (case-insensitive)
+    for (const ext of TTRPGH_FORBIDDEN_EXTENSIONS) {
+      expect(() =>
+        validateArchiveSecurity([{ path: `assets/payload${ext.toUpperCase()}` }])
+      ).toThrow(/forbidden file extension/i);
+    }
+
+    // Zip-slip and absolute path attacks are blocked
+    const unsafePaths = [
+      '../evil.json',
+      'assets/../../secret.txt',
+      '..\\windows\\system32\\evil.dll',
+      '/etc/passwd',
+      '\\server\\share\\file.json',
+      'C:\\Windows\\System32\\cmd.exe',
+      'assets/bad\0name.png',
+    ];
+    for (const badPath of unsafePaths) {
+      expect(() => validateArchiveSecurity([{ path: badPath }])).toThrow(/security violation/i);
+    }
+
+    // Size limits
+    expect(() => validateArchiveSecurity([], TTRPGH_MAX_ARCHIVE_BYTES + 1)).toThrow(
+      /archive size/i
+    );
+    expect(() =>
+      validateArchiveSecurity([{ path: 'assets/huge.png', size: TTRPGH_MAX_FILE_BYTES + 1 }])
+    ).toThrow(/maximum size/i);
+
+    // End-to-end parseTtrpghArchiveBytes blocks .exe inside ZIP
+    const exeZip = new JSZip();
+    exeZip.file(
+      'manifest.json',
+      JSON.stringify({ id: 'bad-exe', name: 'Bad Exe', packageType: 'module', schemaVersion: 2 })
+    );
+    exeZip.file('module.json', JSON.stringify({ id: 'bad-exe', name: 'Bad Exe' }));
+    exeZip.file('assets/malware.exe', new Uint8Array([0x4d, 0x5a]));
+    const exeBytes = await exeZip.generateAsync({ type: 'uint8array' });
+    await expect(parseTtrpghArchiveBytes(exeBytes)).rejects.toThrow(/forbidden file extension/i);
   });
 });

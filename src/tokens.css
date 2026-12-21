@@ -124,81 +124,13 @@
 }
 
 /* ==========================================================================
-   SYSTEM 1: D&D 5e / 2024 (MATTE GOLD)
+   SYSTEM 1: SRD 5.2.1 / D&D 5e (MATTE GOLD)
    ========================================================================== */
 html[data-system="dnd5e"],
-html[data-system="dnd5e_2024"],
+html[data-system="srd_5_2_1"],
 [data-system="dnd5e"],
-[data-system="dnd5e_2024"] {
+[data-system="srd_5_2_1"] {
   --theme-id: 'dnd5e';
-}
-
-/* ==========================================================================
-   SYSTEM 2: CYBERPUNK RED (TACTICAL YELLOW + SUBTLE CYAN FOCUS, NO SCANLINES)
-   ========================================================================== */
-html[data-system="cyberpunk-red"],
-[data-system="cyberpunk-red"] {
-  --theme-id: 'cyberpunk-red';
-
-  --bg-canvas: #0a0b0e;
-  --bg-canvas-subtle: #0d0f14;
-  --bg-surface: #101218;
-  --bg-surface-solid: #101218;
-  --bg-surface-translucent: rgba(16, 18, 24, 0.90);
-  --bg-elevated: #161922;
-  --bg-hover: #1e222e;
-  --bg-active: #262b3b;
-  --bg-overlay: rgba(5, 6, 9, 0.76);
-
-  --border-hairline: rgba(255, 255, 255, 0.09);
-  --border-strong: rgba(255, 255, 255, 0.18);
-  --border-accent: rgba(242, 223, 10, 0.38);
-
-  --accent: #f2df0a;
-  --accent-hover: #f7e840;
-  --accent-active: #d4c205;
-  --accent-text: #0a0b0e;
-  --accent-subtle: rgba(242, 223, 10, 0.13);
-  --focus-ring: rgba(34, 211, 238, 0.55);
-
-  --accent-cyan: #22d3ee;
-  --accent-magenta: #f43f5e;
-  --text-gold-light: #faf078;
-
-  --font-heading: 'JetBrains Mono', 'Manrope', 'Inter', sans-serif;
-}
-
-/* ==========================================================================
-   SYSTEM 3: PATHFINDER 2e (SLATE & MUTED BRONZE)
-   ========================================================================== */
-html[data-system="pathfinder2e"],
-[data-system="pathfinder2e"] {
-  --theme-id: 'pathfinder2e';
-
-  --bg-canvas: #0b0f11;
-  --bg-canvas-subtle: #0e1417;
-  --bg-surface: #11171a;
-  --bg-surface-solid: #11171a;
-  --bg-surface-translucent: rgba(17, 23, 26, 0.90);
-  --bg-elevated: #172024;
-  --bg-hover: #1e292e;
-  --bg-active: #25333a;
-  --bg-overlay: rgba(6, 10, 12, 0.74);
-
-  --border-hairline: rgba(255, 255, 255, 0.08);
-  --border-strong: rgba(194, 143, 71, 0.24);
-  --border-accent: rgba(194, 143, 71, 0.38);
-
-  --accent: #c28f47;
-  --accent-hover: #d1a05a;
-  --accent-active: #a67633;
-  --accent-text: #0b0f11;
-  --accent-subtle: rgba(194, 143, 71, 0.13);
-  --focus-ring: rgba(194, 143, 71, 0.45);
-
-  --accent-burgundy: #852233;
-  --accent-parchment: #e8dcc4;
-  --text-gold-light: #e7c593;
 }
 
 /* ==========================================================================

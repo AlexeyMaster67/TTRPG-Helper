@@ -16,8 +16,8 @@ export const createPersistenceSlice: StateCreator<
   redoStack: [],
   combatLog: [],
   isCombatLogOpen: false,
-  systemId: 'dnd5e_2024',
-  systemVersion: '2.0.0',
+  systemId: 'srd_5_2_1',
+  systemVersion: '1.0.0',
 
   setCombatLogOpen: (open) => set({ isCombatLogOpen: open }),
 
@@ -108,10 +108,10 @@ export const createPersistenceSlice: StateCreator<
     return JSON.stringify(
       {
         version: '2.0',
-        system_id: systemId || 'dnd5e_2024',
-        system_version: systemVersion || '2.0.0',
-        systemId: systemId || 'dnd5e_2024',
-        systemVersion: systemVersion || '2.0.0',
+        system_id: systemId || 'srd_5_2_1',
+        system_version: systemVersion || '1.0.0',
+        systemId: systemId || 'srd_5_2_1',
+        systemVersion: systemVersion || '1.0.0',
         timestamp: Date.now(),
         combatants,
         currentTurnIndex,
@@ -153,8 +153,8 @@ export const createPersistenceSlice: StateCreator<
           ? data.inspectedCombatantId
           : activeId;
 
-      const sysId = data.systemId || data.system_id || 'dnd5e_2024';
-      const sysVer = data.systemVersion || data.system_version || '2.0.0';
+      const sysId = data.systemId || data.system_id || 'srd_5_2_1';
+      const sysVer = data.systemVersion || data.system_version || '1.0.0';
 
       const newState = {
         systemId: sysId,

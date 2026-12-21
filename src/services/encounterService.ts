@@ -6,7 +6,7 @@ const LEGACY_ENCOUNTERS_STORAGE_KEY = 'dnd_ait_encounters';
 
 export function isDnd2024System(systemId?: string): boolean {
   const activeId = systemId || useSettingsStore.getState().currentSystemId;
-  return activeId === 'dnd5e_2024' || activeId === 'srd_5_2_1';
+  return activeId === 'srd_5_2_1';
 }
 
 export const CR_XP_MAP: Record<string, number> = {

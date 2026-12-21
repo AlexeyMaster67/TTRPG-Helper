@@ -151,16 +151,41 @@ describe('Save Migration Engine Suite', () => {
       expect(data[1].system_id).toBe(DEFAULT_MIGRATION_SYSTEM_ID);
     });
 
-    it('does not re-migrate data that already has system_id', () => {
+    it('does not re-migrate data that already has srd_5_2_1 system_id', () => {
       const alreadyMigrated = {
-        system_id: 'dnd5e_2024',
-        system_version: '2.0.0',
-        combatants: [{ id: 'c1', name: 'Knight', system_id: 'dnd5e_2024' }],
+        system_id: 'srd_5_2_1',
+        system_version: '1.0.0',
+        combatants: [{ id: 'c1', name: 'Knight', system_id: 'srd_5_2_1', system_version: '1.0.0', systemId: 'srd_5_2_1', systemVersion: '1.0.0' }],
       };
 
       const { migrated } = migrateCombatActiveData(alreadyMigrated);
       expect(migrated).toBe(false);
     });
+
+    it.each(['dnd5e_2014', 'dnd5e_2024', 'pathfinder2e', 'pathfinder1e', 'cyberpunk_red'])(
+      'soft-migrates extracted legacy system %s to srd_5_2_1 preserving party and combatants',
+      (legacySysId) => {
+        const combatRes = migrateCombatActiveData({
+          system_id: legacySysId,
+          system_version: '1.0.0',
+          combatants: [{ id: 'c1', name: 'Hero', hp: 30, maxHp: 30, system_id: legacySysId }],
+        });
+        expect(combatRes.migrated).toBe(true);
+        expect(combatRes.migratedFromLegacySystem).toBe(true);
+        expect(combatRes.previousSystemId).toBe(legacySysId);
+        expect(combatRes.data.system_id).toBe('srd_5_2_1');
+        expect(combatRes.data.combatants[0].name).toBe('Hero');
+        expect(combatRes.data.combatants[0].system_id).toBe('srd_5_2_1');
+
+        const partyRes = migratePartyData([
+          { id: 'p1', name: 'Alyx', hp: 25, maxHp: 25, system_id: legacySysId },
+        ]);
+        expect(partyRes.migrated).toBe(true);
+        expect(partyRes.migratedFromLegacySystem).toBe(true);
+        expect(partyRes.data[0].system_id).toBe('srd_5_2_1');
+        expect(partyRes.data[0].name).toBe('Alyx');
+      }
+    );
   });
 
   describe('Directory Migration with Timestamped Safety Backups', () => {
@@ -260,35 +285,35 @@ describe('Save Migration Engine Suite', () => {
 
       useSettingsStore.setState({ language: 'en' });
       const store = useCombatStore.getState();
-      expect(store.systemId).toBe('dnd5e_2024');
-      expect(store.systemVersion).toBe('2.0.0');
+      expect(store.systemId).toBe('srd_5_2_1');
+      expect(store.systemVersion).toBe('1.0.0');
 
       // Attempt in-place system switch while active combatants exist (English default)
       expect(store.combatants.length).toBeGreaterThan(0);
-      const switchAttempt = store.setSystemId('dnd5e_2014');
+      const switchAttempt = store.setSystemId('custom_system');
       expect(switchAttempt.success).toBe(false);
-      expect(switchAttempt.error).toContain('Active combat is locked to dnd5e_2024');
+      expect(switchAttempt.error).toContain('Active combat is locked to srd_5_2_1');
 
       // Verify Russian localization of lock message too
       useSettingsStore.setState({ language: 'ru' });
-      const switchAttemptRu = store.setSystemId('dnd5e_2014');
+      const switchAttemptRu = store.setSystemId('custom_system');
       expect(switchAttemptRu.success).toBe(false);
       expect(switchAttemptRu.error).toContain('Активный бой заблокирован в системе');
       useSettingsStore.setState({ language: 'en' });
 
       // System ID remains locked
-      expect(useCombatStore.getState().systemId).toBe('dnd5e_2024');
+      expect(useCombatStore.getState().systemId).toBe('srd_5_2_1');
 
       // Duplication creates safe copy with explicit warning
-      const dupRes = store.duplicateCampaignInSystem('dnd5e_2014');
+      const dupRes = store.duplicateCampaignInSystem('custom_system');
       expect(dupRes.success).toBe(true);
-      expect(dupRes.warning).toContain('Campaign copied into D&D 5e (2014)');
-      expect(dupRes.duplicatedState.systemId).toBe('dnd5e_2014');
+      expect(dupRes.warning).toContain('Campaign copied into Custom System');
+      expect(dupRes.duplicatedState.systemId).toBe('custom_system');
       expect(dupRes.duplicatedState.combatants?.length).toBe(store.combatants.length);
-      expect(dupRes.duplicatedState.combatants?.[0].system_id).toBe('dnd5e_2014');
+      expect(dupRes.duplicatedState.combatants?.[0].system_id).toBe('custom_system');
 
       // Original store state remains unmutated
-      expect(useCombatStore.getState().systemId).toBe('dnd5e_2024');
+      expect(useCombatStore.getState().systemId).toBe('srd_5_2_1');
 
       // Standalone helper test
       const standalonePack = {
@@ -297,12 +322,12 @@ describe('Save Migration Engine Suite', () => {
           { id: 'c1', name: 'Скелет', hp: 13, maxHp: 13, ac: 13 },
         ],
       };
-      const duplicatedPack = duplicateCampaignInSystem(standalonePack, 'pathfinder2e');
+      const duplicatedPack = duplicateCampaignInSystem(standalonePack, 'custom_system');
       expect(duplicatedPack.success).toBe(true);
-      expect(duplicatedPack.duplicatedCampaign.systemId).toBe('pathfinder2e');
-      expect(duplicatedPack.duplicatedCampaign.name).toContain('Pathfinder 2e');
-      expect(duplicatedPack.duplicatedCampaign.combatants[0].system_id).toBe('pathfinder2e');
-      expect(duplicatedPack.warning).toContain('Pathfinder 2e (PF2e)');
+      expect(duplicatedPack.duplicatedCampaign.systemId).toBe('custom_system');
+      expect(duplicatedPack.duplicatedCampaign.name).toContain('Custom System');
+      expect(duplicatedPack.duplicatedCampaign.combatants[0].system_id).toBe('custom_system');
+      expect(duplicatedPack.warning).toContain('Custom System');
     });
   });
 });
