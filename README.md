@@ -11,7 +11,7 @@
 
 <p align="center">
   <img src="https://img.shields.io/badge/version-3.2.0-gold.svg?style=flat-square" alt="Version 3.2.0" />
-  <img src="https://img.shields.io/badge/license-MIT%20%2F%20CC--BY--4.0-blue.svg?style=flat-square" alt="License MIT / CC-BY" />
+  <img src="https://img.shields.io/badge/license-PolyForm%20Noncommercial%201.0.0%20%2F%20CC--BY--4.0-blue.svg?style=flat-square" alt="License PolyForm Noncommercial 1.0.0 / CC-BY-4.0" />
   <img src="https://img.shields.io/badge/offline--first-100%25%20Local-emerald.svg?style=flat-square" alt="100% Offline" />
   <img src="https://img.shields.io/badge/platform-Windows%20x64-indigo.svg?style=flat-square" alt="Platform" />
   <img src="https://img.shields.io/badge/stack-Tauri%202.0%20%7C%20React%2018%20%7C%20TS-cyan.svg?style=flat-square" alt="Tech Stack" />
@@ -318,7 +318,7 @@ flowchart TD
 
 ## Лицензии и авторские права
 
-- **Программный код** TTRPG Helper лицензирован на условиях **[MIT License](LICENSE)**.
+- **Программный код** TTRPG Helper лицензирован на условиях **[PolyForm Noncommercial License 1.0.0](LICENSE)** (Copyright 2026 AlexeyMaster67).
 - **D&D 5e SRD 5.1 / 5.2.1** используется в соответствии с лицензией **[Creative Commons Attribution 4.0 International (CC-BY-4.0)](https://creativecommons.org/licenses/by/4.0/legalcode)** от Wizards of the Coast LLC.
 - **Pathfinder 2e Remastered** используется в соответствии с открытой игровой лицензией **[Open RPG Creative License (ORC)](https://paizo.com/orclicense)** от Paizo Inc.
 - **Cyberpunk RED** базируется на открытых материалах R. Talsorian Games.
